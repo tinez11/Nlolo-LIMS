@@ -26,10 +26,12 @@ public class Passwords {
 
     private final JdbcClient jdbc;
     private final PasswordEncoder encoder;
+    private final SignInEvents events;
 
-    public Passwords(JdbcClient jdbc, PasswordEncoder encoder) {
+    public Passwords(JdbcClient jdbc, PasswordEncoder encoder, SignInEvents events) {
         this.jdbc = jdbc;
         this.encoder = encoder;
+        this.events = events;
     }
 
     /** The rules {@code candidate} breaks for this login; empty when it may be used. */
@@ -61,6 +63,7 @@ public class Passwords {
                 DELETE FROM login.password_history WHERE account_id = :id AND ctid NOT IN (
                     SELECT ctid FROM login.password_history WHERE account_id = :id ORDER BY set_at DESC LIMIT :keep)""")
             .param("id", accountId).param("keep", HISTORY).update();
+        events.recordFor(accountId, mustChange ? SignInEvents.Kind.TEMPORARY_PASSWORD : SignInEvents.Kind.PASSWORD_CHANGED);
     }
 
     /** Whether {@code password} is this login's current one. */

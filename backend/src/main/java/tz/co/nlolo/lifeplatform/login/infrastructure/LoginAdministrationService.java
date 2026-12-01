@@ -25,8 +25,11 @@ class LoginAdministrationService implements LoginAdministration {
     private final LoginAccounts accounts;
     private final Passwords passwords;
     private final SessionRegistry sessions;
+    private final SignInEvents events;
 
-    LoginAdministrationService(JdbcClient jdbc, LoginAccounts accounts, Passwords passwords, SessionRegistry sessions) {
+    LoginAdministrationService(JdbcClient jdbc, LoginAccounts accounts, Passwords passwords, SessionRegistry sessions,
+                               SignInEvents events) {
+        this.events = events;
         this.jdbc = jdbc;
         this.accounts = accounts;
         this.passwords = passwords;
@@ -75,6 +78,7 @@ class LoginAdministrationService implements LoginAdministration {
         LoginAccounts.LoginAccount account = accounts.findById(loginId).orElseThrow(() -> new NoSuchLogin(loginId));
         jdbc.sql("UPDATE login.account SET active = :active, updated_at = now() WHERE account_id = :id")
             .param("active", active).param("id", loginId).update();
+        events.recordFor(loginId, active ? SignInEvents.Kind.OPENED : SignInEvents.Kind.CLOSED);
         if (!active) endEverything(account.username());
     }
 

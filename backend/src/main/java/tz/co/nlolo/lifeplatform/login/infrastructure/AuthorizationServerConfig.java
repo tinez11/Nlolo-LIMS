@@ -13,9 +13,6 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.security.core.session.SessionRegistryImpl;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -203,14 +200,14 @@ public class AuthorizationServerConfig {
         };
     }
 
+    /**
+     * The one way a password is checked, with the lockout in front of it (ticket 05). Deliberately the only
+     * AuthenticationProvider bean, and no UserDetailsService bean exists: a second, plain password check would be tried
+     * by Spring after the lock refused. LockingAuthenticationProviderTest pins that there is exactly one.
+     */
     @Bean
-    UserDetailsService loginUsers(LoginAccounts accounts) {
-        return username -> accounts.findByUsername(username)
-            .filter(a -> a.passwordHash() != null)
-            .map(a -> User.withUsername(a.username()).password(a.passwordHash()).disabled(!a.active())
-                .authorities("ROLE_LOGIN").build())
-            // Spring still hashes a dummy password for an unknown username, so its answer takes as long as a real one.
-            .orElseThrow(() -> new UsernameNotFoundException("unknown"));
+    LockingAuthenticationProvider signInPasswords(LoginAccounts accounts, SignInEvents events, PasswordEncoder encoder) {
+        return new LockingAuthenticationProvider(accounts, events, encoder);
     }
 
     /** bcrypt for new passwords; the {id} prefix lets a later algorithm be added without resetting anyone. */
