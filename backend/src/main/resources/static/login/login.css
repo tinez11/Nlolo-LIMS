@@ -467,7 +467,7 @@ button.link { border: 0; padding: 0; background: none; cursor: pointer; }
 /* ------------------------------------------------- 9. Phones and narrow windows */
 
 @media (max-width: 900px) {
-  body { grid-template-columns: 1fr; }
+  body { grid-template-columns: 1fr; align-content: start; }
   .doc { position: static; height: auto; padding: 16px 16px 20px; gap: 10px; }
   .caption { font-size: 0.8125rem; }
   .paper { min-height: auto; border-left: 0; border-top: 1px solid var(--s-rule); padding: 16px 16px 20px; }

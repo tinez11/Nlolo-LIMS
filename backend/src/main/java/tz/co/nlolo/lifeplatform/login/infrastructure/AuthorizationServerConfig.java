@@ -108,7 +108,10 @@ public class AuthorizationServerConfig {
             }
         };
         http
-            .securityMatcher(SignInPage.PATH, SignInPage.PATH + "/**")
+            // The sign-in pages, and the error page of a request made to any sign-in address (ticket 10): without it the
+            // /error dispatch fell to the API's chain and every sign-in error came out as a bare 401.
+            .securityMatchers(m -> m.requestMatchers(SignInPage.PATH, SignInPage.PATH + "/**")
+                .requestMatchers(SignInErrorPage.SIGN_IN_ERRORS))
             .authorizeHttpRequests(a -> a.anyRequest().permitAll())
             // Every sign-in session is registered, so closing a login can end it (LoginAdministrationService).
             .sessionManagement(s -> s.maximumSessions(-1).sessionRegistry(sessions).expiredUrl(SignInPage.PATH))

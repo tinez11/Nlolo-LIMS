@@ -22,8 +22,10 @@
     <h1 th:text="#{__${'notice.' + which + '.title'}__}"></h1>
     <p class="lede" th:text="#{__${'notice.' + which + '.lede'}__}"></p>
     <div class="stack">
+      <div class="alert alert-neutral" th:if="${which == 'error' and reference != null}"><span><span th:text="#{notice.error.reference}">Reference</span> <span class="ref" th:text="${reference}"></span></span></div>
       <div class="actions" th:switch="${which}">
         <a th:case="'expired'" class="btn btn-primary" href="/reset" th:text="#{notice.expired.button}">Get a new code</a>
+        <a th:case="'error'" class="btn btn-primary" href="/" th:text="#{start-again}">Start again</a>
         <a th:case="'signed-out'" class="btn btn-primary" href="/" th:text="#{log-in-again}">Log in again</a>
         <a th:case="'session-ended'" class="btn btn-primary" href="/" th:text="#{log-in-again}">Log in again</a>
         <a th:case="*" class="btn btn-primary" th:href="@{/login}" th:text="#{log-in}">Log in</a>
