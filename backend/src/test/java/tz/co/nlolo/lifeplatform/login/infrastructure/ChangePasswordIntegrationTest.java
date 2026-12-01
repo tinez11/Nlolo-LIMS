@@ -65,6 +65,7 @@ class ChangePasswordIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private LoginAdministration logins;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private SigningKeys signingKeys;
     @MockBean private PasswordChangedTexts changedTexts;
 
     private static final String OLD = "Old-Password-1";
@@ -86,6 +87,39 @@ class ChangePasswordIntegrationTest {
                                                                       String password, String returnTo) throws Exception {
         return mvc.perform(post("/login/change-password").session(session).with(csrf()).param("current", current)
             .param("password", password).param("confirm", password).param("return_to", returnTo));
+    }
+
+    /**
+     * Found 2026-12-01 (ticket 09): the browser sends the sign-in's session cookie with every API call, and the API's
+     * session-fixation protection gave that session a new id on each one -- the sign-in then no longer matched its own
+     * ID tokens and sign-out was refused. An API call must leave the sign-in session exactly as it was.
+     */
+    @Test
+    void anApiCallLeavesTheSignInSessionAlone() throws Exception {
+        MockHttpSession session = signIn(agent(), OLD);
+        String before = session.getId();
+
+        // A REAL bearer token signed with the sign-in's own key, as the console sends: MockMvc's jwt() shortcut skips the
+        // bearer filter, and with it the very step that changed the session id -- a test using it passes on the bug.
+        java.time.Instant now = java.time.Instant.now();
+        String token = new org.springframework.security.oauth2.jwt.NimbusJwtEncoder(signingKeys.signingSource())
+            .encode(org.springframework.security.oauth2.jwt.JwtEncoderParameters.from(
+                org.springframework.security.oauth2.jwt.JwsHeader.with(
+                    org.springframework.security.oauth2.jose.jws.SignatureAlgorithm.RS256).build(),
+                org.springframework.security.oauth2.jwt.JwtClaimsSet.builder()
+                    .issuer("http://localhost:5173").audience(List.of("lifeplatform-spa"))
+                    .subject(UUID.randomUUID().toString()).issuedAt(now).expiresAt(now.plusSeconds(300))
+                    .claim("roles", List.of("agent")).claim("tenant_id", UUID.randomUUID().toString())
+                    .claim("party_id", UUID.randomUUID().toString()).build()))
+            .getTokenValue();
+
+        MockHttpSession after = (MockHttpSession) mvc.perform(get("/me/access").session(session)
+                .header("X-Workspace", "agent").header("Authorization", "Bearer " + token))
+            .andReturn().getRequest().getSession(false);
+
+        assertThat(after).isNotNull();
+        assertThat(after.getId()).isEqualTo(before);
+        assertThat(after.isInvalid()).isFalse();
     }
 
     @Test

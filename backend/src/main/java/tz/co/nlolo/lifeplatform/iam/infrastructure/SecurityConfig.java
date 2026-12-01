@@ -182,7 +182,12 @@ public class SecurityConfig {
             ObjectMapper objectMapper,
             @Qualifier("mobileMoneyHmacFilter") Filter mobileMoneyHmacFilter) throws Exception {
         http
-            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            // Stateless, and it must never TOUCH a session either (2026-12-01, our own sign-in): the browser sends the
+            // sign-in's session cookie (LP_SIGNIN, path /) with every API call, and session-fixation protection here
+            // gave that session a new id on each authenticated call -- the sign-in then no longer matched its own ID
+            // tokens, and sign-out was refused ("sid"). The API never uses a session; only the sign-in pages do.
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                .sessionFixation(fixation -> fixation.none()))
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(authorize -> authorize
                 // The two health GROUP paths are listed explicitly. management.endpoint.health

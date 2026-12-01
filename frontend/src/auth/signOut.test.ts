@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { REVOCATION_PATH, signOut } from './signOut';
+import { afterSignOutUrl, REVOCATION_PATH, signOut } from './signOut';
 
 const authWith = (revoke: () => Promise<void>) => {
   const calls: string[] = [];
@@ -30,6 +30,17 @@ describe('signOut', () => {
     });
     await signOut(auth);
     expect(calls).toEqual(['revoke', 'redirect']);
+  });
+
+  it('lands on our own sign-in page for the reason (2026-12-01), or the start page under Authentik', async () => {
+    const own = window.location.origin;
+    expect(afterSignOutUrl('signed-out', own)).toBe(`${own}/login/signed-out`);
+    expect(afterSignOutUrl('session-ended', own)).toBe(`${own}/login/session-ended`);
+    expect(afterSignOutUrl('signed-out', 'http://localhost:9100/application/o/lifeplatform/')).toBe(`${own}/`);
+
+    const { auth } = authWith(async () => undefined);
+    await signOut(auth, 'session-ended');
+    expect(auth.signoutRedirect).toHaveBeenCalledWith({ post_logout_redirect_uri: afterSignOutUrl('session-ended') });
   });
 
   it('revokes through the console origin, which forwards to Authentik', () => {

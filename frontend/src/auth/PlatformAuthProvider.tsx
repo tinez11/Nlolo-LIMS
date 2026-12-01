@@ -80,7 +80,7 @@ function HttpAuthBridge({ children }: { children: ReactNode }) {
   }, [auth]);
 
   // Ten hours after the person typed their password, the console signs them out, however often the token renewed.
-  useSessionCap(auth.user, () => void signOut(auth).catch(() => undefined));
+  useSessionCap(auth.user, () => void signOut(auth, 'session-ended').catch(() => undefined));
 
   return <>{children}</>;
 }

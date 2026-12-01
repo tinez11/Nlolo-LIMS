@@ -24,6 +24,8 @@
     <div class="stack">
       <div class="actions" th:switch="${which}">
         <a th:case="'expired'" class="btn btn-primary" href="/reset" th:text="#{notice.expired.button}">Get a new code</a>
+        <a th:case="'signed-out'" class="btn btn-primary" href="/" th:text="#{log-in-again}">Log in again</a>
+        <a th:case="'session-ended'" class="btn btn-primary" href="/" th:text="#{log-in-again}">Log in again</a>
         <a th:case="*" class="btn btn-primary" th:href="@{/login}" th:text="#{log-in}">Log in</a>
       </div>
     </div>

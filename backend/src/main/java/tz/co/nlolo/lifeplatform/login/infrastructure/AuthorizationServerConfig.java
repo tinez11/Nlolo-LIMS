@@ -143,6 +143,10 @@ public class AuthorizationServerConfig {
         Arrays.stream(redirectUris.split(",")).map(String::strip).filter(s -> !s.isEmpty()).forEach(uri -> {
             console.redirectUri(uri);
             console.postLogoutRedirectUri(uri);
+            // The pages a sign-out lands on (ticket 09), on the same address: the only other places it may send anyone.
+            String origin = java.net.URI.create(uri).resolve("/").toString().replaceAll("/$", "");
+            console.postLogoutRedirectUri(origin + SignOutPages.SIGNED_OUT);
+            console.postLogoutRedirectUri(origin + SignOutPages.SESSION_ENDED);
         });
         return new InMemoryRegisteredClientRepository(console.build());
     }
