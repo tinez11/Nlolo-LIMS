@@ -32,6 +32,10 @@ server:
         secure: true
 
 app:
+  # Production asks every staff member for the code; no username is exempt (2026-12-01, ticket 06).
+  login:
+    sign-in-code:
+      always-for: ""
   # The public quote link: off in production until the deployment names its insurer and sets real secrets
   # (ProductionSettingsGuard refuses to start otherwise).
   public-quote:

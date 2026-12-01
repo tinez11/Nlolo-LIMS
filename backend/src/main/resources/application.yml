@@ -155,6 +155,10 @@ app:
     key-encryption-key: ${LOGIN_KEY_ENCRYPTION_KEY:dev-only-login-key-encryption-key}
     # The first administrator, platform.admin (FirstAdministrator): read ONLY on a start with no staff login at all,
     # and never again once one exists. Production refuses that first start without them.
+    # The staff sign-in code is asked of these usernames even with STAFF_SIGN_IN_CODE off: the e2e tester, as
+    # Authentik's dev blueprint did (2026-12-01, ticket 06). Comma-separated; empty in production.
+    sign-in-code:
+      always-for: ${SIGN_IN_CODE_ALWAYS_FOR:e2e.sign-in-code}
     first-admin:
       password: ${FIRST_ADMIN_PASSWORD:}
       phone: ${FIRST_ADMIN_PHONE:}

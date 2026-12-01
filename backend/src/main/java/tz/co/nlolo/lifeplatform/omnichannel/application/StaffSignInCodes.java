@@ -99,6 +99,11 @@ public class StaffSignInCodes {
         return Optional.empty();
     }
 
+    /** The phone a code goes to: the staff record's, else the login's when it is a phone number. */
+    public Optional<String> phoneFor(UUID userId, String loginPhone) {
+        return Optional.ofNullable(staff.phoneOf(userId).orElse(asPhone(loginPhone)));
+    }
+
     static String builtIn(String code) {
         return "Your Nlolo sign-in code is " + code + ". It expires in 5 minutes. Never share it.";
     }

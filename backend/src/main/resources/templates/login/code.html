@@ -1,0 +1,51 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title th:text="#{code.page} + ' · Life Platform'">Sign-in code · Life Platform</title>
+<link rel="icon" th:href="@{/login/mark.svg}" type="image/svg+xml">
+<link rel="stylesheet" th:href="@{/login/login.css}">
+<script th:src="@{/login/login.js}" defer></script>
+</head>
+<body>
+<th:block th:replace="~{login/parts :: symbols}"></th:block>
+<th:block th:replace="~{login/parts :: photo(#{serial.code})}"></th:block>
+
+<main class="paper" th:with="asking=${state == 'default' or state == 'wrong' or state == 'expired' or state == 'too-many' or state == 'not-sent'}">
+  <th:block th:replace="~{login/parts :: rosette}"></th:block>
+  <th:block th:replace="~{login/parts :: languages(${'/login/code'})}"></th:block>
+
+  <div class="main">
+    <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+    <h1 th:text="${state == 'no-phone'} ? #{code.title.no-phone} : (${state == 'ended'} ? #{code.title.ended} : #{code.title})">Enter the code we texted you</h1>
+    <p class="lede" th:if="${asking and phoneEnding != null}" th:utext="#{code.lede(${'<strong>' + phoneEnding + '</strong>'})}"></p>
+
+    <div class="stack">
+      <div class="alert alert-danger" role="alert" th:if="${state == 'wrong'}"><svg aria-hidden="true"><use href="#i-alert"/></svg><span th:text="#{code.wrong}"></span></div>
+      <div class="alert alert-danger" role="alert" th:if="${state == 'expired'}"><svg aria-hidden="true"><use href="#i-clock"/></svg><span th:text="#{code.expired}"></span></div>
+      <div class="alert alert-warning" role="alert" th:if="${state == 'too-many'}"><svg aria-hidden="true"><use href="#i-clock"/></svg><span th:text="#{code.too-many}"></span></div>
+      <div class="alert alert-danger" role="alert" th:if="${state == 'not-sent'}"><svg aria-hidden="true"><use href="#i-alert"/></svg><span th:text="#{code.not-sent}"></span></div>
+      <div class="alert alert-danger" role="alert" th:if="${state == 'no-phone'}"><svg aria-hidden="true"><use href="#i-phone"/></svg><span th:text="#{code.no-phone}"></span></div>
+      <div class="alert alert-danger" role="alert" th:if="${state == 'ended'}"><svg aria-hidden="true"><use href="#i-alert"/></svg><span th:text="#{code.ended}"></span></div>
+
+      <form class="stack" style="margin-top:0" method="post" th:action="@{/login/code}" th:if="${asking}">
+        <div class="field">
+          <label for="code" th:text="#{code.label}">Sign-in code</label>
+          <div class="code-box"><input class="input input--code" id="code" name="code" inputmode="numeric"
+               autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus
+               th:attr="aria-invalid=${state == 'wrong'}"></div>
+        </div>
+        <div class="actions"><button class="btn btn-primary" type="submit" th:text="#{continue}">Continue</button></div>
+      </form>
+      <div class="actions" th:unless="${asking}"><a class="btn btn-primary" th:href="@{/login}" th:text="#{start-again}">Start again</a></div>
+    </div>
+    <form class="links" method="post" th:action="@{/login/code/new}" th:if="${asking}">
+      <button class="link" type="submit" th:text="#{code.send-new}">Send a new code</button>
+    </form>
+  </div>
+
+  <th:block th:replace="~{login/parts :: foot}"></th:block>
+</main>
+</body>
+</html>

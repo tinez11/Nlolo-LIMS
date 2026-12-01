@@ -95,7 +95,7 @@ public class AuthorizationServerConfig {
 
     @Bean
     @Order(2)
-    SecurityFilterChain signInPageChain(HttpSecurity http, SessionRegistry sessions, LoginAccounts accounts)
+    SecurityFilterChain signInPageChain(HttpSecurity http, SessionRegistry sessions, SignInSteps steps)
             throws Exception {
         SimpleUrlAuthenticationFailureHandler failure = new SimpleUrlAuthenticationFailureHandler(SignInPage.PATH + "?error") {
             @Override
@@ -115,7 +115,7 @@ public class AuthorizationServerConfig {
             .formLogin(f -> f
                 .loginPage(SignInPage.PATH)
                 .loginProcessingUrl(SignInPage.PATH)
-                .successHandler(new NewPasswordPage.SuccessHandler(accounts))
+                .successHandler(steps)
                 .failureHandler(failure));
         return http.build();
     }
