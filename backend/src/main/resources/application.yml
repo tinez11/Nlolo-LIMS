@@ -153,6 +153,13 @@ app:
     # Encrypts the token-signing keys in login.signing_key. Production refuses the dev value (ProductionSettingsGuard).
     # Changing it makes the stored keys unreadable: keep it with the database's backups.
     key-encryption-key: ${LOGIN_KEY_ENCRYPTION_KEY:dev-only-login-key-encryption-key}
+    # The first administrator, platform.admin (FirstAdministrator): read ONLY on a start with no staff login at all,
+    # and never again once one exists. Production refuses that first start without them.
+    first-admin:
+      password: ${FIRST_ADMIN_PASSWORD:}
+      phone: ${FIRST_ADMIN_PHONE:}
+      home-branch: ${FIRST_ADMIN_HOME_BRANCH:DSM}
+      tenant-id: ${PLATFORM_TENANT_ID:${PUBLIC_QUOTE_TENANT_ID:11111111-1111-1111-1111-111111111111}}
   security:
     # One realm for everyone (2026-11-06, universal login); the workspace comes from the X-Workspace header.
     # Our own sign-in (2026-12-01): set AUTHENTIK_ISSUER to app.login.issuer and tokens are checked with this

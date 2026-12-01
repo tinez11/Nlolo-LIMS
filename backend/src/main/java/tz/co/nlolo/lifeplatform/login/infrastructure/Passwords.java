@@ -1,0 +1,78 @@
+package tz.co.nlolo.lifeplatform.login.infrastructure;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Setting a login's password, and the rules a person's own new password must meet (2026-12-01): at least 8 characters,
+ * not the username, and not any of the last 3 passwords the login was given -- which includes a temporary password an
+ * administrator issued, so the person can't keep the one the administrator knows. The rules are carried over from
+ * Keycloak; the history rule returns with our own sign-in (Authentik kept it for its paid edition).
+ */
+@Component
+public class Passwords {
+
+    /** One rule a new password broke; the page shows its words. */
+    public enum Broken { TOO_SHORT, IS_USERNAME, USED_RECENTLY }
+
+    static final int MIN_LENGTH = 8;
+    static final int HISTORY = 3;
+
+    private final JdbcClient jdbc;
+    private final PasswordEncoder encoder;
+
+    public Passwords(JdbcClient jdbc, PasswordEncoder encoder) {
+        this.jdbc = jdbc;
+        this.encoder = encoder;
+    }
+
+    /** The rules {@code candidate} breaks for this login; empty when it may be used. */
+    public List<Broken> check(UUID accountId, String username, String candidate) {
+        List<Broken> broken = new ArrayList<>();
+        if (candidate == null || candidate.length() < MIN_LENGTH) broken.add(Broken.TOO_SHORT);
+        if (candidate != null && username != null && candidate.strip().equalsIgnoreCase(username.strip())) {
+            broken.add(Broken.IS_USERNAME);
+        }
+        if (candidate != null && recentHashes(accountId).stream().anyMatch(h -> encoder.matches(candidate, h))) {
+            broken.add(Broken.USED_RECENTLY);
+        }
+        return broken;
+    }
+
+    /** Sets the password and records it in the history; {@code mustChange} makes it a one-time password. */
+    @Transactional
+    public void set(UUID accountId, String password, boolean mustChange) {
+        String hash = encoder.encode(password);
+        int updated = jdbc.sql("""
+                UPDATE login.account SET password_hash = :hash, must_change_password = :mustChange, updated_at = now()
+                WHERE account_id = :id""")
+            .param("hash", hash).param("mustChange", mustChange).param("id", accountId).update();
+        if (updated == 0) throw new tz.co.nlolo.lifeplatform.login.api.LoginAdministration.NoSuchLogin(accountId);
+        jdbc.sql("INSERT INTO login.password_history (account_id, password_hash) VALUES (:id, :hash)")
+            .param("id", accountId).param("hash", hash).update();
+        // Only the last few are ever compared; older ones are of no use and are not kept.
+        jdbc.sql("""
+                DELETE FROM login.password_history WHERE account_id = :id AND ctid NOT IN (
+                    SELECT ctid FROM login.password_history WHERE account_id = :id ORDER BY set_at DESC LIMIT :keep)""")
+            .param("id", accountId).param("keep", HISTORY).update();
+    }
+
+    /** Whether {@code password} is this login's current one. */
+    public boolean matchesCurrent(String password, String currentHash) {
+        return currentHash != null && password != null && encoder.matches(password, currentHash);
+    }
+
+    private List<String> recentHashes(UUID accountId) {
+        if (accountId == null) return List.of();
+        return jdbc.sql("""
+                SELECT password_hash FROM login.password_history WHERE account_id = :id
+                ORDER BY set_at DESC LIMIT :keep""")
+            .param("id", accountId).param("keep", HISTORY).query(String.class).list();
+    }
+}

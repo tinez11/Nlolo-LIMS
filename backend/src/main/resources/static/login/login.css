@@ -481,3 +481,6 @@ button.link { border: 0; padding: 0; background: none; cursor: pointer; }
   *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
   .btn:active { transform: none; }
 }
+
+/* A rule the server said the new password broke (2026-12-01). */
+.rules .broken { color: var(--s-stamp); }

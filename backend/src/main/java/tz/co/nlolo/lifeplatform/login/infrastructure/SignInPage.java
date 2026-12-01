@@ -31,20 +31,29 @@ class SignInPage {
     static final String PATH = "/login";
     static final String LAST_USERNAME = SignInPage.class.getName() + ".LAST_USERNAME";
 
-    private final String supportPhone;
-
-    SignInPage(@Value("${app.support-phone:}") String supportPhone) {
-        this.supportPhone = supportPhone;
-    }
-
     @GetMapping(PATH)
     String signIn(@RequestParam(required = false) String error, HttpSession session, Model model) {
         Object username = session.getAttribute(LAST_USERNAME);
         session.removeAttribute(LAST_USERNAME);
         model.addAttribute("refused", error != null);
         model.addAttribute("username", error != null && username != null ? username : "");
-        model.addAttribute("supportPhone", supportPhone);
         return "login/sign-in";
+    }
+
+    /** What every sign-in page's foot shows: the number to call for help (SUPPORT_PHONE), none when not set. */
+    @org.springframework.web.bind.annotation.ControllerAdvice(basePackageClasses = SignInPage.class)
+    static class EveryPage {
+
+        private final String supportPhone;
+
+        EveryPage(@Value("${app.support-phone:}") String supportPhone) {
+            this.supportPhone = supportPhone;
+        }
+
+        @org.springframework.web.bind.annotation.ModelAttribute("supportPhone")
+        String supportPhone() {
+            return supportPhone;
+        }
     }
 
     @Configuration

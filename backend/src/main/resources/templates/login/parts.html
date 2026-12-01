@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- The pieces every sign-in page shares (2026-12-01, the approved "Security print" look). -->
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<svg th:fragment="symbols" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.25M12 16.25v.01"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.25 2.4 2.4 4.6-4.9"/></symbol>
+  <symbol id="i-dot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.75" width="11" height="18.5" rx="2.5"/><path d="M11 18h2"/></symbol>
+  <symbol id="mark" viewBox="4 1 40 40">
+    <path d="M10 35V12l22 23V20" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path fill="currentColor" fill-rule="evenodd" d="M32 19c.5-8 4-13.5 9.5-16 1 6.5-2 13.5-9.5 16Zm1.5-1.8c1-4.7 3.3-8.8 6.3-12-3.4 2.6-5.6 6.8-6.3 12Z"/>
+  </symbol>
+</svg>
+
+<!-- The photograph, always whole. `serial` names where the person is. -->
+<section th:fragment="photo(serial)" class="doc" aria-label="Nlolo Life Platform">
+  <p class="serial"><span th:text="#{serial.product}">Life Platform</span><span th:text="${serial}">Sign in</span></p>
+  <figure class="window">
+    <img th:src="@{/login/brand.jpg}" width="1536" height="1024" th:alt="#{photo.alt}" alt="">
+  </figure>
+  <p class="caption"><span><b th:text="#{caption.who}"></b></span><span th:text="#{caption.where}"></span></p>
+</section>
+
+<svg th:fragment="rosette" class="rosette" viewBox="-100 -100 200 200" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="0.3">
+  <g id="petals">
+    <ellipse rx="94" ry="33"/><ellipse rx="94" ry="33" transform="rotate(12)"/><ellipse rx="94" ry="33" transform="rotate(24)"/>
+    <ellipse rx="94" ry="33" transform="rotate(36)"/><ellipse rx="94" ry="33" transform="rotate(48)"/><ellipse rx="94" ry="33" transform="rotate(60)"/>
+    <ellipse rx="94" ry="33" transform="rotate(72)"/><ellipse rx="94" ry="33" transform="rotate(84)"/>
+  </g>
+  <use href="#petals" transform="rotate(96)"/>
+  <circle r="58"/><circle r="60"/><circle r="97"/><circle r="99"/>
+</svg>
+
+<!-- English / Kiswahili: the same page in the other language. -->
+<nav th:fragment="languages(path)" class="lang" th:aria-label="#{lang.group}">
+  <a th:href="@{${path}(lang='en')}" th:aria-current="${#locale.language != 'sw'} ? 'true'" lang="en">English</a>
+  <a th:href="@{${path}(lang='sw')}" th:aria-current="${#locale.language == 'sw'} ? 'true'" lang="sw">Kiswahili</a>
+</nav>
+
+<footer th:fragment="foot" class="foot">
+  <span th:if="${!#strings.isEmpty(supportPhone)}"><span th:text="#{help}"></span> <a th:href="'tel:' + ${supportPhone}" th:text="${supportPhone}"></a></span>
+  <span th:if="${#strings.isEmpty(supportPhone)}"></span>
+  <span>© Nlolo</span>
+</footer>
+
+</body>
+</html>

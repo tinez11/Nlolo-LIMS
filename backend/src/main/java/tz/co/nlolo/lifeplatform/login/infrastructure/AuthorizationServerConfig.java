@@ -76,11 +76,13 @@ public class AuthorizationServerConfig {
 
     @Bean
     @Order(1)
-    SecurityFilterChain authorizationServerChain(HttpSecurity http, RegisteredClientRepository clients)
-            throws Exception {
+    SecurityFilterChain authorizationServerChain(HttpSecurity http, RegisteredClientRepository clients,
+                                                 SessionRegistry sessions) throws Exception {
         OAuth2AuthorizationServerConfigurer server = new OAuth2AuthorizationServerConfigurer();
         http
             .securityMatcher(server.getEndpointsMatcher())
+            // A session ended by closing the login is refused here too, so it can't be used to get a new code.
+            .sessionManagement(s -> s.maximumSessions(-1).sessionRegistry(sessions).expiredUrl(SignInPage.PATH))
             .with(server, s -> s
                 .oidc(Customizer.withDefaults())
                 .clientAuthentication(c -> c
@@ -96,7 +98,8 @@ public class AuthorizationServerConfig {
 
     @Bean
     @Order(2)
-    SecurityFilterChain signInPageChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain signInPageChain(HttpSecurity http, SessionRegistry sessions, LoginAccounts accounts)
+            throws Exception {
         SimpleUrlAuthenticationFailureHandler failure = new SimpleUrlAuthenticationFailureHandler(SignInPage.PATH + "?error") {
             @Override
             public void onAuthenticationFailure(HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response,
@@ -110,9 +113,12 @@ public class AuthorizationServerConfig {
         http
             .securityMatcher(SignInPage.PATH, SignInPage.PATH + "/**")
             .authorizeHttpRequests(a -> a.anyRequest().permitAll())
+            // Every sign-in session is registered, so closing a login can end it (LoginAdministrationService).
+            .sessionManagement(s -> s.maximumSessions(-1).sessionRegistry(sessions).expiredUrl(SignInPage.PATH))
             .formLogin(f -> f
                 .loginPage(SignInPage.PATH)
                 .loginProcessingUrl(SignInPage.PATH)
+                .successHandler(new NewPasswordPage.SuccessHandler(accounts))
                 .failureHandler(failure));
         return http.build();
     }

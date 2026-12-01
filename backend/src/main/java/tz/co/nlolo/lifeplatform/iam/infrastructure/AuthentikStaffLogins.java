@@ -24,6 +24,7 @@ import static tz.co.nlolo.lifeplatform.iam.api.AccessChangeRefusedException.Reas
  * {@code reset_password} attribute, which the sign-in flow's check stage reads to make the person choose their own.
  */
 @Component
+@tz.co.nlolo.lifeplatform.OwnSignIn.AuthentikInUse
 public class AuthentikStaffLogins implements StaffLogins {
 
     private static final String WORKSPACE = "staff";

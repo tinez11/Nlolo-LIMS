@@ -1,0 +1,47 @@
+package tz.co.nlolo.lifeplatform.login.api;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Managing logins from the rest of the platform (2026-12-01, our own sign-in): the staff Users screen, the agent page
+ * and the customer portal invite all come through here. The login module keeps the password and the sign-in; what a
+ * person may do once signed in stays with the module that grants it.
+ */
+public interface LoginAdministration {
+
+    /** A login to create. {@code password} null means none yet: the person can't sign in until one is issued. */
+    record NewLogin(String username, String displayName, UUID tenantId, List<String> workspaces, UUID partyId,
+                    String homeBranch, List<String> jobRoles, String phone, String password,
+                    boolean mustChangePassword) {}
+
+    /** The username is already a login's. */
+    class UsernameTaken extends RuntimeException {
+        public UsernameTaken(String username) {
+            super("A login named " + username + " already exists");
+        }
+    }
+
+    /** No login with that id. */
+    class NoSuchLogin extends RuntimeException {
+        public NoSuchLogin(UUID id) {
+            super("No login " + id);
+        }
+    }
+
+    /** Creates the login; returns its id, which every token names as {@code sub}. */
+    UUID create(NewLogin login);
+
+    /** A one-time password: the person must choose their own at the next sign-in. */
+    void setTemporaryPassword(UUID loginId, String password);
+
+    /** Opens or closes a login. Closing ends its refresh tokens and sign-in sessions at once. */
+    void setActive(UUID loginId, boolean active);
+
+    /** Whether any login holds this workspace, open or closed. */
+    boolean anyLoginHolds(String workspace);
+
+    /** The login with this username, if any. */
+    Optional<UUID> findByUsername(String username);
+}
