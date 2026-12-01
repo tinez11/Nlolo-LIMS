@@ -1,0 +1,146 @@
+package tz.co.nlolo.lifeplatform.login.infrastructure;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import tz.co.nlolo.lifeplatform.Application;
+import tz.co.nlolo.lifeplatform.MigrationTestSupport;
+import tz.co.nlolo.lifeplatform.login.api.LoginAdministration;
+import tz.co.nlolo.lifeplatform.login.api.PasswordChangedTexts;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Change password (2026-12-01, ticket 07) through the real pages: the current password and the rules are checked, the
+ * person is texted, their other devices are signed out, and they go back to the page they came from -- never anywhere
+ * off this address.
+ */
+@Testcontainers
+@AutoConfigureMockMvc
+@SpringBootTest(classes = Application.class, properties = {
+    "app.security.issuer=http://localhost:5173", "app.login.issuer=http://localhost:5173"})
+class ChangePasswordIntegrationTest {
+
+    @Container
+    static PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16");
+
+    @DynamicPropertySource
+    static void datasourceProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
+
+    @BeforeAll
+    static void applyMigration() throws Exception {
+        MigrationTestSupport.applyMigration(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(),
+            "db-migrations/login/V1__login.sql", "db-migrations/login/V2__password_history.sql",
+            "db-migrations/login/V3__sign_in_events.sql");
+    }
+
+    @Autowired private MockMvc mvc;
+    @Autowired private LoginAdministration logins;
+    @Autowired private JdbcTemplate jdbc;
+    @MockBean private PasswordChangedTexts changedTexts;
+
+    private static final String OLD = "Old-Password-1";
+    private static final String NEW = "New-Password-2";
+
+    private String agent() {
+        String username = "change." + UUID.randomUUID().toString().substring(0, 8);
+        logins.create(new LoginAdministration.NewLogin(username, "Change Tester", UUID.randomUUID(), List.of("agent"),
+            UUID.randomUUID(), null, List.of(), null, OLD, false));
+        return username;
+    }
+
+    private MockHttpSession signIn(String username, String password) throws Exception {
+        return (MockHttpSession) mvc.perform(post("/login").with(csrf()).param("username", username)
+            .param("password", password)).andExpect(status().is3xxRedirection()).andReturn().getRequest().getSession();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions change(MockHttpSession session, String current,
+                                                                      String password, String returnTo) throws Exception {
+        return mvc.perform(post("/login/change-password").session(session).with(csrf()).param("current", current)
+            .param("password", password).param("confirm", password).param("return_to", returnTo));
+    }
+
+    @Test
+    void someoneNotSignedInSignsInFirst() throws Exception {
+        mvc.perform(get("/login/change-password").param("return_to", "/agents/dashboard"))
+            .andExpect(redirectedUrl("/login"));
+    }
+
+    @Test
+    void theRightCurrentPasswordChangesItTextsThePersonAndGoesBack() throws Exception {
+        String username = agent();
+        MockHttpSession session = signIn(username, OLD);
+        jdbc.update("INSERT INTO public.oauth2_authorization (id, registered_client_id, principal_name,"
+            + " authorization_grant_type) VALUES (?, 'console', ?, 'refresh_token')", UUID.randomUUID().toString(), username);
+
+        change(session, OLD, NEW, "/agents/policies").andExpect(redirectedUrl("/agents/policies"));
+
+        verify(changedTexts).passwordChanged(any(), any(), any());
+        // Every other device's refresh token is gone.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public.oauth2_authorization WHERE principal_name = ?",
+            Integer.class, username)).isZero();
+        // The new password signs in; the old one no longer does.
+        mvc.perform(post("/login").with(csrf()).param("username", username).param("password", OLD))
+            .andExpect(redirectedUrl("/login?error"));
+        signIn(username, NEW);
+    }
+
+    @Test
+    void aWrongCurrentPasswordChangesNothing() throws Exception {
+        MockHttpSession session = signIn(agent(), OLD);
+
+        change(session, "not-it", NEW, "/agents/dashboard")
+            .andExpect(status().isOk())
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("Your current password isn’t right.")));
+        verify(changedTexts, never()).passwordChanged(any(), any(), any());
+    }
+
+    @Test
+    void theRulesApply() throws Exception {
+        String username = agent();
+        MockHttpSession session = signIn(username, OLD);
+
+        change(session, OLD, OLD, "/").andExpect(status().isOk())
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("used this password recently")));
+        change(session, OLD, "short", "/").andExpect(status().isOk());
+        verify(changedTexts, never()).passwordChanged(eq(null), any(), any());
+    }
+
+    @Test
+    void itNeverSendsAnyoneOffThisAddress() throws Exception {
+        MockHttpSession session = signIn(agent(), OLD);
+
+        change(session, OLD, NEW, "//evil.example/steal").andExpect(redirectedUrl("/"));
+        assertThat(ChangePasswordPage.safe("https://evil.example")).isEqualTo("/");
+        assertThat(ChangePasswordPage.safe("/\\evil.example")).isEqualTo("/");
+        assertThat(ChangePasswordPage.safe("/staff/policies")).isEqualTo("/staff/policies");
+    }
+}

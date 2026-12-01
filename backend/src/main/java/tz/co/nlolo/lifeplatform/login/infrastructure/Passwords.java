@@ -4,6 +4,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import tz.co.nlolo.lifeplatform.login.api.PasswordChangedTexts;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,11 +28,23 @@ public class Passwords {
     private final JdbcClient jdbc;
     private final PasswordEncoder encoder;
     private final SignInEvents events;
+    private final PasswordChangedTexts changedTexts;
 
-    public Passwords(JdbcClient jdbc, PasswordEncoder encoder, SignInEvents events) {
+    public Passwords(JdbcClient jdbc, PasswordEncoder encoder, SignInEvents events, PasswordChangedTexts changedTexts) {
         this.jdbc = jdbc;
         this.encoder = encoder;
         this.events = events;
+        this.changedTexts = changedTexts;
+    }
+
+    /**
+     * The person set their OWN password (Change password, after a temporary one, or a reset): set it, and text them
+     * that it changed -- the text they didn't expect is how they learn someone else has their account. Never for an
+     * administrator's temporary password or the first administrator's setup, which use {@link #set}.
+     */
+    public void setOwn(LoginAccounts.LoginAccount account, String password) {
+        set(account.accountId(), password, false);
+        changedTexts.passwordChanged(account.tenantId(), account.accountId(), account.partyId());
     }
 
     /** The rules {@code candidate} breaks for this login; empty when it may be used. */

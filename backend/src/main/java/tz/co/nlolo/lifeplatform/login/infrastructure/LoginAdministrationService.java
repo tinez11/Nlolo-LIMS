@@ -137,11 +137,18 @@ class LoginAdministrationService implements LoginAdministration {
 
     /** The person's refresh tokens and sign-in sessions end now. */
     void endEverything(String username) {
+        endAllBut(username, null);
+    }
+
+    /** Like {@link #endEverything}, but the sign-in session {@code keepSessionId} (this browser) stays. */
+    void endAllBut(String username, String keepSessionId) {
         jdbc.sql("DELETE FROM public.oauth2_authorization WHERE lower(principal_name) = lower(:username)")
             .param("username", username).update();
         for (Object principal : sessions.getAllPrincipals()) {
             if (principal instanceof UserDetails user && user.getUsername().equalsIgnoreCase(username)) {
-                sessions.getAllSessions(principal, false).forEach(org.springframework.security.core.session.SessionInformation::expireNow);
+                sessions.getAllSessions(principal, false).stream()
+                    .filter(s -> keepSessionId == null || !s.getSessionId().equals(keepSessionId))
+                    .forEach(org.springframework.security.core.session.SessionInformation::expireNow);
             }
         }
     }

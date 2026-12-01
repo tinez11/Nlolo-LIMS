@@ -21,10 +21,12 @@ class NewPasswordPage {
 
     private final SignInSteps steps;
     private final Passwords passwords;
+    private final LoginAccounts accounts;
 
-    NewPasswordPage(SignInSteps steps, Passwords passwords) {
+    NewPasswordPage(SignInSteps steps, Passwords passwords, LoginAccounts accounts) {
         this.steps = steps;
         this.passwords = passwords;
+        this.accounts = accounts;
     }
 
     @GetMapping(PATH)
@@ -53,7 +55,7 @@ class NewPasswordPage {
             model.addAttribute("username", pending.username());
             return "login/new-password";
         }
-        passwords.set(pending.accountId(), password, false);
+        passwords.setOwn(accounts.findById(pending.accountId()).orElseThrow(), password);
         return steps.advance(pending, request, response);
     }
 }
