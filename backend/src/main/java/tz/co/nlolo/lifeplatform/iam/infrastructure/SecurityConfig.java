@@ -1,6 +1,10 @@
 package tz.co.nlolo.lifeplatform.iam.infrastructure;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.proc.SecurityContext;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.oauth2.server.authorization.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -56,8 +60,14 @@ public class SecurityConfig {
 
     @Bean
     public AuthenticationManagerResolver<HttpServletRequest> issuerAuthenticationManagerResolver(
-            @Value("${app.security.issuer}") String issuer, @Value("${app.security.audience}") String audience) {
-        JwtDecoder decoder = lazyDecoder(issuer, audience);
+            @Value("${app.security.issuer}") String issuer, @Value("${app.security.audience}") String audience,
+            @Value("${app.login.issuer}") String ownIssuer, ObjectProvider<JWKSource<SecurityContext>> ownKeys) {
+        // Our own sign-in (2026-12-01): when the tokens are this backend's own, they are checked with its own keys in
+        // process -- no discovery call, nothing to wait for at start-up. Otherwise (Authentik, until the cut-over)
+        // the issuer is asked for its keys over the network, lazily.
+        JwtDecoder decoder = issuer.equals(ownIssuer) && ownKeys.getIfAvailable() != null
+            ? ownDecoder(ownKeys.getIfAvailable(), issuer, audience)
+            : lazyDecoder(issuer, audience);
         // Per request, because the authorities depend on the request's X-Workspace header. The decoder -- and with it
         // the issuer check that refuses a token from any other realm -- is shared.
         return request -> {
@@ -69,6 +79,19 @@ public class SecurityConfig {
             AuthenticationManager manager = provider::authenticate;
             return manager;
         };
+    }
+
+    /** Tokens signed by this backend's own sign-in, checked against its keys with the same issuer and audience rules. */
+    static JwtDecoder ownDecoder(JWKSource<SecurityContext> keys, String issuer, String audience) {
+        NimbusJwtDecoder decoder = (NimbusJwtDecoder) OAuth2AuthorizationServerConfiguration.jwtDecoder(keys);
+        decoder.setJwtValidator(validator(issuer, audience));
+        return decoder;
+    }
+
+    private static DelegatingOAuth2TokenValidator<Jwt> validator(String issuer, String audience) {
+        return new DelegatingOAuth2TokenValidator<>(
+            JwtValidators.createDefaultWithIssuer(issuer),
+            new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, aud -> aud != null && aud.contains(audience)));
     }
 
     static JwtDecoder lazyDecoder(String issuer, String audience) {
@@ -88,10 +111,7 @@ public class SecurityConfig {
                             // The audience too (2026-11-19, Authentik cut-over ticket 01): every application of the same
                             // Authentik signs with keys this backend trusts, so the token must be meant for the console.
                             NimbusJwtDecoder built = NimbusJwtDecoder.withIssuerLocation(issuer).build();
-                            built.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                                JwtValidators.createDefaultWithIssuer(issuer),
-                                new JwtClaimValidator<List<String>>(JwtClaimNames.AUD,
-                                    aud -> aud != null && aud.contains(audience))));
+                            built.setJwtValidator(validator(issuer, audience));
                             current = delegate = built;
                         }
                     }

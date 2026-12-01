@@ -23,12 +23,14 @@ public class ProductionSettingsGuard {
         new String[] {"minio.access-key", "minioadmin"},
         new String[] {"minio.secret-key", "minioadmin"},
         new String[] {"app.authentik.api-token", "dev-only-"},
+        // Our own sign-in (2026-12-01): the key that encrypts the token-signing keys.
+        new String[] {"app.login.key-encryption-key", "dev-only-"},
         new String[] {"mobile-money.callback-hmac-secret", "dev-only-placeholder-secret"},
         new String[] {"app.staff-sign-in-code.webhook-secret", "dev-only-"},
         new String[] {"app.password-changed.webhook-secret", "dev-only-"});
 
     private static final List<String> MUST_BE_HTTPS =
-        List.of("app.security.issuer", "app.portal.url", "app.authentik.public-url");
+        List.of("app.security.issuer", "app.login.issuer", "app.portal.url", "app.authentik.public-url");
 
     public ProductionSettingsGuard(Environment environment) {
         List<String> problems = problems(environment::getProperty);

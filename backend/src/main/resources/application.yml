@@ -1,6 +1,10 @@
 spring:
   application:
     name: lifeplatform
+  # The sign-in pages' words, English and Swahili (2026-12-01, our own sign-in): resources/login/messages*.properties.
+  messages:
+    basename: login/messages
+    fallback-to-system-locale: false
   # Durable events (2026-11-14): deliveries a listener did not finish are delivered again at start-up, and every ten
   # minutes by EventRedelivery. The registry table is created by db-migrations/audit/V4, never by the application.
   modulith:
@@ -137,8 +141,22 @@ app:
   # The number "your password was changed" tells a person to call if it wasn't them (2026-11-06). Production refuses to
   # start without one (ProductionSettingsGuard); empty in dev, where the text says "contact us straight away" instead.
   support-phone: ${SUPPORT_PHONE:}
+  # Our own sign-in (2026-12-01, .scratch/own-java-login): Spring Authorization Server inside this backend.
+  login:
+    # The console's own address: the console's web server forwards the sign-in paths here, so this is also the
+    # address every token names as its issuer. No trailing slash.
+    issuer: ${LOGIN_ISSUER:http://localhost:5173}
+    # The console's client id; every token's aud.
+    client-id: ${LOGIN_CLIENT_ID:lifeplatform-spa}
+    # Where the console may be sent back after signing in or out; comma-separated.
+    redirect-uris: ${LOGIN_REDIRECT_URIS:http://localhost:5173/}
+    # Encrypts the token-signing keys in login.signing_key. Production refuses the dev value (ProductionSettingsGuard).
+    # Changing it makes the stored keys unreadable: keep it with the database's backups.
+    key-encryption-key: ${LOGIN_KEY_ENCRYPTION_KEY:dev-only-login-key-encryption-key}
   security:
     # One realm for everyone (2026-11-06, universal login); the workspace comes from the X-Workspace header.
+    # Our own sign-in (2026-12-01): set AUTHENTIK_ISSUER to app.login.issuer and tokens are checked with this
+    # backend's own keys, in process. Authentik's issuer stays the default until the cut-over (ticket 11).
     # Authentik (2026-11-19): the provider's own issuer, trailing slash included -- tokens must match it exactly.
     issuer: ${AUTHENTIK_ISSUER:http://localhost:9100/application/o/lifeplatform/}
     # The console's client id, which Authentik puts in every token's aud: a token from any other application of the
@@ -209,6 +227,18 @@ communication:
 
 
 server:
+  # The console's web server (Vite in dev, Caddy on the server) is the only way in, and it says who the browser is:
+  # X-Forwarded-* are honoured, as the prod profile already did (2026-12-01, our own sign-in: the dev proxy now
+  # forwards the sign-in paths with them, so dev behaves like the server).
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        # The sign-in session's cookie. The console itself keeps no cookie; only the sign-in pages use this one.
+        name: LP_SIGNIN
+        http-only: true
+        same-site: lax
+      timeout: 10h
   tomcat:
     # DEFENCE IN DEPTH ONLY -- the edge/ingress (its own request-timeout and body-read timeout) is
     # and remains the PRIMARY mitigation for slow-client attacks. This closes a deferred finding

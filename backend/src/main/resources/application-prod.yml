@@ -25,6 +25,11 @@ server:
   shutdown: graceful
   # Behind Caddy: honour X-Forwarded-* so anything that builds an absolute URL builds the public one.
   forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        # The sign-in session's cookie travels over https only (2026-12-01, our own sign-in).
+        secure: true
 
 app:
   # The public quote link: off in production until the deployment names its insurer and sets real secrets

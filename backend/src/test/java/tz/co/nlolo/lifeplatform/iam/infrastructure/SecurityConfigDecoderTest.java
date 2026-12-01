@@ -112,4 +112,31 @@ class SecurityConfigDecoderTest {
             .isInstanceOf(JwtValidationException.class)
             .hasMessageContaining("aud");
     }
+
+    // Our own sign-in (2026-12-01): its tokens are checked with its keys in process, under the same two rules.
+    private static JwtDecoder ownDecoder() {
+        com.nimbusds.jose.jwk.source.JWKSource<com.nimbusds.jose.proc.SecurityContext> keys =
+            (selector, context) -> selector.select(new JWKSet(key.toPublicJWK()));
+        return SecurityConfig.ownDecoder(keys, issuer, AUDIENCE);
+    }
+
+    @Test
+    void ourOwnTokenForThisClientIsAccepted() throws Exception {
+        assertThat(ownDecoder().decode(signedToken(issuer, AUDIENCE)).getSubject())
+            .isEqualTo("00000000-0000-0000-0000-000000000001");
+    }
+
+    @Test
+    void ourOwnKeysStillRefuseAnotherIssuer() {
+        assertThatThrownBy(() -> ownDecoder().decode(signedToken("https://other.example", AUDIENCE)))
+            .isInstanceOf(JwtValidationException.class)
+            .hasMessageContaining("iss");
+    }
+
+    @Test
+    void ourOwnKeysStillRefuseAnotherClient() {
+        assertThatThrownBy(() -> ownDecoder().decode(signedToken(issuer, "some-other-application")))
+            .isInstanceOf(JwtValidationException.class)
+            .hasMessageContaining("aud");
+    }
 }

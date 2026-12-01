@@ -23,6 +23,15 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      // Our own sign-in (2026-12-01, .scratch/own-java-login): the backend serves the sign-in pages and the OAuth
+      // endpoints on the console's own address. The browser's Host is KEPT (changeOrigin false) so every address the
+      // backend builds is this one, and X-Forwarded-* say so; Caddy forwards the same paths on the server.
+      ...Object.fromEntries(
+        ['/oauth2', '/.well-known', '/connect', '/userinfo', '/login'].map((path) => [
+          path,
+          { target: BACKEND, changeOrigin: false, xfwd: true },
+        ]),
+      ),
       // Token revocation at sign-out (src/auth/signOut.ts). Authentik's revoke endpoint answers no CORS, so the console
       // calls it on its own origin; Caddy forwards the same path on the app domain.
       '/oauth/revoke/': {

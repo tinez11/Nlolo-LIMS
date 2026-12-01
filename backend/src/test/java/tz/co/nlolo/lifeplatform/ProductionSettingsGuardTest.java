@@ -32,7 +32,28 @@ class ProductionSettingsGuardTest {
         s.put("app.public-quote.tenant-id", "6f1d2c34-5a6b-4c7d-8e9f-0a1b2c3d4e5f");
         s.put("app.support-phone", "+255 22 000 0000");
         s.put("app.staff-sign-in-code.enabled", "true");
+        // Our own sign-in (2026-12-01).
+        s.put("app.login.key-encryption-key", "Lk7-real-key-encryption-key");
+        s.put("app.login.issuer", "https://app.example.tz");
         return s;
+    }
+
+    /** 2026-12-01, our own sign-in: the key that encrypts the token-signing keys must be a real secret. */
+    @Test
+    void theDevKeyEncryptionKeyOrNoneIsRefused() {
+        Map<String, String> s = realLooking();
+        s.put("app.login.key-encryption-key", "dev-only-login-key-encryption-key");
+        assertThat(ProductionSettingsGuard.problems(s::get)).containsExactly(
+            "app.login.key-encryption-key still holds the dev value");
+        s.remove("app.login.key-encryption-key");
+        assertThat(ProductionSettingsGuard.problems(s::get)).containsExactly("app.login.key-encryption-key is not set");
+    }
+
+    @Test
+    void ourOwnIssuerMustBeHttps() {
+        Map<String, String> s = realLooking();
+        s.put("app.login.issuer", "http://app.example.tz");
+        assertThat(ProductionSettingsGuard.problems(s::get)).hasSize(1);
     }
 
     /** 2026-11-14: staff consoles move money; production never signs staff in on a password alone. */

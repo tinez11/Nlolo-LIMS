@@ -1,0 +1,81 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title th:text="#{page.title} + ' · Life Platform'">Sign in · Life Platform</title>
+<link rel="icon" th:href="@{/login/mark.svg}" type="image/svg+xml">
+<link rel="stylesheet" th:href="@{/login/login.css}">
+<script th:src="@{/login/login.js}" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.25M12 16.25v.01"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="mark" viewBox="4 1 40 40">
+    <path d="M10 35V12l22 23V20" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path fill="currentColor" fill-rule="evenodd" d="M32 19c.5-8 4-13.5 9.5-16 1 6.5-2 13.5-9.5 16Zm1.5-1.8c1-4.7 3.3-8.8 6.3-12-3.4 2.6-5.6 6.8-6.3 12Z"/>
+  </symbol>
+</svg>
+
+<section class="doc" aria-label="Nlolo Life Platform">
+  <p class="serial"><span th:text="#{serial.product}">Life Platform</span><span th:text="#{serial.sign-in}">Sign in</span></p>
+  <figure class="window">
+    <img th:src="@{/login/brand.jpg}" width="1536" height="1024" th:alt="#{photo.alt}" alt="">
+  </figure>
+  <p class="caption"><span><b th:text="#{caption.who}">Staff · Agents · Customers</b></span><span th:text="#{caption.where}">Tanzania</span></p>
+</section>
+
+<main class="paper">
+  <svg class="rosette" viewBox="-100 -100 200 200" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="0.3">
+    <g id="petals">
+      <ellipse rx="94" ry="33"/><ellipse rx="94" ry="33" transform="rotate(12)"/><ellipse rx="94" ry="33" transform="rotate(24)"/>
+      <ellipse rx="94" ry="33" transform="rotate(36)"/><ellipse rx="94" ry="33" transform="rotate(48)"/><ellipse rx="94" ry="33" transform="rotate(60)"/>
+      <ellipse rx="94" ry="33" transform="rotate(72)"/><ellipse rx="94" ry="33" transform="rotate(84)"/>
+    </g>
+    <use href="#petals" transform="rotate(96)"/>
+    <circle r="58"/><circle r="60"/><circle r="97"/><circle r="99"/>
+  </svg>
+  <nav class="lang" th:aria-label="#{lang.group}">
+    <a th:href="@{/login(lang='en')}" th:aria-current="${#locale.language != 'sw'} ? 'true'" lang="en">English</a>
+    <a th:href="@{/login(lang='sw')}" th:aria-current="${#locale.language == 'sw'} ? 'true'" lang="sw">Kiswahili</a>
+  </nav>
+
+  <div class="main">
+    <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+    <h1 th:text="#{welcome}">Welcome back.</h1>
+    <form class="stack" method="post" th:action="@{/login}">
+      <div class="alert alert-danger" role="alert" th:if="${refused}">
+        <svg aria-hidden="true"><use href="#i-alert"/></svg>
+        <span><strong th:text="#{refused}">The username or password isn’t right.</strong><span th:text="#{refused.more}"></span></span>
+      </div>
+      <div class="field">
+        <label for="username" th:text="#{username}">Username</label>
+        <input class="input" id="username" name="username" th:value="${username}" required autocomplete="username"
+               autocapitalize="none" spellcheck="false" aria-describedby="username-hint" th:autofocus="${username == ''}">
+        <p class="hint" id="username-hint" th:text="#{username.hint}"></p>
+      </div>
+      <div class="field">
+        <label for="password" th:text="#{password}">Password</label>
+        <div class="control">
+          <input class="input input--reveal" id="password" type="password" name="password" required
+                 autocomplete="current-password" th:autofocus="${username != ''}">
+          <button class="reveal" type="button" aria-controls="password" aria-pressed="false"
+                  th:attr="data-show=#{show},data-hide=#{hide}">
+            <svg aria-hidden="true"><use href="#i-eye"/></svg><span th:text="#{show}">Show</span>
+          </button>
+        </div>
+      </div>
+      <div class="actions"><button class="btn btn-primary" type="submit" th:text="#{log-in}">Log in</button></div>
+    </form>
+    <div class="links"><a class="link" href="/reset" th:text="#{forgot}">Forgot username or password?</a></div>
+  </div>
+
+  <footer class="foot">
+    <span th:if="${!#strings.isEmpty(supportPhone)}"><span th:text="#{help}"></span> <a th:href="'tel:' + ${supportPhone}" th:text="${supportPhone}"></a></span>
+    <span th:if="${#strings.isEmpty(supportPhone)}"></span>
+    <span>© Nlolo</span>
+  </footer>
+</main>
+</body>
+</html>

@@ -33,7 +33,11 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
       automaticSilentRenew: true,
       // Revocation goes through the console's own origin (see signOut.ts): Authentik's revoke endpoint answers no
       // CORS. Discovery supplies every other endpoint; the seed overrides only this one.
-      metadataSeed: { revocation_endpoint: `${window.location.origin}${REVOCATION_PATH}` },
+      // Our own sign-in (2026-12-01) is on this origin and answers its own revoke address, which discovery names; the
+      // seed is only for Authentik, until the cut-over removes it.
+      metadataSeed: new URL(ISSUER).origin === window.location.origin
+        ? {}
+        : { revocation_endpoint: `${window.location.origin}${REVOCATION_PATH}` },
       // The userinfo endpoint adds nothing the access token does not already carry,
       // and it costs a request per load.
       loadUserInfo: false,
