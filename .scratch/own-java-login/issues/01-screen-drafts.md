@@ -22,3 +22,5 @@ Spec: "Screens".
 - User changes during review: the ORIGINAL photo with the NLOLO wordmark (from de13291b, not the Authentik-edited copy) is back; the photo is always shown whole and pinned (only the form scrolls); no ground colour behind it; the form column narrow and close to the photo.
 - Drafts: `.scratch/own-java-login/drafts/` (index.html, login.css, drafts.js; review.css is only the review bar). Fonts Archivo + Archivo Narrow, self-hosted.
 - The wording additions listed in the first draft (username hint, "pauses for 15 minutes", username segment with "Not you?", help line, live password rules, Show button, Swahili) were shown with the look; the Swahili still wants a native speaker's check.
+
+**2026-12-01, changed by the user after approval:** sign-in is ONE page with username and password together, not two ("the hacker wouldn't know if the username or the password is incorrect"). One message for every refusal; neither field is marked red. The staff SMS code stays a step after the password. Drafts updated (screen "1. Sign in").
