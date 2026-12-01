@@ -18,6 +18,7 @@ import java.util.UUID;
  * browser is given the same link on Authentik's public address.
  */
 @Component
+@tz.co.nlolo.lifeplatform.OwnSignIn.AuthentikInUse
 public class AuthentikResetLogins implements ResetLogins {
 
     private static final String LIFETIME = "minutes=15";

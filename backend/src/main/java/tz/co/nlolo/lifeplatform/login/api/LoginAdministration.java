@@ -56,6 +56,18 @@ public interface LoginAdministration {
      */
     void revokeWorkspace(UUID loginId, String workspace);
 
+    /** A login the public reset page may reach, and the party it belongs to. */
+    record Resettable(UUID loginId, UUID partyId) {}
+
+    /**
+     * The login /reset may reach for this username (an agent's or customer's phone): open, holding the agent or
+     * customer workspace, never staff (staff can't reset their own password), and with a party. Empty for anything else.
+     */
+    Optional<Resettable> findResettable(String username);
+
+    /** A link that lets the person choose a new password: works once, for 15 minutes; never texted, only followed. */
+    String recoveryLink(UUID loginId);
+
     /** Whether any login holds this workspace, open or closed. */
     boolean anyLoginHolds(String workspace);
 

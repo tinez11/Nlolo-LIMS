@@ -59,7 +59,7 @@ class ChangePasswordIntegrationTest {
     static void applyMigration() throws Exception {
         MigrationTestSupport.applyMigration(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(),
             "db-migrations/login/V1__login.sql", "db-migrations/login/V2__password_history.sql",
-            "db-migrations/login/V3__sign_in_events.sql");
+            "db-migrations/login/V3__sign_in_events.sql", "db-migrations/login/V4__recovery_links.sql");
     }
 
     @Autowired private MockMvc mvc;

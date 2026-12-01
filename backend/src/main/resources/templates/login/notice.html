@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- The sign-in's one-message pages (2026-12-01, the approved drafts): a reset link that has expired, a password saved
+     after a reset; tickets 09 and 10 add signed out, session ended and the error page. `which` names the page. -->
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title th:text="#{__${'notice.' + which + '.title'}__} + ' · Life Platform'">Life Platform</title>
+<link rel="icon" th:href="@{/login/mark.svg}" type="image/svg+xml">
+<link rel="stylesheet" th:href="@{/login/login.css}">
+</head>
+<body>
+<th:block th:replace="~{login/parts :: symbols}"></th:block>
+<th:block th:replace="~{login/parts :: photo(#{__${'notice.' + which + '.serial'}__})}"></th:block>
+
+<main class="paper">
+  <th:block th:replace="~{login/parts :: rosette}"></th:block>
+  <th:block th:replace="~{login/parts :: languages(${'/login'})}"></th:block>
+
+  <div class="main">
+    <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+    <h1 th:text="#{__${'notice.' + which + '.title'}__}"></h1>
+    <p class="lede" th:text="#{__${'notice.' + which + '.lede'}__}"></p>
+    <div class="stack">
+      <div class="actions" th:switch="${which}">
+        <a th:case="'expired'" class="btn btn-primary" href="/reset" th:text="#{notice.expired.button}">Get a new code</a>
+        <a th:case="*" class="btn btn-primary" th:href="@{/login}" th:text="#{log-in}">Log in</a>
+      </div>
+    </div>
+  </div>
+
+  <th:block th:replace="~{login/parts :: foot}"></th:block>
+</main>
+</body>
+</html>

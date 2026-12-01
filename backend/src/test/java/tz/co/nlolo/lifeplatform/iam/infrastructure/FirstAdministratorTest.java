@@ -32,6 +32,8 @@ class FirstAdministratorTest {
         @Override public UUID grantWorkspace(String w, String u, String n, UUID t, UUID p) { return UUID.randomUUID(); }
         @Override public void restoreWorkspace(UUID loginId, String workspace) {}
         @Override public void revokeWorkspace(UUID loginId, String workspace) {}
+        @Override public Optional<Resettable> findResettable(String username) { return Optional.empty(); }
+        @Override public String recoveryLink(UUID loginId) { return ""; }
         @Override public boolean anyLoginHolds(String workspace) { return staffExists; }
         @Override public Optional<UUID> findByUsername(String username) { return Optional.empty(); }
     }

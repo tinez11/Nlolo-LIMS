@@ -26,9 +26,11 @@ class LoginAdministrationService implements LoginAdministration {
     private final Passwords passwords;
     private final SessionRegistry sessions;
     private final SignInEvents events;
+    private final RecoveryLinks recoveryLinks;
 
     LoginAdministrationService(JdbcClient jdbc, LoginAccounts accounts, Passwords passwords, SessionRegistry sessions,
-                               SignInEvents events) {
+                               SignInEvents events, RecoveryLinks recoveryLinks) {
+        this.recoveryLinks = recoveryLinks;
         this.events = events;
         this.jdbc = jdbc;
         this.accounts = accounts;
@@ -122,6 +124,21 @@ class LoginAdministrationService implements LoginAdministration {
                     workspaces = CASE WHEN :ws = ANY (workspaces) THEN workspaces ELSE array_append(workspaces, :ws) END
                 WHERE account_id = :id""")
             .param("ws", workspace).param("id", loginId).update();
+    }
+
+    @Override
+    public Optional<Resettable> findResettable(String username) {
+        return accounts.findByUsername(username)
+            .filter(LoginAccounts.LoginAccount::active)
+            .filter(a -> !a.workspaces().contains("staff"))
+            .filter(a -> a.workspaces().contains("agent") || a.workspaces().contains("customer"))
+            .filter(a -> a.partyId() != null)
+            .map(a -> new Resettable(a.accountId(), a.partyId()));
+    }
+
+    @Override
+    public String recoveryLink(UUID loginId) {
+        return recoveryLinks.issue(loginId);
     }
 
     @Override

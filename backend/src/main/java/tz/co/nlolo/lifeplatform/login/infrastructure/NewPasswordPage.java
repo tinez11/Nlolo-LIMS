@@ -34,6 +34,8 @@ class NewPasswordPage {
         SignInSteps.Pending pending = steps.pending(request.getSession());
         if (pending == null) return "redirect:" + SignInPage.PATH;
         if (!PATH.equals(steps.nextStep(pending))) return "redirect:" + SignInPage.PATH;
+        model.addAttribute("mode", "temporary");
+        model.addAttribute("action", PATH);
         model.addAttribute("broken", List.of());
         model.addAttribute("mismatch", false);
         model.addAttribute("username", pending.username());
@@ -50,6 +52,8 @@ class NewPasswordPage {
         List<Passwords.Broken> broken = passwords.check(pending.accountId(), pending.username(), password);
         boolean mismatch = !password.equals(confirm);
         if (!broken.isEmpty() || mismatch) {
+            model.addAttribute("mode", "temporary");
+            model.addAttribute("action", PATH);
             model.addAttribute("broken", broken);
             model.addAttribute("mismatch", mismatch);
             model.addAttribute("username", pending.username());
