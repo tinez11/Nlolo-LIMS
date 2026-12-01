@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in drafts</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="login.css">
+<link rel="stylesheet" href="review.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.25M12 16.25v.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.25 2.4 2.4 4.6-4.9"/></symbol>
+    <symbol id="i-dot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.75" width="11" height="18.5" rx="2.5"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14M10 16l-4-4 4-4M6 12h10"/></symbol>
+  </defs>
+</svg>
+
+<section class="doc" aria-label="Nlolo Life Platform">
+  <p class="serial"><span>Life Platform</span><span id="step"></span></p>
+  <figure class="window">
+    <img src="brand.jpg" width="1536" height="1024" alt="" data-alt="photo-alt">
+  </figure>
+  <p class="caption"><span><b data-t="caption-who"></b></span><span>Tanzania</span></p>
+</section>
+
+<main class="paper">
+  <svg class="rosette" viewBox="-100 -100 200 200" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="0.3">
+    <g id="petals">
+      <ellipse rx="94" ry="33"/><ellipse rx="94" ry="33" transform="rotate(12)"/><ellipse rx="94" ry="33" transform="rotate(24)"/>
+      <ellipse rx="94" ry="33" transform="rotate(36)"/><ellipse rx="94" ry="33" transform="rotate(48)"/><ellipse rx="94" ry="33" transform="rotate(60)"/>
+      <ellipse rx="94" ry="33" transform="rotate(72)"/><ellipse rx="94" ry="33" transform="rotate(84)"/>
+    </g>
+    <use href="#petals" transform="rotate(96)"/>
+    <circle r="58"/><circle r="60"/><circle r="97"/><circle r="99"/>
+  </svg>
+  <div class="lang" role="group" aria-label="Language / Lugha">
+    <button type="button" data-lang="en" aria-pressed="true">English</button>
+    <button type="button" data-lang="sw" aria-pressed="false" lang="sw">Kiswahili</button>
+  </div>
+  <div class="main" id="main">
+    <!-- Screens are filled from the templates below. -->
+  </div>
+  <footer class="foot"><span><span data-t="help"></span> <a href="tel:+255755000000">0755 000 000</a></span><span>© Nlolo</span></footer>
+</main>
+
+<!-- ============================================================ SCREENS -->
+
+<template id="s-username">
+  <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+  <h1 data-t="welcome"></h1>
+  <form class="stack" novalidate>
+    <div class="alert alert-danger" data-when="empty" role="alert"><svg><use href="#i-alert"/></svg><span data-t="username-empty"></span></div>
+    <div class="field">
+      <label for="username" data-t="username"></label>
+      <input class="input" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus aria-describedby="username-hint">
+      <p class="hint" id="username-hint" data-t="username-hint"></p>
+    </div>
+    <div class="actions"><button class="btn btn-primary" type="button" data-t="continue"></button></div>
+  </form>
+  <div class="links"><a class="link" href="#" data-t="forgot"></a></div>
+</template>
+
+<template id="s-password">
+  <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+  <h1 data-t="password-title"></h1>
+  <div class="segment">
+    <span class="label" data-t="username"></span>
+    <span class="value">0700 000 123</span>
+    <a href="#" data-t="not-you"></a>
+  </div>
+  <form class="stack" novalidate>
+    <div class="alert alert-danger" data-when="wrong" role="alert"><svg aria-hidden="true"><use href="#i-alert"/></svg><span><strong data-t="wrong-password"></strong><span data-t="wrong-password-more"></span></span></div>
+    <div class="field">
+      <label for="password" data-t="password"></label>
+      <div class="control">
+        <input class="input input--reveal" id="password" type="password" name="password" autocomplete="current-password" autofocus>
+        <button class="reveal" type="button" aria-controls="password" aria-pressed="false"><svg aria-hidden="true"><use href="#i-eye"/></svg><span data-t="show"></span></button>
+      </div>
+    </div>
+    <div class="actions"><button class="btn btn-primary" type="button" data-t="log-in"></button></div>
+  </form>
+  <div class="links"><a class="link" href="#" data-t="forgot-password"></a></div>
+</template>
+
+<template id="s-code">
+  <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+  <h1 data-t-state="code-title"></h1>
+  <p class="lede" data-when="default wrong too-many" data-t="code-lede"></p>
+  <div class="stack">
+    <div class="alert alert-danger" data-when="wrong" role="alert"><svg aria-hidden="true"><use href="#i-alert"/></svg><span data-t="code-wrong"></span></div>
+    <div class="alert alert-warning" data-when="too-many" role="alert"><svg aria-hidden="true"><use href="#i-clock"/></svg><span data-t="code-too-many"></span></div>
+    <div class="alert alert-danger" data-when="no-phone" role="alert"><svg aria-hidden="true"><use href="#i-phone"/></svg><span data-t="code-no-phone"></span></div>
+    <div class="alert alert-danger" data-when="ended" role="alert"><svg aria-hidden="true"><use href="#i-alert"/></svg><span data-t="code-ended"></span></div>
+    <form class="stack" style="margin-top:0" data-when="default wrong too-many" novalidate>
+      <div class="field">
+        <label for="code" data-t="code"></label>
+        <div class="code-box"><input class="input input--code" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" autofocus></div>
+      </div>
+      <div class="actions"><button class="btn btn-primary" type="button" data-t="continue"></button></div>
+    </form>
+    <div class="actions" data-when="no-phone ended"><a class="btn btn-primary" href="#" data-t="start-again"></a></div>
+  </div>
+  <div class="links" data-when="default wrong too-many"><button class="link" type="button" data-t="send-new"></button></div>
+</template>
+
+<template id="s-new-password">
+  <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+  <h1 data-t-state="new-title"></h1>
+  <p class="lede" data-t-state="new-lede"></p>
+  <form class="stack" data-when="temporary reset mismatch reused" novalidate>
+    <div class="alert alert-danger" data-when="reused" role="alert"><svg aria-hidden="true"><use href="#i-alert"/></svg><span data-t="reused"></span></div>
+    <div class="field">
+      <label for="new" data-t="new-password"></label>
+      <div class="control">
+        <input class="input input--reveal" id="new" type="password" autocomplete="new-password" autofocus aria-describedby="rules" value="Kilimanjaro">
+        <button class="reveal" type="button" aria-controls="new" aria-pressed="false"><svg aria-hidden="true"><use href="#i-eye"/></svg><span data-t="show"></span></button>
+      </div>
+      <ul class="rules" id="rules">
+        <li class="met"><svg class="icon-met" aria-hidden="true"><use href="#i-check"/></svg><svg class="icon-todo" aria-hidden="true"><use href="#i-dot"/></svg><span data-t="rule-length"></span></li>
+        <li class="met"><svg class="icon-met" aria-hidden="true"><use href="#i-check"/></svg><svg class="icon-todo" aria-hidden="true"><use href="#i-dot"/></svg><span data-t="rule-username"></span></li>
+        <li><svg class="icon-met" aria-hidden="true"><use href="#i-check"/></svg><svg class="icon-todo" aria-hidden="true"><use href="#i-dot"/></svg><span data-t="rule-history"></span></li>
+      </ul>
+    </div>
+    <div class="field">
+      <label for="again" data-t="confirm-password"></label>
+      <input class="input" id="again" type="password" autocomplete="new-password" aria-invalid="false" value="Kilimanjar">
+      <p class="field-error" data-when="mismatch"><svg aria-hidden="true"><use href="#i-alert"/></svg><span data-t="mismatch"></span></p>
+    </div>
+    <div class="actions"><button class="btn btn-primary" type="button" data-t="save-password"></button></div>
+  </form>
+  <div class="stack" data-when="link-expired">
+    <div class="alert alert-warning" role="alert"><svg aria-hidden="true"><use href="#i-clock"/></svg><span data-t="link-expired"></span></div>
+    <div class="actions"><a class="btn btn-primary" href="#" data-t="get-new-code"></a></div>
+  </div>
+</template>
+
+<template id="s-saved">
+  <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+  <h1 data-t="saved-title"></h1>
+  <p class="lede" data-t="saved-lede"></p>
+  <div class="stack"><div class="actions"><a class="btn btn-primary" href="#" data-t="log-in"></a></div></div>
+</template>
+
+<template id="s-change-password">
+  <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+  <h1 data-t="change-title"></h1>
+  <p class="lede" data-t="change-lede"></p>
+  <form class="stack" novalidate>
+    <div class="alert alert-danger" data-when="wrong-current" role="alert"><svg aria-hidden="true"><use href="#i-alert"/></svg><span data-t="wrong-current"></span></div>
+    <div class="field">
+      <label for="current" data-t="current-password"></label>
+      <div class="control">
+        <input class="input input--reveal" id="current" type="password" autocomplete="current-password" autofocus>
+        <button class="reveal" type="button" aria-controls="current" aria-pressed="false"><svg aria-hidden="true"><use href="#i-eye"/></svg><span data-t="show"></span></button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="new2" data-t="new-password"></label>
+      <input class="input" id="new2" type="password" autocomplete="new-password" aria-describedby="rules2">
+      <ul class="rules" id="rules2">
+        <li><svg class="icon-met" aria-hidden="true"><use href="#i-check"/></svg><svg class="icon-todo" aria-hidden="true"><use href="#i-dot"/></svg><span data-t="rule-length"></span></li>
+        <li><svg class="icon-met" aria-hidden="true"><use href="#i-check"/></svg><svg class="icon-todo" aria-hidden="true"><use href="#i-dot"/></svg><span data-t="rule-username"></span></li>
+        <li><svg class="icon-met" aria-hidden="true"><use href="#i-check"/></svg><svg class="icon-todo" aria-hidden="true"><use href="#i-dot"/></svg><span data-t="rule-history"></span></li>
+      </ul>
+    </div>
+    <div class="field">
+      <label for="again2" data-t="confirm-password"></label>
+      <input class="input" id="again2" type="password" autocomplete="new-password">
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" type="button" data-t="change-button"></button>
+      <a class="btn btn-quiet" href="#" data-t="cancel"></a>
+    </div>
+  </form>
+</template>
+
+<template id="s-signed-out">
+  <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+  <h1 data-t="out-title"></h1>
+  <p class="lede" data-t="out-lede"></p>
+  <div class="stack"><div class="actions"><a class="btn btn-primary" href="#" data-t="log-in-again"></a></div></div>
+</template>
+
+<template id="s-expired">
+  <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+  <h1 data-t="expired-title"></h1>
+  <p class="lede" data-t="expired-lede"></p>
+  <div class="stack"><div class="actions"><a class="btn btn-primary" href="#" data-t="log-in-again"></a></div></div>
+</template>
+
+<template id="s-error">
+  <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+  <h1 data-t="error-title"></h1>
+  <p class="lede" data-t="error-lede"></p>
+  <div class="stack">
+    <div class="alert alert-neutral"><span><span data-t="error-ref"></span> <span class="ref">LP-7F3A-21C9</span></span></div>
+    <div class="actions"><a class="btn btn-primary" href="#" data-t="start-again"></a></div>
+  </div>
+</template>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="4 1 40 40">
+    <path d="M10 35V12l22 23V20" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path fill="currentColor" fill-rule="evenodd" d="M32 19c.5-8 4-13.5 9.5-16 1 6.5-2 13.5-9.5 16Zm1.5-1.8c1-4.7 3.3-8.8 6.3-12-3.4 2.6-5.6 6.8-6.3 12Z"/>
+  </symbol>
+</svg>
+
+<!-- ============================================================ REVIEW BAR (not part of the page) -->
+<aside class="review" aria-label="Draft review controls">
+  <p class="review-title">Draft review — not part of the page</p>
+  <label>Screen <select id="r-screen"></select></label>
+  <label>State <select id="r-state"></select></label>
+  <label>Theme
+    <select id="r-theme"><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+  </label>
+  <p class="review-note" id="r-note"></p>
+</aside>
+
+<script src="drafts.js"></script>
+</body>
+</html>

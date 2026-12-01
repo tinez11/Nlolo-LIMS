@@ -1,0 +1,480 @@
+/*
+  Our own login (B1) -- "Security print", draft of the Thymeleaf pages (chosen by the user 2026-12-01).
+
+  Signing in is proving who you are, so the page is drawn as a trusted identity document: the brand photograph whole
+  in an engraved document window, the form on security paper with a hairline guilloche behind it. This surface does
+  not follow DESIGN.md (the console's world); see .impeccable/surfaces/scratch-own-java-login-drafts-index-html.md.
+
+  Rules this file keeps:
+  - The photograph is 3:2 and is always shown WHOLE, never cropped (the user's pin).
+  - The bright green ring is reserved for the field under the eye; nothing else on the page uses that colour.
+  - Every rule and engraving is a hairline. Drawn heavier, guilloche turns into a banknote costume.
+*/
+
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('fonts/archivo-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('fonts/archivo-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Archivo Narrow';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('fonts/archivo-narrow-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Archivo Narrow';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('fonts/archivo-narrow-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* ------------------------------------------------------------------ 1. Tokens */
+
+:root {
+  color-scheme: light;
+  --s-paper: oklch(0.973 0.009 130);        /* the form's paper */
+  --s-mat: oklch(1 0 0);                    /* the window's white mat */
+  --s-engrave: oklch(0.76 0.06 140);        /* engraved frame lines */
+  --s-engrave-soft: oklch(0.87 0.04 140);
+  --s-guilloche: oklch(0.6 0.17 145);
+  --s-guilloche-alpha: 0.3;
+  --s-ink: oklch(0.27 0.045 155);           /* bottle-green ink */
+  --s-ink-muted: oklch(0.45 0.04 155);
+  --s-rule: oklch(0.85 0.035 140);
+  --s-field: oklch(1 0 0);
+  --s-field-rule: oklch(0.27 0.045 155);
+  --s-mark: oklch(0.6 0.17 145);
+  --s-action: oklch(0.47 0.13 148);         /* the solid action */
+  --s-action-hover: oklch(0.42 0.12 150);
+  --s-on-action: oklch(1 0 0);
+  --s-ring: oklch(0.58 0.12 215);           /* reserved: the field under the eye, nothing else (a teal no other colour shares) */
+  --s-stamp: oklch(0.5 0.19 27);            /* stamp red: errors */
+  --s-stamp-bg: oklch(0.96 0.025 27);
+  --s-caution: oklch(0.48 0.11 70);
+  --s-caution-bg: oklch(0.96 0.045 85);
+  --s-note-bg: oklch(0.95 0.015 140);
+  --s-good: oklch(0.47 0.13 148);
+  --s-radius: 6px;
+  --s-sans: 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --s-narrow: 'Archivo Narrow', 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --s-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Dark: the same document read under a desk lamp -- deep green-black paper, the engraving glows faintly. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --s-paper: oklch(0.17 0.022 155);
+    --s-mat: oklch(0.24 0.025 155);
+    --s-engrave: oklch(0.45 0.06 150);
+    --s-engrave-soft: oklch(0.32 0.04 150);
+    --s-guilloche: oklch(0.75 0.15 145);
+    --s-guilloche-alpha: 0.22;
+    --s-ink: oklch(0.95 0.015 140);
+    --s-ink-muted: oklch(0.76 0.03 145);
+    --s-rule: oklch(1 0 0 / 14%);
+    --s-field: oklch(0.21 0.022 155);
+    --s-field-rule: oklch(1 0 0 / 50%);
+    --s-mark: oklch(0.8 0.17 142);
+    --s-action: oklch(0.8 0.17 142);
+    --s-action-hover: oklch(0.86 0.15 140);
+    --s-on-action: oklch(0.22 0.06 150);
+    --s-ring: oklch(0.84 0.11 205);
+    --s-stamp: oklch(0.8 0.12 25);
+    --s-stamp-bg: oklch(0.3 0.07 25);
+    --s-caution: oklch(0.86 0.1 85);
+    --s-caution-bg: oklch(0.3 0.06 78);
+    --s-note-bg: oklch(0.23 0.025 155);
+    --s-good: oklch(0.82 0.14 145);
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --s-paper: oklch(0.17 0.022 155);
+  --s-mat: oklch(0.24 0.025 155);
+  --s-engrave: oklch(0.45 0.06 150);
+  --s-engrave-soft: oklch(0.32 0.04 150);
+  --s-guilloche: oklch(0.75 0.15 145);
+  --s-guilloche-alpha: 0.22;
+  --s-ink: oklch(0.95 0.015 140);
+  --s-ink-muted: oklch(0.76 0.03 145);
+  --s-rule: oklch(1 0 0 / 14%);
+  --s-field: oklch(0.21 0.022 155);
+  --s-field-rule: oklch(1 0 0 / 50%);
+  --s-mark: oklch(0.8 0.17 142);
+  --s-action: oklch(0.8 0.17 142);
+  --s-action-hover: oklch(0.86 0.15 140);
+  --s-on-action: oklch(0.22 0.06 150);
+  --s-ring: oklch(0.84 0.11 205);
+  --s-stamp: oklch(0.8 0.12 25);
+  --s-stamp-bg: oklch(0.3 0.07 25);
+  --s-caution: oklch(0.86 0.1 85);
+  --s-caution-bg: oklch(0.3 0.06 78);
+  --s-note-bg: oklch(0.23 0.025 155);
+  --s-good: oklch(0.82 0.14 145);
+}
+
+/* ------------------------------------------------- 2. Base and browser surfaces */
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+p, h1, ul, figure { margin: 0; }
+ul { padding: 0; list-style: none; }
+
+html { -webkit-text-size-adjust: 100%; scrollbar-width: thin; scrollbar-color: var(--s-engrave) transparent; }
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  /* The form is narrow on purpose (user, 2026-12-01): every pixel it gives up goes to the photograph. */
+  grid-template-columns: minmax(0, 1fr) clamp(22rem, 30vw, 27rem);
+  background: var(--s-paper);
+  color: var(--s-ink);
+  font: 400 1rem/1.5 var(--s-sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: var(--s-action); color: var(--s-on-action); }
+:focus-visible { outline: 3px solid var(--s-ring); outline-offset: 2px; }
+a { color: inherit; }
+
+/* ------------------------------------------------- 3. The document side */
+
+.doc {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 0 24px clamp(20px, 2.5vw, 40px);
+  /* Pinned to the viewport: on a long form (Change password) only the paper scrolls, and the photograph stays where
+     it is, whole. No ground colour of its own (user, 2026-12-01): it sits on the same paper as the form. */
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+}
+
+/* The serial line, the window and the caption share one width: as wide as the column allows, but never so wide that
+   the whole window (photo, mat, serial line and caption, about 150px of chrome) would not fit the window's height.
+   So the photograph is always seen whole, without scrolling. */
+.serial, .window, .caption { width: min(100%, calc((100dvh - 120px) * 1.5)); }
+
+.serial {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font: 600 0.8125rem/1 var(--s-narrow);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--s-ink-muted);
+}
+
+/* The window: a white mat inside two engraved hairlines. The image box is exactly 3:2, the photograph's own shape,
+   so `cover` crops nothing. */
+.window {
+  position: relative;
+  padding: 10px;
+  background: var(--s-mat);
+  border: 1px solid var(--s-engrave);
+  box-shadow: 0 1px 2px oklch(0.27 0.045 155 / 8%), 0 22px 44px -28px oklch(0.27 0.045 155 / 40%);
+}
+.window::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid var(--s-engrave-soft);
+  pointer-events: none;
+}
+.window img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; }
+
+.caption { display: flex; justify-content: space-between; gap: 16px; font-size: 0.875rem; color: var(--s-ink-muted); }
+.caption b { color: var(--s-ink); font-weight: 600; }
+
+/* ------------------------------------------------- 4. The paper side */
+
+.paper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 24px clamp(24px, 3vw, 44px) 24px 16px;
+  border-left: 0;
+  overflow: hidden;
+}
+
+.rosette {
+  position: absolute;
+  top: -200px;
+  right: -230px;
+  width: 540px;
+  height: 540px;
+  color: var(--s-guilloche);
+  opacity: var(--s-guilloche-alpha);
+  pointer-events: none;
+}
+
+.lang {
+  position: relative;
+  align-self: flex-end;
+  display: inline-flex;
+  border: 1px solid var(--s-engrave);
+  border-radius: var(--s-radius);
+  overflow: hidden;
+  background: var(--s-paper);
+}
+.lang button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--s-ink-muted);
+  font: 500 0.875rem/1 var(--s-sans);
+  cursor: pointer;
+}
+.lang button + button { border-left: 1px solid var(--s-engrave); }
+.lang button:hover { color: var(--s-ink); }
+.lang button[aria-pressed='true'] { background: var(--s-ink); color: var(--s-paper); }
+
+.main {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  max-width: 24rem;
+  padding-block: 32px;
+}
+
+.foot {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--s-rule);
+  font-size: 0.8125rem;
+  color: var(--s-ink-muted);
+}
+.foot a { color: var(--s-ink); text-underline-offset: 3px; }
+
+/* ------------------------------------------------- 5. Type */
+
+.mark { display: block; width: 44px; height: 44px; margin-bottom: 22px; color: var(--s-mark); }
+
+h1 { font-size: clamp(1.75rem, 2.4vw, 2.125rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.12; text-wrap: balance; }
+.lede { margin-top: 10px; color: var(--s-ink-muted); text-wrap: pretty; max-width: 34ch; }
+.lede strong { color: var(--s-ink); font-weight: 600; }
+
+.stack { margin-top: 28px; display: grid; gap: 20px; }
+
+/* ------------------------------------------------- 6. Fields */
+
+.field { display: grid; gap: 8px; }
+.field > label, .label {
+  font: 600 0.8125rem/1 var(--s-narrow);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--s-ink-muted);
+}
+.hint { font-size: 0.8125rem; color: var(--s-ink-muted); }
+
+.control { position: relative; }
+.input {
+  width: 100%;
+  min-height: 50px;
+  border: 1px solid var(--s-field-rule);
+  border-radius: var(--s-radius);
+  padding-inline: 16px;
+  background: var(--s-field);
+  color: var(--s-ink);
+  font: 400 1.0625rem/1.4 var(--s-sans);
+  caret-color: var(--s-ink);
+}
+.input:focus-visible { outline: 3px solid var(--s-ring); outline-offset: 2px; }
+.input[aria-invalid='true'] { border-color: var(--s-stamp); box-shadow: inset 0 0 0 1px var(--s-stamp); }
+.input:-webkit-autofill,
+.input:-webkit-autofill:hover,
+.input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--s-ink);
+  -webkit-box-shadow: inset 0 0 0 1000px var(--s-field);
+  transition: background-color 100000s ease-in-out 0s;
+}
+.input--reveal { padding-right: 92px; }
+
+/* The code: six fixed cells. The box draws the border and the cell rules; the one real input inside is a cell wider
+   than the box, so the letter-spacing after the sixth digit never scrolls the first out of view, and the box clips it.
+   1ch is the width of a tabular digit, so each digit lands in the middle of its cell. */
+.code-box {
+  --cell: 3rem;
+  position: relative;
+  width: calc(var(--cell) * 6 + 2px);
+  border: 1px solid var(--s-field-rule);
+  border-radius: var(--s-radius);
+  background-color: var(--s-field);
+  background-image: repeating-linear-gradient(90deg, transparent 0 calc(var(--cell) - 1px), var(--s-rule) calc(var(--cell) - 1px) var(--cell));
+  overflow: clip;
+}
+.code-box:focus-within { outline: 3px solid var(--s-ring); outline-offset: 2px; }
+.code-box:has([aria-invalid='true']) { border-color: var(--s-stamp); box-shadow: inset 0 0 0 1px var(--s-stamp); }
+.input--code {
+  display: block;
+  width: calc(var(--cell) * 7);
+  min-height: 56px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 0 0 calc((var(--cell) - 1ch) / 2);
+  letter-spacing: calc(var(--cell) - 1ch);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+.input--code:focus-visible { outline: none; }
+.input--code[aria-invalid='true'] { box-shadow: none; }
+
+.reveal {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--s-ink-muted);
+  font: 500 0.875rem/1 var(--s-sans);
+  cursor: pointer;
+}
+.reveal:hover { background: var(--s-note-bg); color: var(--s-ink); }
+.reveal svg { width: 18px; height: 18px; }
+
+.field-error { display: flex; gap: 6px; font-size: 0.875rem; color: var(--s-stamp); }
+.field-error svg { flex: none; width: 16px; height: 16px; margin-top: 3px; }
+
+/* Who is signing in: a labelled segment, like a document field, with the way back. */
+.segment {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  border: 1px solid var(--s-engrave);
+  border-radius: var(--s-radius);
+  background: var(--s-field);
+}
+.segment > * { padding: 12px 14px; }
+.segment .label { border-right: 1px solid var(--s-engrave-soft); }
+.segment .value { font-weight: 600; font-size: 1.0625rem; white-space: nowrap; }
+.segment > .label, .segment > a { white-space: nowrap; }
+.segment > * { padding-inline: 12px; }
+.segment a { font-size: 0.875rem; font-weight: 500; text-underline-offset: 3px; }
+
+/* The password rules, checked as the person types. */
+.rules { display: grid; gap: 6px; font-size: 0.875rem; color: var(--s-ink-muted); }
+.rules li { display: flex; gap: 8px; align-items: flex-start; }
+.rules svg { flex: none; width: 16px; height: 16px; margin-top: 3px; }
+.rules .met { color: var(--s-good); }
+.rules .icon-met { display: none; }
+.rules .met .icon-met { display: block; }
+.rules .met .icon-todo { display: none; }
+
+/* ------------------------------------------------- 7. Actions */
+
+.actions { display: grid; gap: 12px; margin-top: 4px; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 50px;
+  padding: 0 24px;
+  border: 1px solid transparent;
+  border-radius: var(--s-radius);
+  font: 600 1rem/1 var(--s-sans);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline-offset: 3px; }
+.btn-primary { background: var(--s-action); color: var(--s-on-action); }
+.btn-primary:hover { background: var(--s-action-hover); }
+.btn-quiet { background: transparent; color: var(--s-ink); border-color: var(--s-field-rule); }
+.btn-quiet:hover { background: var(--s-note-bg); }
+
+.links { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.link {
+  color: var(--s-ink);
+  font: 500 0.9375rem/1.4 var(--s-sans);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.link:hover { text-decoration-thickness: 2px; }
+button.link { border: 0; padding: 0; background: none; cursor: pointer; }
+
+/* ------------------------------------------------- 8. Notices: full hairline border, like a stamp */
+
+.alert {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid currentColor;
+  border-radius: var(--s-radius);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.alert svg { flex: none; width: 20px; height: 20px; margin-top: 1px; }
+.alert strong { display: block; font-weight: 600; }
+.alert-danger { color: var(--s-stamp); background: var(--s-stamp-bg); }
+.alert-warning { color: var(--s-caution); background: var(--s-caution-bg); }
+.alert-success { color: var(--s-good); background: var(--s-note-bg); }
+.alert-neutral { color: var(--s-ink); background: var(--s-note-bg); border-color: var(--s-engrave); }
+.ref { font-weight: 700; letter-spacing: 0.04em; }
+
+/* The one authored moment: the paper's content settles in, the window's engraving draws once. */
+.main > * { animation: settle 480ms var(--s-ease) both; }
+.main > *:nth-child(2) { animation-delay: 40ms; }
+.main > *:nth-child(n + 3) { animation-delay: 80ms; }
+@keyframes settle { from { opacity: 0.001; transform: translateY(6px); } }
+
+/* ------------------------------------------------- 9. Phones and narrow windows */
+
+@media (max-width: 900px) {
+  body { grid-template-columns: 1fr; }
+  .doc { position: static; height: auto; padding: 16px 16px 20px; gap: 10px; }
+  .caption { font-size: 0.8125rem; }
+  .paper { min-height: auto; border-left: 0; border-top: 1px solid var(--s-rule); padding: 16px 16px 20px; }
+  .lang { position: absolute; top: 16px; right: 16px; }
+  .main { max-width: 30rem; padding-block: 8px 28px; }
+  .mark { width: 36px; height: 36px; margin-bottom: 14px; }
+  .rosette { top: -200px; right: -260px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
+  .btn:active { transform: none; }
+}

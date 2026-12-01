@@ -15,3 +15,10 @@ Spec: "Screens".
 - [ ] The user approved each screen (approval recorded under Comments)
 
 ## Comments
+
+**2026-12-01, look approved by the user ("okay its good").**
+- The first draft kept the Authentik "Split leaf" look; the user rejected it ("not good", photo cropped).
+- Redesign through impeccable: the user chose **"Security print"** (the sign-in as a trusted identity document; seed:c4fae695e8ce02d7). Brief: `.impeccable/surfaces/scratch-own-java-login-drafts-index-html.md`.
+- User changes during review: the ORIGINAL photo with the NLOLO wordmark (from de13291b, not the Authentik-edited copy) is back; the photo is always shown whole and pinned (only the form scrolls); no ground colour behind it; the form column narrow and close to the photo.
+- Drafts: `.scratch/own-java-login/drafts/` (index.html, login.css, drafts.js; review.css is only the review bar). Fonts Archivo + Archivo Narrow, self-hosted.
+- The wording additions listed in the first draft (username hint, "pauses for 15 minutes", username segment with "Not you?", help line, live password rules, Show button, Swahili) were shown with the look; the Swahili still wants a native speaker's check.
