@@ -15,6 +15,7 @@ import java.util.function.Supplier;
  * login's UUID, the token's {@code sub}.
  */
 @Component
+@tz.co.nlolo.lifeplatform.OwnSignIn.AuthentikInUse
 public class AuthentikAgentLogins implements AgentLogins {
 
     private static final String WORKSPACE = "agent";

@@ -39,6 +39,23 @@ public interface LoginAdministration {
     /** Opens or closes a login. Closing ends its refresh tokens and sign-in sessions at once. */
     void setActive(UUID loginId, boolean active);
 
+    /**
+     * Gives a person a workspace (agent or customer), on ONE login per person (2026-11-19, decision U10 kept): a new
+     * login with no password yet, or the same person's existing login -- the username's login whose {@code party_id}
+     * is this party -- which gains the workspace and is opened. Anyone else's login is never taken over: that is
+     * {@link UsernameTaken}. Returns the login's id.
+     */
+    UUID grantWorkspace(String workspace, String username, String displayName, UUID tenantId, UUID partyId);
+
+    /** Gives an existing login a workspace back, and opens it. */
+    void restoreWorkspace(UUID loginId, String workspace);
+
+    /**
+     * Takes a workspace away and signs the person out everywhere (refresh tokens and sign-in sessions end). A login
+     * left with no workspace is closed; one that keeps another (their portal access, say) stays open.
+     */
+    void revokeWorkspace(UUID loginId, String workspace);
+
     /** Whether any login holds this workspace, open or closed. */
     boolean anyLoginHolds(String workspace);
 

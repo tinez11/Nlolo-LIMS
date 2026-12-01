@@ -29,6 +29,9 @@ class FirstAdministratorTest {
         @Override public UUID create(NewLogin login) { created.add(login); staffExists = true; return UUID.randomUUID(); }
         @Override public void setTemporaryPassword(UUID loginId, String password) {}
         @Override public void setActive(UUID loginId, boolean active) {}
+        @Override public UUID grantWorkspace(String w, String u, String n, UUID t, UUID p) { return UUID.randomUUID(); }
+        @Override public void restoreWorkspace(UUID loginId, String workspace) {}
+        @Override public void revokeWorkspace(UUID loginId, String workspace) {}
         @Override public boolean anyLoginHolds(String workspace) { return staffExists; }
         @Override public Optional<UUID> findByUsername(String username) { return Optional.empty(); }
     }

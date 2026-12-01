@@ -79,6 +79,48 @@ class LoginAdministrationService implements LoginAdministration {
     }
 
     @Override
+    @Transactional
+    public UUID grantWorkspace(String workspace, String username, String displayName, UUID tenantId, UUID partyId) {
+        Optional<LoginAccounts.LoginAccount> existing = accounts.findByUsername(username);
+        if (existing.isEmpty()) {
+            return create(new NewLogin(username, displayName, tenantId, java.util.List.of(workspace), partyId, null,
+                java.util.List.of(), username, null, true));
+        }
+        LoginAccounts.LoginAccount account = existing.get();
+        if (account.partyId() == null || !account.partyId().equals(partyId)) throw new UsernameTaken(username);
+        addWorkspace(account.accountId(), workspace);
+        return account.accountId();
+    }
+
+    @Override
+    @Transactional
+    public void restoreWorkspace(UUID loginId, String workspace) {
+        accounts.findById(loginId).orElseThrow(() -> new NoSuchLogin(loginId));
+        addWorkspace(loginId, workspace);
+    }
+
+    @Override
+    @Transactional
+    public void revokeWorkspace(UUID loginId, String workspace) {
+        LoginAccounts.LoginAccount account = accounts.findById(loginId).orElseThrow(() -> new NoSuchLogin(loginId));
+        jdbc.sql("""
+                UPDATE login.account SET workspaces = array_remove(workspaces, :ws),
+                    active = active AND cardinality(array_remove(workspaces, :ws)) > 0, updated_at = now()
+                WHERE account_id = :id""")
+            .param("ws", workspace).param("id", loginId).update();
+        // Signed out everywhere either way: a token naming the workspace just taken away must not be renewed.
+        endEverything(account.username());
+    }
+
+    private void addWorkspace(UUID loginId, String workspace) {
+        jdbc.sql("""
+                UPDATE login.account SET active = true, updated_at = now(),
+                    workspaces = CASE WHEN :ws = ANY (workspaces) THEN workspaces ELSE array_append(workspaces, :ws) END
+                WHERE account_id = :id""")
+            .param("ws", workspace).param("id", loginId).update();
+    }
+
+    @Override
     public boolean anyLoginHolds(String workspace) {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM login.account WHERE :ws = ANY (workspaces))")
             .param("ws", workspace).query(Boolean.class).single();

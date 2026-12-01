@@ -15,6 +15,7 @@ import java.util.function.Supplier;
  * back is the login's UUID, the token's {@code sub}.
  */
 @Component
+@tz.co.nlolo.lifeplatform.OwnSignIn.AuthentikInUse
 public class AuthentikCustomerAccounts implements CustomerAccounts {
 
     private static final String WORKSPACE = "customer";
