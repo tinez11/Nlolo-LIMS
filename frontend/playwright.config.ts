@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * End-to-end against the REAL stack: real Authentik, real backend, real Postgres.
+ * End-to-end against the REAL stack: the real sign-in (our own, in the backend), real backend, real Postgres.
  *
  * There are no fabricated JWTs anywhere in this suite, and that is a hard rule
  * rather than a preference. This project has twice shipped a completely green test
@@ -13,9 +13,8 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * Prerequisites (see backend/infra/docker-compose.yml):
  *   docker compose -f ../backend/infra/docker-compose.yml up -d
- *     (Authentik's worker applies the dev blueprint: the test users, and the app passwords e2e/signIn.ts's apiToken
- *     signs them in with)
- *   ../backend/scripts/seed-dev-data.sh
+ *   the backend on :8080 with the local profile (its dev-only /login/dev-token is what e2e/signIn.ts's apiToken uses)
+ *   ../backend/scripts/seed-dev-data.sh (it makes the dev logins, backend/scripts/dev-logins.sql, before anything else)
  *   the backend on :8080 with SMS_GATEWAY_LIVE=true and the gateway left on the local mock (the default), so the
  *     public specs can read the texted codes from the mock's request journal
  */
@@ -23,7 +22,7 @@ const APP = 'http://localhost:5173';
 
 export default defineConfig({
   testDir: './e2e',
-  // Fails the run at once, with the fix, when Authentik no longer allows the dev password grant (e2e/globalSetup.ts).
+  // Fails the run at once, with the fix, when the dev token endpoint can't mint a token (e2e/globalSetup.ts).
   globalSetup: './e2e/globalSetup.ts',
   // Auth is a real redirect chain through an external IdP; give it room. 90 seconds since Authentik (2026-11-23): its
   // silent sign-in costs about 3 seconds against Keycloak's under one, every page load makes one, and the sign-in setups
@@ -50,7 +49,7 @@ export default defineConfig({
       dependencies: ['setup'],
       use: {
         ...devices['Desktop Chrome'],
-        // Captures Authentik's session cookie, not app tokens -- the SPA holds tokens in
+        // Captures the sign-in's session cookie, not app tokens -- the SPA holds tokens in
         // memory only, so each page load re-authenticates silently against that
         // cookie. Which means this file exercises the real silent-SSO path too.
         storageState: 'e2e/.auth/staff.json',

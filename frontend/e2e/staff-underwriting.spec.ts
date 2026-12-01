@@ -118,7 +118,7 @@ test.describe('staff underwriting', () => {
     await expect(page.getByText(/The rules engine recommends/)).toBeVisible({ timeout: 15_000 });
 
     // A real token for the same person the browser is signed in as -- see ./creditLife for
-    // why it is minted from Authentik and never fabricated.
+    // why it is minted by the sign-in and never fabricated.
     const caseId = page.url().split('/').pop() as string;
     const http = await apiRequest.newContext();
     try {

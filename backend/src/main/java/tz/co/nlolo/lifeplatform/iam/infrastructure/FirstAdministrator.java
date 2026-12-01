@@ -59,8 +59,12 @@ class FirstAdministrator implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        if (logins.anyLoginHolds("staff")) return;
         boolean production = environment.acceptsProfiles(Profiles.of("prod"));
+        // Outside production, and with no first-administrator password set, there is nothing to do and nothing is
+        // asked of the database: dev has its own logins (scripts/dev-logins.sql) and the test suites mostly run with
+        // no login tables at all (2026-12-01, ticket 11, when our own sign-in became the default).
+        if (!production && password.isBlank()) return;
+        if (logins.anyLoginHolds("staff")) return;
         if (password.isBlank() || phone.isBlank() || tenantId.isBlank()) {
             String missing = "No staff login exists yet, and FIRST_ADMIN_PASSWORD, FIRST_ADMIN_PHONE and "
                 + "PLATFORM_TENANT_ID are needed to create the first administrator";

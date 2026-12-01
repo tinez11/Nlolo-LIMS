@@ -16,7 +16,7 @@ API="${API_URL:-http://localhost:8080}"
 DEV_TENANT="11111111-1111-1111-1111-111111111111"
 
 # uuid, token_for, api, jsonval, set_party_id (money movement step 7: shared with the money-case scripts). Tokens come
-# from Authentik since ticket 09 of .scratch/authentik-cutover, with each dev test user's app password.
+# from our own sign-in's dev-only token endpoint since ticket 11 of .scratch/own-java-login (Authentik before).
 source scripts/seed-lib.sh
 
 STAFF_FINANCE_TOKEN=$(token_for staff.finance)

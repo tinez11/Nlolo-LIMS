@@ -4,8 +4,8 @@ import { apiToken, fillSignIn } from './signIn';
 import { codeTextedTo } from './smsGateway';
 
 /**
- * "Forgot your password?", the happy path (ticket 07 of .scratch/authentik-cutover): an agent asks for a code on the
- * platform's public /reset page, types the code texted to them, chooses a new password on Authentik's page, and signs
+ * "Forgot your password?", the happy path (ticket 07 of .scratch/authentik-cutover; our own sign-in since 2026-12-01): an agent asks for a code on the
+ * platform's public /reset page, types the code texted to them, chooses a new password on the sign-in's page, and signs
  * in with it.
  *
  * The agent is made fresh for each run, over the API -- a client, verified, made an agent, and given a login -- so the
@@ -56,7 +56,7 @@ async function newAgentWithLogin(stamp: string, phone: string): Promise<string> 
 }
 
 test('an agent resets a forgotten password with a texted code and signs in with the new one', async ({ browser, page }) => {
-  // Four API sign-ins, a texted code, two Authentik flows and a sign-in: well past the suite's one-sign-in budget.
+  // Four API sign-ins, a texted code, the new-password page and a sign-in: well past the suite's one-sign-in budget.
   test.setTimeout(180_000);
   const stamp = `${Date.now()}`.slice(-9);
   const msisdn = `25579${String(randomInt(10_000_000)).padStart(7, '0')}`;
@@ -64,7 +64,7 @@ test('an agent resets a forgotten password with a texted code and signs in with 
   expect(username, 'the login is named by its phone number').toBe(`+${msisdn}`);
   const newPassword = `Reset-e2e-${stamp}`;
 
-  // From Authentik's sign-in page, as a person who has forgotten would start.
+  // From the sign-in page, as a person who has forgotten would start.
   await page.goto('/agents');
   await page.getByRole('link', { name: /Forgot .*password/i }).click({ timeout: 30_000 });
   await page.waitForURL((url) => url.href.startsWith('http://localhost:5173/reset'), { timeout: 30_000 });
@@ -78,11 +78,11 @@ test('an agent resets a forgotten password with a texted code and signs in with 
   await page.getByLabel('Code from the text').fill(await codeTextedTo(msisdn, asked));
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  // Authentik's "Choose a new password", opened by the recovery link the backend asked for.
+  // The sign-in's "Choose a new password", opened by the one-time link the backend handed the page (2026-12-01).
   await page.getByLabel('New password', { exact: true }).fill(newPassword, { timeout: 30_000 });
-  await page.getByLabel('New password again').fill(newPassword);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.waitForURL((url) => url.origin === 'http://localhost:5173', { timeout: 30_000 });
+  await page.getByLabel('Type it again').fill(newPassword);
+  await page.getByRole('button', { name: 'Save password' }).click();
+  await expect(page.getByRole('heading', { name: 'Password saved' })).toBeVisible({ timeout: 30_000 });
 
   // A new browser, so nothing from the reset carries over: the new password is what signs in.
   const fresh = await browser.newContext({ baseURL: 'http://localhost:5173' });

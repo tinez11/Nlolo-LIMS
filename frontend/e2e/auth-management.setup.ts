@@ -3,7 +3,7 @@ import { signIn } from './signIn';
 
 /**
  * Signs in as the Management-only staff user (2026-11-12, analytics plan 5): sees every area and the overview, and
- * changes nothing. Seeded by deploy/authentik/blueprints/dev/dev-users.yaml.
+ * changes nothing. Seeded by backend/scripts/dev-logins.sql.
  */
 const MANAGEMENT_USER = 'staff.management';
 

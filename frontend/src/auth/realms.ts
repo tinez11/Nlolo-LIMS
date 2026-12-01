@@ -61,11 +61,15 @@ export const REALM_CONFIG: Record<Realm, RealmConfig> = {
   },
 };
 
-/** `lifeplatform-spa` -- Authentik's PUBLIC PKCE client, the one application every console signs in through. */
+/** `lifeplatform-spa` -- the PUBLIC PKCE client, the one application every console signs in through. */
 export const CLIENT_ID = import.meta.env.VITE_AUTH_CLIENT_ID ?? 'lifeplatform-spa';
 
-/** Authentik's issuer for that application (2026-11-19), trailing slash included -- the backend matches it exactly. */
-export const ISSUER = import.meta.env.VITE_AUTH_ISSUER ?? 'http://localhost:9100/application/o/lifeplatform/';
+/**
+ * The sign-in's issuer: our own sign-in (2026-12-01, .scratch/own-java-login), served on the console's own address, so
+ * by default this very origin -- no setting needed in dev or on the server. VITE_AUTH_ISSUER still overrides it.
+ * (Authentik's application issuer from 2026-11-19 until then.)
+ */
+export const ISSUER = import.meta.env.VITE_AUTH_ISSUER ?? window.location.origin;
 
 export function isRealm(value: string | undefined): value is Realm {
   return value !== undefined && (REALMS as readonly string[]).includes(value);

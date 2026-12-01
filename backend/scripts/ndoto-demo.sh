@@ -18,7 +18,7 @@
 # band, so each band below starts one cent above the previous band's top. An amount of 5,500,000
 # therefore earns the 6,000,000 band's rate, not the 500,000 band's.
 #
-# Run it with the dev stack up (infra, backend on 8080, Authentik on 9100):
+# Run it with the dev stack up (infra, and the backend on 8080 with the local profile):
 #   ./scripts/ndoto-demo.sh
 #
 # Deliberately not idempotent: re-running creates another product and another deposit, for the
@@ -59,7 +59,7 @@ api() {         # api <token> <method> <path> [json-body]
 
 jsonval() { grep -o "\"$2\" *: *\"[^\"]*\"" <<<"$1" | head -1 | sed -E 's/.*: *"([^"]*)"/\1/'; }
 
-source scripts/seed-lib.sh   # token_for: a real Authentik token for a dev test user (ticket 09 of .scratch/authentik-cutover)
+source scripts/seed-lib.sh   # token_for: a real token for a dev test user (our own sign-in, ticket 11 of .scratch/own-java-login)
 STAFF_ADMIN_TOKEN=$(token_for staff.admin)
 STAFF_FINANCE_TOKEN=$(token_for staff.finance)
 STAFF_SENIOR_TOKEN=$(token_for staff.senior)

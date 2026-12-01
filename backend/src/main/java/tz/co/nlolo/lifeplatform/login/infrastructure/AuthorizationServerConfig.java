@@ -115,6 +115,8 @@ public class AuthorizationServerConfig {
             .authorizeHttpRequests(a -> a.anyRequest().permitAll())
             // Every sign-in session is registered, so closing a login can end it (LoginAdministrationService).
             .sessionManagement(s -> s.maximumSessions(-1).sessionRegistry(sessions).expiredUrl(SignInPage.PATH))
+            // The dev token endpoint is called by scripts, which hold no form token; it exists only in dev (DevTokens).
+            .csrf(c -> c.ignoringRequestMatchers(DevTokens.PATH))
             .formLogin(f -> f
                 .loginPage(SignInPage.PATH)
                 .loginProcessingUrl(SignInPage.PATH)
@@ -194,17 +196,26 @@ public class AuthorizationServerConfig {
                 .orElseThrow(() -> new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT));
             var claims = context.getClaims();
             claims.subject(account.accountId().toString());
-            // ArrayList, never List.of/toList(): the claims are stored with the authorization and read back through
-            // Spring Security's Jackson allowlist, which refuses the JDK's immutable list classes -- every refresh
-            // failed until this (found 2026-12-01).
-            claims.claim(CLAIM_ROLES, new ArrayList<>(account.workspaces()));
-            claims.claim("tenant_id", account.tenantId().toString());
-            if (account.partyId() != null) claims.claim("party_id", account.partyId().toString());
-            if (account.homeBranch() != null) claims.claim("home_branch", account.homeBranch());
-            if (!account.jobRoles().isEmpty()) claims.claim("job_roles", new ArrayList<>(account.jobRoles()));
-            claims.claim("preferred_username", account.username());
-            claims.claim("name", account.displayName());
+            platformClaims(account).forEach(claims::claim);
         };
+    }
+
+    /**
+     * The platform's own claims for a login, in one place so a dev token (DevTokens) carries exactly what a real one
+     * does. ArrayList, never List.of/toList(): the claims are stored with the authorization and read back through
+     * Spring Security's Jackson allowlist, which refuses the JDK's immutable list classes -- every refresh failed until
+     * this (found 2026-12-01).
+     */
+    static java.util.Map<String, Object> platformClaims(LoginAccounts.LoginAccount account) {
+        java.util.Map<String, Object> claims = new java.util.LinkedHashMap<>();
+        claims.put(CLAIM_ROLES, new ArrayList<>(account.workspaces()));
+        claims.put("tenant_id", account.tenantId().toString());
+        if (account.partyId() != null) claims.put("party_id", account.partyId().toString());
+        if (account.homeBranch() != null) claims.put("home_branch", account.homeBranch());
+        if (!account.jobRoles().isEmpty()) claims.put("job_roles", new ArrayList<>(account.jobRoles()));
+        claims.put("preferred_username", account.username());
+        claims.put("name", account.displayName());
+        return claims;
     }
 
     /**

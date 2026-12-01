@@ -49,6 +49,15 @@ class ProductionSettingsGuardTest {
         assertThat(ProductionSettingsGuard.problems(s::get)).containsExactly("app.login.key-encryption-key is not set");
     }
 
+    /** 2026-12-01, ticket 11: the dev-only token endpoint (seed scripts, e2e) never runs in production. */
+    @Test
+    void theDevTokenEndpointSwitchedOnIsRefused() {
+        Map<String, String> s = realLooking();
+        s.put("app.login.dev-tokens", "true");
+        assertThat(ProductionSettingsGuard.problems(s::get)).containsExactly(
+            "app.login.dev-tokens is on (LOGIN_DEV_TOKENS: a dev-only way to get tokens)");
+    }
+
     @Test
     void ourOwnIssuerMustBeHttps() {
         Map<String, String> s = realLooking();

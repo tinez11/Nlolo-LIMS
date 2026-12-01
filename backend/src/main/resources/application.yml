@@ -153,6 +153,9 @@ app:
     # Encrypts the token-signing keys in login.signing_key. Production refuses the dev value (ProductionSettingsGuard).
     # Changing it makes the stored keys unreadable: keep it with the database's backups.
     key-encryption-key: ${LOGIN_KEY_ENCRYPTION_KEY:dev-only-login-key-encryption-key}
+    # DEV ONLY: /login/dev-token, an access token for a dev user and their password, for the seed scripts and the e2e
+    # suite (DevTokens). On in the local profile only; production refuses to start with it on.
+    dev-tokens: ${LOGIN_DEV_TOKENS:false}
     # The first administrator, platform.admin (FirstAdministrator): read ONLY on a start with no staff login at all,
     # and never again once one exists. Production refuses that first start without them.
     # The staff sign-in code is asked of these usernames even with STAFF_SIGN_IN_CODE off: the e2e tester, as
@@ -169,7 +172,7 @@ app:
     # Our own sign-in (2026-12-01): set AUTHENTIK_ISSUER to app.login.issuer and tokens are checked with this
     # backend's own keys, in process. Authentik's issuer stays the default until the cut-over (ticket 11).
     # Authentik (2026-11-19): the provider's own issuer, trailing slash included -- tokens must match it exactly.
-    issuer: ${AUTHENTIK_ISSUER:http://localhost:9100/application/o/lifeplatform/}
+    issuer: ${AUTHENTIK_ISSUER:${app.login.issuer}}
     # The console's client id, which Authentik puts in every token's aud: a token from any other application of the
     # same Authentik is refused.
     audience: ${AUTHENTIK_AUDIENCE:lifeplatform-spa}

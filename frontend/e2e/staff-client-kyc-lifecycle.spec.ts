@@ -4,7 +4,7 @@ import { apiToken } from './signIn';
 /**
  * The three builds, against the running stack, as a real agent and a real staff member.
  *
- * Real Authentik tokens -- a fabricated JWT would prove the code path and
+ * Real tokens from the sign-in -- a fabricated JWT would prove the code path and
  * not the credential path, and this platform has been bitten by exactly that twice.
  */
 

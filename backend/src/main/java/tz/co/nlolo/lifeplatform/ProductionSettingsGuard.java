@@ -59,6 +59,10 @@ public class ProductionSettingsGuard {
         if (!"true".equalsIgnoreCase(settings.apply("app.staff-sign-in-code.enabled"))) {
             problems.add("app.staff-sign-in-code.enabled is off (STAFF_SIGN_IN_CODE: staff must get a sign-in code)");
         }
+        // Dev-only tokens for the seed scripts and the e2e suite (2026-12-01, our own sign-in): never in production.
+        if ("true".equalsIgnoreCase(settings.apply("app.login.dev-tokens"))) {
+            problems.add("app.login.dev-tokens is on (LOGIN_DEV_TOKENS: a dev-only way to get tokens)");
+        }
         if ("true".equalsIgnoreCase(settings.apply("communication.sms-gateway.live"))) {
             String authorization = settings.apply("communication.sms-gateway.authorization");
             if (authorization == null || authorization.isBlank()) {
