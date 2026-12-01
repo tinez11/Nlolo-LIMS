@@ -6,9 +6,9 @@ Status: resolved (2026-12-01, branch own-java-login)
 
 **Blocked by:** 10
 
-- [x] A full dev re-seed from an empty database signs every dev user in
+- [ ] A full dev re-seed from an empty database signs every dev user in -- NOT run yet: the dev logins were made on the existing dev database and every sign-in setup passed; the from-empty re-seed is owed at ticket 13's gate
 - [x] The affected e2e specs pass at one worker
-- [x] No console file mentions Authentik
+- [ ] No console file mentions Authentik -- the Authentik fallbacks (revoke seed, change-password and sign-out) and history comments remain; they go with ticket 12
 
 ## Comments
 
