@@ -42,6 +42,28 @@ export async function openCaseForAmina(
   return page.url().split('/').pop() as string;
 }
 
+/**
+ * Opens a case for any registered client, found by their full name (2026-12-02: a client staff just registered, not
+ * the seeded Amina Owner).
+ */
+export async function openCaseFor(
+  page: Page,
+  applicantName: string,
+  sumAssured = '1500000.00',
+  productLabel: string = DEMO_TERM_PRODUCT,
+): Promise<string> {
+  await page.goto('/staff/underwriting/new');
+  await page.getByRole('button', { name: 'Search for the applicant by name' }).click();
+  await page.getByPlaceholder('Type a name to search').fill(applicantName);
+  await page.getByRole('option', { name: applicantName }).click();
+  await chooseProduct(page, productLabel);
+  await expect(page.getByText('Resolving product version…')).not.toBeVisible();
+  await page.getByLabel(/^(Sum assured|Opening deposit)/).fill(sumAssured);
+  await page.getByRole('button', { name: 'Open case' }).click();
+  await expect(page).toHaveURL(/\/staff\/underwriting\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  return page.url().split('/').pop() as string;
+}
+
 /** Records one assessment against the case currently on screen. */
 export async function assess(page: Page, findings: string, riskScore: string): Promise<void> {
   await page.getByLabel('Findings').fill(findings);
@@ -138,6 +160,8 @@ export async function caseAwaitingManualIssue(
   page: Page,
   sumAssured = '1500000.00',
   productLabel: string = DEMO_TERM_PRODUCT,
+  /** A client other than the seeded Amina Owner, by full name. */
+  applicantName?: string,
 ): Promise<string> {
   const browser = page.context().browser();
   if (!browser) throw new Error('caseAwaitingManualIssue needs a browser-backed context');
@@ -145,7 +169,9 @@ export async function caseAwaitingManualIssue(
   const underwriterContext = await browser.newContext({ storageState: 'e2e/.auth/staff.json' });
   try {
     const uwPage = await underwriterContext.newPage();
-    const caseId = await openCaseForAmina(uwPage, sumAssured, productLabel);
+    const caseId = applicantName
+      ? await openCaseFor(uwPage, applicantName, sumAssured, productLabel)
+      : await openCaseForAmina(uwPage, sumAssured, productLabel);
     await assess(uwPage, 'E2E fixture: adverse findings', '80');
     // A second underwriter decides: the one who opened and assessed it may not.
     await decideAsSenior(uwPage, 'Decline', 'E2E fixture: declined, to be overturned by manual issue');

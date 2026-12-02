@@ -47,26 +47,48 @@ import {
 type CustomerType = 'INDIVIDUAL' | 'CORPORATE';
 
 /**
- * `POST /parties/individuals` / `POST /parties/corporates` -- both were
- * already agent-scoped server-side before any frontend called either. There
- * is nowhere to navigate on success: no `GET /parties` list exists, and this
- * realm has no party-detail route (that stays a staff-only drill-in screen),
- * so a registered customer's id is shown right here rather than implying a
- * page it could be revisited from.
+ * `POST /parties/individuals` / `POST /parties/corporates`, from either workspace.
+ *
+ * - **Agents** ("Onboard a customer"): the agent is recorded as the one who registered the client, which makes them
+ *   its agent of record.
+ * - **Staff** ("Register a client", 2026-12-02, .scratch/staff-client-registration): a walk-in, or anyone without an
+ *   agent. No agent is attached here; the agent of record is named when a policy is issued, where the issue form
+ *   offers the picker precisely because nobody registered the client through an agent. Opened from the Individuals or
+ *   Corporate/Group list (`?type=corporate`), with a crumb back to that list.
+ *
+ * On success both land on the client's record (its KYC tab) or register another.
  */
-export function OnboardCustomerPage() {
-  const [type, setType] = useState<CustomerType>('INDIVIDUAL');
-  // An agent arriving from a confirmed quotation (2026-10-20): the person is registered from it, then proposed.
+export function OnboardCustomerPage({ workspace = 'agents' }: { workspace?: 'agents' | 'staff' } = {}) {
   const [params] = useSearchParams();
-  const quotationId = params.get('quotation');
+  const staff = workspace === 'staff';
+  const [type, setType] = useState<CustomerType>(
+    staff && params.get('type') === 'corporate' ? 'CORPORATE' : 'INDIVIDUAL',
+  );
+  // An agent arriving from a confirmed quotation (2026-10-20): the person is registered from it, then proposed.
+  const quotationId = staff ? null : params.get('quotation');
+  const noun = staff ? 'This client' : 'This customer';
 
   return (
     <>
-      <PageHeader
-        title="Onboard a customer"
-      />
+      {staff ? (
+        <PageHeader
+          breadcrumb={[
+            type === 'CORPORATE'
+              ? { label: 'Corporate & groups', to: '/staff/clients/organisations' }
+              : { label: 'Individual clients', to: '/staff/clients/individuals' },
+          ]}
+          title="Register a client"
+          description="No agent is attached now: the agent of record is named when a policy is issued."
+        />
+      ) : (
+        <PageHeader title="Onboard a customer" />
+      )}
 
-      <FormLayout formId="onboard-customer-form" outlineLabel="Customer sections" card={!quotationId}>
+      <FormLayout
+        formId="onboard-customer-form"
+        outlineLabel={staff ? 'Client sections' : 'Customer sections'}
+        card={!quotationId}
+      >
         {quotationId ? (
           <FromQuotation key={quotationId} quotationId={quotationId} />
         ) : (
@@ -76,7 +98,11 @@ export function OnboardCustomerPage() {
               <TypeTab label="Corporate" active={type === 'CORPORATE'} onClick={() => setType('CORPORATE')} />
             </div>
 
-            {type === 'INDIVIDUAL' ? <RegisterIndividualForm key="individual" /> : <RegisterCorporateForm key="corporate" />}
+            {type === 'INDIVIDUAL' ? (
+              <RegisterIndividualForm key="individual" guardWhat={noun} />
+            ) : (
+              <RegisterCorporateForm key="corporate" guardWhat={noun} />
+            )}
           </>
         )}
       </FormLayout>
@@ -277,7 +303,7 @@ function RegisterIndividualForm({
   );
 }
 
-function RegisterCorporateForm() {
+function RegisterCorporateForm({ guardWhat = 'This customer' }: { guardWhat?: string } = {}) {
   const registerCorporate = usePartyStore((s) => s.registerCorporate);
   const resetRegisterCorporate = usePartyStore((s) => s.resetRegisterCorporate);
   const registering = usePartyStore(selectRegisteringCorporate);
@@ -320,7 +346,7 @@ function RegisterCorporateForm() {
   return (
     <form className="space-y-4" onSubmit={(e) => void handleSubmit(onSubmit)(e)}>
       <RequiredNote />
-      <UnsavedGuard when={isDirty && !isSubmitting} what="This customer" />
+      <UnsavedGuard when={isDirty && !isSubmitting} what={guardWhat} />
       <FormField required label="Registered name" error={errors.registeredName?.message}>
         <Input
           placeholder="Kilimanjaro SACCO"

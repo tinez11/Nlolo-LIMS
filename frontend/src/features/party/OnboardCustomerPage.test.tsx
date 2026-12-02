@@ -71,3 +71,65 @@ describe('OnboardCustomerPage', () => {
     expect(screen.getByRole('button', { name: 'Register another' })).toBeInTheDocument();
   });
 });
+
+/**
+ * Staff register a client (2026-12-02, .scratch/staff-client-registration): a walk-in, with no agent attached -- the
+ * agent of record is named when a policy is issued. Opened from either client list, on that list's tab.
+ */
+describe('OnboardCustomerPage for staff', () => {
+  function renderStaff(route: string) {
+    return renderScreen(
+      <Routes>
+        <Route path="/staff">
+          <Route path="clients/new" element={<OnboardCustomerPage workspace="staff" />} />
+        </Route>
+      </Routes>,
+      { route },
+    );
+  }
+
+  it('says no agent is attached now, in the staff word for the person', () => {
+    renderStaff('/staff/clients/new');
+
+    expect(screen.getByRole('heading', { name: 'Register a client' })).toBeInTheDocument();
+    expect(screen.getByText(/No agent is attached now: the agent of record is named when a policy is issued/))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Onboard a customer' })).not.toBeInTheDocument();
+  });
+
+  it('opens on Individual with a crumb back to Individual clients', () => {
+    renderStaff('/staff/clients/new');
+
+    expect(screen.getByRole('button', { name: 'Individual', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Individual clients' })).toHaveAttribute('href', '/staff/clients/individuals');
+  });
+
+  it('opens on Corporate from the Corporate/Group list, with a crumb back to it', () => {
+    renderStaff('/staff/clients/new?type=corporate');
+
+    expect(screen.getByRole('button', { name: 'Corporate', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Corporate & groups' })).toHaveAttribute(
+      'href', '/staff/clients/organisations');
+  });
+
+  it("lands on the new client's record, as the agents' screen does", () => {
+    renderStaff('/staff/clients/new');
+    act(() => {
+      usePartyStore.setState({
+        registeringIndividual: {
+          status: 'success', error: null, loadedAt: Date.now(),
+          data: { partyId: PARTY_ID, partyType: 'INDIVIDUAL', kycStatus: 'PENDING', displayName: 'Walk In' },
+        },
+      } as never);
+    });
+
+    expect(screen.getByRole('link', { name: 'Send identity documents' }))
+      .toHaveAttribute('href', `/staff/parties/${PARTY_ID}?tab=kyc`);
+  });
+
+  it('ignores a quotation in the address: that is an agent-only path', () => {
+    renderStaff('/staff/clients/new?quotation=33333333-3333-3333-3333-333333333333');
+
+    expect(screen.getByRole('button', { name: 'Register individual' })).toBeInTheDocument();
+  });
+});
