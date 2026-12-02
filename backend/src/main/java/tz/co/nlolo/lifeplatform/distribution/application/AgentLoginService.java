@@ -187,14 +187,12 @@ public class AgentLoginService {
     }
 
     /**
-     * The new login's username: the phone number the password is texted to while email is switched off (2026-11-16,
-     * the user: "the email is not used"), the email only where there is no phone; with email on, the email as before.
+     * The new login's username: the phone number the password is texted to (2026-11-16, the user: "the email is not
+     * used"), the email only where there is no phone. Whatever the mail switch says (2026-12-02): with mail on -- the
+     * dev default -- agents with an email were named by it, an address the sign-in never uses.
      */
     static String usernameFor(String email, String phone, boolean emailEnabled) {
-        if (phone != null && (!emailEnabled || email == null)) {
-            return phone;
-        }
-        return email.toLowerCase(Locale.ROOT);
+        return phone != null ? phone : email.toLowerCase(Locale.ROOT);
     }
 
     private AgentLoginIssued firstPassword(AgentLogin login, PartyDetailView party, AgentLogin.Delivery delivery) {
