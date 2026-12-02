@@ -71,7 +71,7 @@ Gather all of this first. Most delays come from waiting on one of these halfway 
 | **A free Cloudflare account**, with a **Turnstile** widget for `APP_DOMAIN` | "Forgot your password?" (the `/reset` page) checks each visitor is a person, not a script trying numbers. The backend will not start without it | Cloudflare dashboard › Turnstile › Add widget: hostname `app.insurer.co.tz`, mode **Managed**. Keep its **site key** and **secret key** |
 | **Off-server backup storage** (any S3-compatible service) | If the server is lost, backups on it are lost too | Backblaze B2 is cheap and simple |
 | **A password manager** or a company safe | Several passwords must exist somewhere other than the server | Bitwarden, 1Password |
-| **The first administrator's mobile number** | Staff sign-in asks for a code texted to their phone, from the very first sign-in | `+255712345678` |
+| **The first administrator's mobile number** | Every sign-in asks for a code texted to the person's phone, from the very first one | `+255712345678` |
 | **A support phone number** | Customers are told "if this wasn't you, call …" when a password changes | The insurer's call centre |
 
 ### Your own computer
@@ -390,7 +390,8 @@ before. What follows is the little that is done on the server.
 - **Ten wrong passwords for a username within 15 minutes pause it.** Even the right password is refused meanwhile,
   with the same message. It lifts on its own; there is nothing to unlock. A successful "Forgot your password?" reset
   ends it at once.
-- **Staff** then type a six-digit code texted to their phone. Three wrong codes end that sign-in.
+- **Everyone** then types a six-digit code texted to their phone: staff at the phone on their staff record, agents and
+  customers at the phone on their client record. Three wrong codes end that sign-in.
 - **A new password** is 8 to 64 characters, not the username, and not any of the last three.
 - **Sessions:** a sign-in lasts at most 10 hours from when it was made, on the server as well as in the console; the console is signed out after 30 idle minutes.
 
@@ -487,7 +488,8 @@ The last step asks a list of questions. Its message tells you which one failed:
 - **A dead server cannot text.** The watcher texts from the server itself, so a server that is off or cut off from the
   internet says nothing. The Monday 08:00 "still watching" text is the sign: if it does not come, look.
 - **No staging server.** Test a release on a copy (or at a quiet hour), knowing rollback is one command.
-- **Agents and customers sign in with a password only.** Staff also get a texted code.
+- **Every sign-in texts a code**, to staff, agents and customers alike: someone whose phone has no signal, or whose
+  number is not on their record, cannot sign in until it is fixed. The SMS allowlist (Part 5) applies to these codes too.
 - **Sign-in events have no screen yet**; read them on the server (Part 7).
 
 ---

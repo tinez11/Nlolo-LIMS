@@ -36,7 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The staff sign-in code (2026-12-01, ticket 06) through the real pages: after the password a staff member is held at
- * the code, not signed in; the right code signs them in; three wrong codes end the sign-in; agents are never asked; and
+ * the code, not signed in; the right code signs them in; three wrong codes end the sign-in; agents and customers are
+ * asked too (2026-12-02), at the phone on their client record; and
  * a temporary password's new-password step comes only after the code. The texting itself is stood in for.
  */
 @Testcontainers
@@ -71,8 +72,8 @@ class SignInCodeIntegrationTest {
 
     @BeforeEach
     void captureTexts() {
-        when(texts.send(any(), any(), anyString(), any())).thenAnswer(call -> {
-            lastCode.set(call.getArgument(2));
+        when(texts.send(any(), any(), any(), anyString(), any())).thenAnswer(call -> {
+            lastCode.set(call.getArgument(3));
             return new SignInCodeTexts.Sent(SignInCodeTexts.Answer.SENT, "99");
         });
     }
@@ -128,13 +129,25 @@ class SignInCodeIntegrationTest {
         assertThat(signedIn(session)).isFalse();
     }
 
+    /**
+     * 2026-12-02 (the user: "do the sms otp for customers and agents"): agents and customers are held at the code too,
+     * and the code goes to the phone on their client record (the party the login names).
+     */
     @Test
-    void agentsAreNeverAskedForACode() throws Exception {
-        MvcResult result = mvc.perform(post("/login").with(csrf())
-                .param("username", login(List.of("agent"), false)).param("password", "Right-Password-1"))
-            .andExpect(status().is3xxRedirection()).andReturn();
+    void agentsAndCustomersAreAskedForACodeSentToTheirClientRecord() throws Exception {
+        for (List<String> workspaces : List.of(List.of("agent"), List.of("customer"))) {
+            UUID party = UUID.randomUUID();
+            String username = "client.code." + UUID.randomUUID().toString().substring(0, 8);
+            logins.create(new LoginAdministration.NewLogin(username, "Client Code", UUID.randomUUID(), workspaces, party,
+                null, List.of(), null, "Right-Password-1", false));
+            MockHttpSession session = password(username, "/login/code");
 
-        assertThat(result.getResponse().getRedirectedUrl()).doesNotStartWith("/login");
+            mvc.perform(get("/login/code").session(session)).andExpect(status().isOk());
+            org.mockito.Mockito.verify(texts).send(any(), any(), org.mockito.ArgumentMatchers.eq(party), anyString(), any());
+            mvc.perform(post("/login/code").session(session).with(csrf()).param("code", lastCode.get()))
+                .andExpect(status().is3xxRedirection());
+            assertThat(signedIn(session)).as("%s signed in after the code", workspaces).isTrue();
+        }
     }
 
     @Test
@@ -152,13 +165,13 @@ class SignInCodeIntegrationTest {
 
     @Test
     void noPhoneEndsTheSignInWithItsMessage() throws Exception {
-        when(texts.send(any(), any(), anyString(), any()))
+        when(texts.send(any(), any(), any(), anyString(), any()))
             .thenReturn(new SignInCodeTexts.Sent(SignInCodeTexts.Answer.NO_PHONE, null));
         MockHttpSession session = password(login(List.of("staff"), false), "/login/code");
 
         String page = mvc.perform(get("/login/code").session(session)).andReturn().getResponse().getContentAsString();
 
-        assertThat(page).contains("No phone number is on file for you. Ask an administrator.");
+        assertThat(page).contains("No phone number is on file for you. Contact the office to add one.");
         assertThat(signedIn(session)).isFalse();
     }
 }

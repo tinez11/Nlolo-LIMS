@@ -90,8 +90,9 @@ spring:
       connection-timeout: ${SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT_MS:10000}
 
 app:
-  # A texted code after the password on every staff sign-in (2026-11-14; asked by our own sign-in since 2026-12-01,
-  # SignInSteps). Off in dev and the test suites; production refuses to start with it off (ProductionSettingsGuard).
+  # A texted code after the password on every sign-in -- staff since 2026-11-14, agents and customers since 2026-12-02
+  # (SignInSteps). The name stays "staff" so no setting changes. Off in dev and the test suites; production refuses to
+  # start with it off (ProductionSettingsGuard).
   staff-sign-in-code:
     enabled: ${STAFF_SIGN_IN_CODE:false}
   # Staff permissions (2026-10-26): "platform" reads the iam tables, where administrators manage roles; "token" reads

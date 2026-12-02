@@ -20,8 +20,9 @@ import java.time.Instant;
 import java.util.HexFormat;
 
 /**
- * The staff sign-in code (2026-12-01, ticket 06; carried over from 2026-11-14): after the right password a staff member
- * types the six-digit code texted to the phone on their staff record. The code works for {@link #VALID_FOR}; three wrong
+ * The sign-in code (2026-12-01, ticket 06; staff since 2026-11-14, agents and customers since 2026-12-02): after the
+ * right password the person types the six-digit code texted to their phone -- a staff member's staff record, an agent's
+ * or customer's client record. The code works for {@link #VALID_FOR}; three wrong
  * codes end the sign-in (Keycloak's rule, as the approved drafts show); "Send a new code" is held to the same caps as
  * every send (5 an hour, 1 a minute -- StaffSignInCodes). Only a hash of the code is kept, in the session.
  */
@@ -94,7 +95,8 @@ class SignInCodePage {
     private String send(SignInSteps.Pending pending, HttpSession session, Model model) {
         LoginAccounts.LoginAccount account = accounts.findById(pending.accountId()).orElseThrow();
         String code = String.format("%06d", random.nextInt(1_000_000));
-        SignInCodeTexts.Sent sent = texts.send(account.tenantId(), account.accountId(), code, account.phone());
+        SignInCodeTexts.Sent sent = texts.send(account.tenantId(), account.accountId(), account.partyId(), code,
+            account.phone());
         switch (sent.answer()) {
             case SENT -> {
                 session.setAttribute(CODE, new Code(hash(code), Instant.now(), 0, sent.phoneEnding()));
