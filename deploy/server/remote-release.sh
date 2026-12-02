@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs ON the server (2026-10-13, deployment pilot §8; native under systemd since 2026-11-20, ticket 10 of
-# .scratch/authentik-cutover; the sign-in inside the backend since 2026-12-01, .scratch/own-java-login).
+# Runs ON the server (2026-10-13, deployment pilot §8; native under systemd since 2026-11-20; the sign-in inside the
+# backend since 2026-12-01, .scratch/own-java-login).
 # deploy/release.sh copies the files here and calls this.
 #
 # Stops at the first failure, and the order is the point: nothing restarts the backend until the database has
@@ -160,7 +160,7 @@ if [ "${1:-}" = "--rollback" ]; then
   set -a; . "$RELEASE_DIR/versions.env"; set +a
   sudo ln -sfn "$RELEASE_DIR" "$PLATFORM_OPT/current"
   # The settings are rendered again, so a rollback to the version already running is also how an edit to .env reaches
-  # the services (DEPLOYMENT-GUIDE.md, Part 5).
+  # the services (DEPLOYMENT-GUIDE.md, section 5).
   render_settings
   caddy_ready "$RELEASE_DIR/server/Caddyfile"
   install_units "$RELEASE_DIR/server"

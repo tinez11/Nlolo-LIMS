@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates a staff, agent, customer or regulator login in the platform's own sign-in (2026-10-13, deployment pilot §3;
-# Authentik from 2026-11-20; the backend's login module since 2026-12-01, .scratch/own-java-login): tenant_id always,
+# the backend's login module since 2026-12-01, .scratch/own-java-login): tenant_id always,
 # home_branch and a phone for staff, party_id for agents and customers, and job roles, which the platform reads once,
 # at the login's first sign-in, into Users and roles. Prints a one-time password; the sign-in makes them choose their
 # own before anything else.

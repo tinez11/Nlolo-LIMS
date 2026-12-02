@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The database and every document, then a copy off the server (2026-10-13, deployment pilot §4; native since
-# 2026-11-20, ticket 10 of .scratch/authentik-cutover). Nightly from cron and before every release.
+# 2026-11-20). Nightly from cron and before every release.
 #
 # Logins live in the platform's own database since 2026-12-01 (the login schema, .scratch/own-java-login), so one dump
 # holds both: a restore can no longer bring back policies whose owners cannot sign in. Keycloak's and then Authentik's

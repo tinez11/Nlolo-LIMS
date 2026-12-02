@@ -1,6 +1,6 @@
 # The public front door (2026-10-13, deployment pilot §2). The site address is a setting: the name may change, so
-# nothing here spells one out. One address since 2026-12-01: the sign-in lives in the backend and is served on the
-# console's own origin (.scratch/own-java-login), so the second address Authentik needed (AUTH_DOMAIN) is gone.
+# nothing here spells one out. One address: the sign-in lives in the backend and is served on the console's own origin
+# (.scratch/own-java-login).
 {
 	{$CADDY_GLOBAL_OPTIONS}
 	email {$ACME_EMAIL}

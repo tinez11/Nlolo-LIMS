@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts the pinned third-party programs in place (2026-11-20, ticket 10 of .scratch/authentik-cutover): Flyway (the
+# Puts the pinned third-party programs in place (2026-11-20): Flyway (the
 # migrations), WireMock (the mobile-money mock), SeaweedFS (the documents) and rclone (off-server backups), at the
 # versions versions.env names. Each is skipped when that version is already there, so every release runs this and a
 # version change in versions.env is all an upgrade takes.

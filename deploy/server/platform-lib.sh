@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared by the server scripts (2026-11-20, ticket 10 of .scratch/authentik-cutover: the platform runs natively under
+# Shared by the server scripts (2026-11-20: the platform runs natively under
 # systemd). Sourced, never run. Loads .env and versions.env, and names every place on the server once.
 #
 # The scripts run as the deploy user, who has sudo (bootstrap-server.sh): starting services and reading the databases

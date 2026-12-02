@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time setup of a fresh Debian 13 (trixie) server (2026-10-13, deployment pilot §8; native under systemd since
-# 2026-11-20, ticket 10 of .scratch/authentik-cutover). Run once, as root:
+# 2026-11-20). Run once, as root:
 #
 #   scp deploy/bootstrap-server.sh deploy/server/.env.example root@SERVER:
 #   ssh root@SERVER bash bootstrap-server.sh
@@ -111,7 +111,7 @@ echo "== nightly backup"
 
 cat <<'NEXT'
 
-Done. Next, in order (DEPLOYMENT-GUIDE.md, Part 3, has the detail):
+Done. Next, in order (DEPLOYMENT-GUIDE.md, section 2, has the detail):
   1. Edit /home/deploy/platform/.env -- APP_DOMAIN, ACME_EMAIL, the SMS settings, SUPPORT_PHONE,
      FIRST_ADMIN_PASSWORD and FIRST_ADMIN_PHONE (the first administrator: you choose the password,
      and the sign-in code goes to that phone), ALERT_PHONES, TURNSTILE_SECRET, and the BACKUP_S3_* settings.

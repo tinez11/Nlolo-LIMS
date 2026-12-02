@@ -5,7 +5,7 @@ first time. `GO-LIVE-READINESS.md` says what is proven, what must happen before 
 
 ## 1. What runs where
 
-One Debian 13 server, everything as systemd services, no Docker (2026-11-20, ticket 10 of .scratch/authentik-cutover;
+One Debian 13 server, everything as systemd services, no Docker (2026-11-20;
 the sign-in inside the backend since 2026-12-01, .scratch/own-java-login):
 
 | Service | What | Listens on |
@@ -58,7 +58,7 @@ On the server, `./remote-release.sh --rollback "$(cat RELEASED)"` re-applies `.e
 ./fetch-backup.sh [daily/STAMP]            # lists, or brings back, an off-server copy
 ```
 
-Rebuilding after losing the server: the guide, Part 8.
+Rebuilding after losing the server: the guide, section 5 ("Lost server").
 
 ## 5. Logins the console cannot make
 
@@ -74,8 +74,26 @@ sign-in. Staff, agents and customers are normally added from the console.
 ## 6. The sign-in
 
 Part of the backend; no admin screen of its own. Ten wrong passwords in 15 minutes pause a username until they age
-out. Sign-in events are in `login.sign_in_event`; the signing key is in `login.signing_key`, encrypted with
-`LOGIN_KEY_ENCRYPTION_KEY`. Reading events, rotating the key and a lost key-encryption key: the guide, Part 7.
+out. Every sign-in also asks for a code texted to the person's phone.
+
+```bash
+# Sign-in history for one username (FAILED = wrong password, REFUSED_LOCKED = tried while paused)
+sudo -u postgres psql -d lifeplatform -c "SELECT at, username, kind, ip FROM login.sign_in_event
+  WHERE lower(username) = lower('asha.juma') ORDER BY at DESC LIMIT 30"
+
+# Rotate the token-signing key (nobody is signed out; the old key checks its tokens for one more hour)
+sudo -u postgres psql -d lifeplatform -c "UPDATE login.signing_key SET retired_at = now() WHERE retired_at IS NULL"
+sudo systemctl restart platform-backend
+
+# The key may have leaked: delete it instead (everyone signed in signs in again)
+sudo -u postgres psql -d lifeplatform -c "DELETE FROM login.signing_key"
+sudo systemctl restart platform-backend
+```
+
+The signing key is stored encrypted with `LOGIN_KEY_ENCRYPTION_KEY`. If that value is lost or changed, nobody can sign
+in and the backend's log asks "is app.login.key-encryption-key the value it was stored with?". Put the saved value
+back and run `./remote-release.sh --rollback "$(cat RELEASED)"`; if it is gone for good, keep the new value and delete
+the stored keys as above. No data is lost either way.
 
 ## 7. Watching it
 

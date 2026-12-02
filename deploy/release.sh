@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Ships a version (2026-10-13, deployment pilot §8; native under systemd since 2026-11-20, ticket 10 of
-# .scratch/authentik-cutover). Runs on the developer's machine:
+# the move to systemd). Runs on the developer's machine:
 #   1. refuses a dirty tree or an existing tag, then tags HEAD -- so a released version names an exact commit
 #   2. builds the backend (a jar, the sign-in inside it since 2026-12-01) and the console (static files) here: both
 #      are the same on any machine

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Restores a backup (2026-10-13; native since 2026-11-20, ticket 10 of .scratch/authentik-cutover).
+# Restores a backup (2026-10-13; native since 2026-11-20).
 #
 # --scratch restores the platform database into a throwaway database and reports what it found, touching nothing
 # live. That is the go-live and monthly check, and it is the whole point: a backup nobody has ever restored is a

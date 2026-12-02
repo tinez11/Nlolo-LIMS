@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One look at the server (2026-10-13; native since 2026-11-20, ticket 10 of .scratch/authentik-cutover): what is
+# One look at the server (2026-10-13; native since 2026-11-20): what is
 # deployed, whether each service is running, how much disk is left, how old the last backup is, and what the backend
 # says about itself -- including the scheduled-jobs and partition checks, which are the two things that fail silently
 # for weeks.

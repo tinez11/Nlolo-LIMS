@@ -46,14 +46,14 @@ backup, restore and rollback there. That is the one thing between today and go-l
    - After the first sign-in, remove `FIRST_ADMIN_PASSWORD` and `FIRST_ADMIN_PHONE` from `.env`.
 3. **The SMS allowlist:**
    - While testing on the server, list your team's numbers in `SMS_GATEWAY_ALLOWED_RECIPIENTS`.
-   - Empty it when real clients start (Part 5). Every sign-in needs a text now, so a real client whose number is not
+   - Empty it when real clients start (the guide, section 4). Every sign-in needs a text now, so a real client whose number is not
      allowed cannot sign in.
 4. **Replace the placeholders the system ships with:**
    - **The Lipa Namba:** the offer messages say `000000`; put the insurer's real one in Communications › Message
      templates.
    - **Organisation settings:** the letterhead, branches and signatories; the signature image is still the mock-up
      until the real one is supplied.
-5. **Create a second administrator** straight after the first sign-in (Part 3, Step 7).
+5. **Create a second administrator** straight after the first sign-in (the guide, section 3).
 6. **Have a native speaker read the Swahili** of the sign-in pages and texts (`backend/src/main/resources/login/messages_sw.properties`).
 
 ## Soon after (should do)
@@ -69,14 +69,14 @@ backup, restore and rollback there. That is the one thing between today and go-l
 ## Known and accepted for the pilot
 
 - **Mobile money is simulated.** Record premiums as cash, bank or field receipts, and pay out by bank or cash. A
-  mobile-money payout would read as paid though nobody was paid. The guide's Part 1 says so.
+  mobile-money payout would read as paid though nobody was paid. The guide says so.
 - **One backend, one server, no staging.** The scheduled jobs run in one place, so a second copy would run them
   twice.
 - **Every sign-in depends on SMS** (staff, agents and customers). While the gateway is down nobody signs in, and the
   watcher texts through the same gateway.
 - **Staff can register a client and name any agent at issue.** That is what commission follows. Issuing still needs
   an underwriting case decided by someone else, the choice is recorded, and commission payouts need two people.
-- **Sign-in history has no screen yet**; it is read on the server (guide, Part 7).
+- **Sign-in history has no screen yet**; it is read on the server (`deploy/README.md`, "The sign-in").
 - **Branch access is views, not walls:** a manager sees their branch's figures, but data is not hidden by branch.
 - **The public quote link (`/quote`) is off** until the insurer wants it, and its consent wording is a draft for
   their compliance team.

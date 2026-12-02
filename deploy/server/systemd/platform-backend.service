@@ -1,4 +1,4 @@
-# The platform's backend (2026-11-20, ticket 10 of .scratch/authentik-cutover; a container until then). EXACTLY ONE:
+# The platform's backend (2026-11-20; a container until then). EXACTLY ONE:
 # the platform runs about 30 scheduled jobs with no cluster lock, so a second instance would send every reminder twice.
 # The release in service is /opt/platform/current; a rollback relinks it and restarts this.
 [Unit]
