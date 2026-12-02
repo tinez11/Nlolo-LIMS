@@ -57,9 +57,14 @@ public class ActivityRecordingFilter extends OncePerRequestFilter {
         this.json = json;
     }
 
-    /** Routes no person calls: visitors, internal callers, the payment gateway. */
+    /**
+     * Routes no signed-in person calls through the API: visitors, internal callers, the payment gateway -- and the
+     * sign-in's own pages (2026-12-02), which run before anyone is signed in, outside the API's chain, and keep their
+     * own record (login.sign_in_event).
+     */
     public static boolean unrecorded(String pattern) {
-        return pattern.startsWith("/public/") || pattern.startsWith("/internal/") || pattern.startsWith("/webhooks/");
+        return pattern.startsWith("/public/") || pattern.startsWith("/internal/") || pattern.startsWith("/webhooks/")
+            || pattern.equals("/login") || pattern.startsWith("/login/");
     }
 
     @Override

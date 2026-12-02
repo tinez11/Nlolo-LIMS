@@ -324,6 +324,10 @@ class ManualJournalIntegrationTest {
         assertThat(approve(journals.list("DRAFT", THIS_MONTH, null).get(0)).autoReversal())
             .as("a date still ahead").isEqualTo("SCHEDULED");
 
+        // Locking a December needs its year closed when the year has income or expense postings (IFRS 17 I6), and this
+        // test posts a payroll accrual: run in December, or in January (last month is then December), it failed on
+        // every run until 2026-12-02. The years these two months fall in are recorded closed, as finance would.
+        yearClosed(tenant, lastMonth, THIS_MONTH);
         ledger.startClosing(lastMonth, "finance-one");
         ledger.lockPeriod(lastMonth, "finance-one");
         ClosingThisMonth.start(jdbc, tenant, THIS_MONTH, "finance-one"); // the API closes only an ended month (finding 90)
@@ -453,6 +457,13 @@ class ManualJournalIntegrationTest {
         journals.attachDocument(draft.id(), "doc-1", "finance-one");
         journals.submit(draft.id(), "finance-one");
         return journals.approve(draft.id(), "finance-approver");
+    }
+
+    /** The years these periods fall in, recorded as closed and approved (a POSTED year-end close), for this tenant. */
+    private void yearClosed(UUID tenant, String... periods) {
+        java.util.Arrays.stream(periods).map(p -> Integer.parseInt(p.substring(0, 4))).distinct().forEach(year ->
+            jdbc.update("INSERT INTO finaccounting.year_end_close (tenant_id, year, status, prepared_by, decided_by,"
+                + " decided_at) VALUES (?, ?, 'POSTED', 'finance-one', 'finance-approver', now())", tenant, year));
     }
 
     private int reversals(UUID tenant, UUID original) {

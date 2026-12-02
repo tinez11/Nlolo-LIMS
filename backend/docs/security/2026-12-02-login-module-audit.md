@@ -27,6 +27,7 @@ tests every journey before go-live.
 | A10 | Discovery advertises the device-authorization endpoint, which no client may use | Info | Accepted |
 | A11 | A second tab during the code step loses the first tab's place | Info | Accepted (UX, not security) |
 | A12 | The lockout's count is not atomic: parallel tries can land a few past 10 | Info | Accepted |
+| A13 | `login.account` carried a `tenant_id` with no row-level security (found by the full suite's catalog sweep) | Medium | **Fixed** (login V5) |
 
 ## High
 
@@ -105,6 +106,20 @@ Dependabot (on from ticket 12) will list them exactly, once its alerts are switc
 
 **Recommendation:** move to the current Spring Boot 3.5 patch release as its own piece of work, with the full backend
 suite and e2e. It is a framework upgrade across the whole backend, not a login change, so it is not done here.
+
+### A13 — Logins had no row-level security (fixed)
+
+`TenantTableRlsCoverageIntegrationTest` sweeps the catalog for every table with a `tenant_id`. It found
+`login.account` without row-level security, so within the API, one tenant's request could read every tenant's logins.
+
+The usual fail-closed policy can't apply: a login is found by its username BEFORE anyone is signed in, with no tenant
+set. **Fix** (`db-migrations/login/V5__account_rls.sql`):
+- no tenant set (the sign-in pages and the token endpoint; `TenantAwareDataSource` resets the setting on every
+  connection): every login is visible;
+- a tenant set (any API request): only that tenant's logins are visible or writable.
+
+Usernames stay unique across tenants through the index. **Proof:** `LoginAccountRlsIntegrationTest`, run as
+`app_role` (the superuser skips row-level security).
 
 ## Low
 
