@@ -81,6 +81,18 @@ if [ "$WORKSPACE" != staff ] && [ -n "$ROLES" ]; then
   echo "only staff hold job roles; leave out --roles for a $WORKSPACE login" >&2; exit 1
 fi
 [ "$ROLES" = "ALL" ] && ROLES="$ALL_JOB_ROLES"
+
+# A phone number as a username is stored one way, +255XXXXXXXXX, as the backend stores it (login.api.PhoneUsernames):
+# the sign-in looks a typed number up in that form, so a login saved as 0712... could never sign in. Anything else is a
+# username as it stands.
+canonical_username() {
+  local u="${1//[[:space:]().-]/}" n
+  case "$u" in
+    +255*) n="${u#+255}" ;; 00255*) n="${u#00255}" ;; 255*) n="${u#255}" ;; 0*) n="${u#0}" ;; *) n="$u" ;;
+  esac
+  if [[ "$n" =~ ^[1-9][0-9]{8}$ ]]; then echo "+255$n"; else echo "$1"; fi
+}
+USERNAME="$(canonical_username "$USERNAME")"
 [ -n "${PLATFORM_TENANT_ID:-}" ] || { echo "PLATFORM_TENANT_ID is empty in .env" >&2; exit 1; }
 
 # Ends in Aa1 so it satisfies the password rules whatever the random part came out as. bcrypt by Caddy, which every

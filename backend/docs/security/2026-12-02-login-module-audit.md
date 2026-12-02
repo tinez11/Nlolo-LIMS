@@ -182,3 +182,29 @@ the steps after the password close after 10.
 - **Dev token door:** off unless `app.login.dev-tokens`; ProductionSettingsGuard refuses it, and `smoke.sh` checks
   from outside.
 - **Tokens in the console:** held in memory only. Only the PKCE verifier touches `sessionStorage`.
+
+## Addendum — review of the same day's later changes (2026-12-02, evening)
+
+Reviewed: the changes merged after the audit, up to f04a142d.
+- Phone usernames typed any way (`login.api.PhoneUsernames`).
+- The texted code for agents and customers.
+- The expired-form redirect.
+- Emailed set-password links removed.
+- `LOGIN_PROVIDER` refusals are 409.
+- Staff client registration.
+
+| # | Finding | Severity | State |
+|---|---|---|---|
+| B1 | `deploy/server/add-user.sh` stored a phone username as typed (`0712…`), but the sign-in looks numbers up as `+255…`: such a login could never sign in | Low | **Fixed** (the script stores the same form) |
+| B2 | Staff can now register a client and later name any agent of record at issue, which is what commission follows | Info | Accepted: the API already allowed both; issue needs a case decided by another person; the choice is recorded on the policy and in the activity log; commission payouts need two people |
+| B3 | Every sign-in -- staff, agents, customers -- now depends on the SMS gateway: while it is down nobody can sign in, and the watcher texts its alerts through the same gateway | Info | Accepted (the user's decision); the guide's Part 9 says so |
+
+**Checked and sound:**
+- **Phone usernames:** the stored form is chosen when a login is created, so `0712…` and `+255712…` can never be two logins.
+- **Lockout:** failures are counted under the stored form; a test proves 5 guesses as `0…` plus 5 as `+255…` still pause the number.
+- **Sign-in code:** sent only after the right password, to the phone on the person's own record (the login's party, never one from the request), under the same caps.
+- **Expired-form redirect:** it goes to the request's own path, which only ever matches the sign-in's paths; Spring's firewall refuses `//` and `..`.
+- **409:** the response says only what the person can act on.
+- **Staff registration:** the screen is behind `clients.edit`, and so was the endpoint behind it, already.
+
+A6, the Spring Boot upgrade, is still open.
