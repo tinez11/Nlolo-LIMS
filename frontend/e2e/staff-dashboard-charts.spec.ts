@@ -30,7 +30,8 @@ test.describe('staff dashboard charts, as finance', () => {
     await page.getByRole('button', { name: 'Last 12 months' }).click();
     await expect(page).toHaveURL(/from=\d{4}-\d{2}&to=\d{4}-\d{2}/);
     await expect(page.getByRole('button', { name: 'Last 12 months' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('img', { name: /Premiums collected by month, \w{3} \d{4} to \w{3} \d{4}/ })).toBeVisible();
+    // "Jan to Dec 2026" in December, when the twelve months are one year; "Nov 2025 to Oct 2026" otherwise.
+    await expect(page.getByRole('img', { name: /Premiums collected by month, \w{3}( \d{4})? to \w{3} \d{4}/ })).toBeVisible();
   });
 });
 

@@ -46,10 +46,22 @@ export function rangeFor(key: Exclude<RangeKey, 'custom'>, current: string): Req
   }
 }
 
-/** Which preset a pair of months is, or custom. */
-export function keyFor(range: MonthRange, current: string): RangeKey {
+export type Preset = Exclude<RangeKey, 'custom'>;
+const PRESETS: readonly Preset[] = ['month', 'quarter', 'ytd', '12m'];
+
+/**
+ * Which preset a pair of months is, or custom. Two presets can be the same months -- in December the last 12 months
+ * are the year to date; in a quarter's first month the quarter is this month -- so {@code picked}, the button the
+ * reader pressed (the URL's {@code span}), wins when it still covers those months.
+ */
+export function keyFor(range: MonthRange, current: string, picked?: string | null): RangeKey {
   if (!range.from && !range.to) return 'ytd';
-  for (const key of ['month', 'quarter', 'ytd', '12m'] as const) {
+  const chosen = PRESETS.find((key) => key === picked);
+  if (chosen) {
+    const r = rangeFor(chosen, current);
+    if (r.from === range.from && r.to === (range.to ?? current)) return chosen;
+  }
+  for (const key of PRESETS) {
     const r = rangeFor(key, current);
     if (r.from === range.from && r.to === (range.to ?? current)) return key;
   }

@@ -39,6 +39,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -156,15 +157,17 @@ public class BillingApiImpl implements BillingApi {
         // The query returns only the bands that have rows; the view promises every band, in order,
         // because an empty band means "nothing is this overdue" rather than "no data".
         // Rows come per policy, so an offer (PROPOSED: its first premium is not owed) is left out -- the follow-up
-        // list's own rule, so the dashboard and the list agree (2026-11-11). One policy read per policy, not per row.
-        Map<String, Boolean> offer = new HashMap<>();
+        // list's own rule, so the dashboard and the list agree (2026-11-11). Only a policy with nothing paid can still be
+        // an offer, so policy is asked about those alone (2026-11-12), all in one read (2026-12-02: one whole policy
+        // read each took the finance dashboard to eight seconds).
+        List<Object[]> rows = arrearsCaseRepository.receivablesAging(TenantContext.get(), asOf);
+        Set<String> offers = offers(rows.stream()
+            .filter(row -> !Boolean.TRUE.equals(row[5])).map(row -> (String) row[4]).collect(Collectors.toSet()));
         Map<String, Map<String, long[]>> counts = new java.util.LinkedHashMap<>();
         Map<String, Map<String, BigDecimal>> sums = new java.util.LinkedHashMap<>();
-        for (Object[] row : arrearsCaseRepository.receivablesAging(TenantContext.get(), asOf)) {
-            String policy = (String) row[4];
-            // Only a policy with nothing paid can still be an offer; ask policy about those alone (2026-11-12).
+        for (Object[] row : rows) {
             boolean hasPaid = Boolean.TRUE.equals(row[5]);
-            if (!hasPaid && offer.computeIfAbsent(policy, this::isOffer)) continue;
+            if (!hasPaid && offers.contains((String) row[4])) continue;
             String currency = ((String) row[0]).trim();
             counts.computeIfAbsent(currency, c -> new HashMap<>())
                 .computeIfAbsent((String) row[1], b -> new long[1])[0] += ((Number) row[2]).longValue();
@@ -183,14 +186,15 @@ public class BillingApiImpl implements BillingApi {
     }
 
     /**
-     * Whether a policy is still an offer (PROPOSED). A policy that cannot be read is NOT treated as an offer: its money
-     * stays in the figure rather than silently leaving it.
+     * Which of these policies are still offers (PROPOSED). A policy that cannot be read is NOT treated as an offer: its
+     * money stays in the figure rather than silently leaving it -- so a failed read means no offers at all.
      */
-    private boolean isOffer(String policyNumber) {
+    private Set<String> offers(Set<String> policyNumbers) {
+        if (policyNumbers.isEmpty()) return Set.of();
         try {
-            return policyApi.getPolicy(policyNumber).status() == tz.co.nlolo.lifeplatform.policy.api.PolicyStatus.PROPOSED;
+            return policyApi.offersAmong(policyNumbers);
         } catch (RuntimeException e) {
-            return false;
+            return Set.of();
         }
     }
 

@@ -117,6 +117,12 @@ public interface PolicyRepository extends JpaRepository<Policy, String> {
                                             @Param("productId") UUID productId,
                                             @Param("productCategory") String productCategory);
 
+    /** Which of these policies are still offers (PROPOSED): billing's receivables ageing, one query not one per policy. */
+    @Query("SELECT p.policyNumber FROM Policy p WHERE p.tenantId = :tenantId AND p.status = 'PROPOSED' "
+        + "AND p.policyNumber IN :policyNumbers")
+    List<String> findOffersAmong(@Param("tenantId") UUID tenantId,
+                                 @Param("policyNumbers") Collection<String> policyNumbers);
+
     /** Backs {@code claims}' own agent-team scoping (claims has no agentOfRecordId of its own --
      *  it joins through the policy it was filed against). A bare list, not paginated: this feeds
      *  an {@code IN (...)} filter on {@code claims.policyNumber}, not a response body. */

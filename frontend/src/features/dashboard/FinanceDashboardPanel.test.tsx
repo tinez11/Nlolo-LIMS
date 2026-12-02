@@ -173,7 +173,8 @@ describe('FinanceDashboardPanel', () => {
     expect(within(section).getByRole('link', { name: /Overdue now/ })).toHaveAttribute('href', '/staff/follow-up');
 
     within(section).getByRole('button', { name: 'This year' }).click();
-    expect(onRange).toHaveBeenCalledWith({ from: expect.stringMatching(/^\d{4}-01$/), to: expect.any(String) });
+    // With the button pressed, so it stays pressed when another preset covers the same months (December).
+    expect(onRange).toHaveBeenCalledWith({ from: expect.stringMatching(/^\d{4}-01$/), to: expect.any(String) }, 'ytd');
   });
 
   it('builds links and month ends correctly', () => {

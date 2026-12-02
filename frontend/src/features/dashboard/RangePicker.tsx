@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
 import type { MonthRange } from '@/api/dashboard';
-import { RANGE_LABEL, rangeFor, type RangeKey } from './range';
+import { RANGE_LABEL, rangeFor, type Preset, type RangeKey } from './range';
 
 /**
  * The months a dashboard covers (2026-10-23): four presets ending this month, and any months the reader names. One
@@ -13,7 +13,8 @@ export function RangePicker({ value, current, onChange, compareText, scope }: {
   value: { key: RangeKey; range: Required<MonthRange> };
   /** This month, "YYYY-MM": a range may not end after it. */
   current: string;
-  onChange: (range: Required<MonthRange>) => void;
+  /** With the preset pressed, when one was: two presets can cover the same months. */
+  onChange: (range: Required<MonthRange>, span?: Preset) => void;
   /** What the figures are compared with, said once beside the buttons. */
   compareText?: string;
   /** A second scope choice on the same row, after the months (2026-11-23: the branch). */
@@ -30,7 +31,7 @@ export function RangePicker({ value, current, onChange, compareText, scope }: {
       return;
     }
     setCustomOpen(false);
-    onChange(rangeFor(key, current));
+    onChange(rangeFor(key, current), key);
   };
 
   return (

@@ -14,7 +14,7 @@ import { ManagementDashboardPanel } from './ManagementDashboardPanel';
 import { ClaimsDashboardPanel } from './ClaimsDashboardPanel';
 import { DASHBOARD_LABEL, dashboardsFor } from './dashboards';
 import { FinanceDashboardPanel } from './FinanceDashboardPanel';
-import { keyFor, monthOf, rangeFor } from './range';
+import { keyFor, monthOf, rangeFor, type Preset } from './range';
 import { RangePicker } from './RangePicker';
 import { UnderwritingDashboardPanel } from './UnderwritingDashboardPanel';
 
@@ -24,7 +24,9 @@ import { UnderwritingDashboardPanel } from './UnderwritingDashboardPanel';
  */
 export type PanelProps = {
   range: Required<MonthRange>;
-  onRange?: (range: Required<MonthRange>) => void;
+  /** `span` is the preset button pressed, when one was: two presets can cover the same months (range.ts keyFor). */
+  onRange?: (range: Required<MonthRange>, span?: Preset) => void;
+  span?: string | null;
   branch?: string;
 };
 
@@ -68,10 +70,12 @@ export function DashboardPage({ realm }: { realm: 'staff' | 'agents' }) {
     ? { from, to }
     : rangeFor('ytd', current);
 
-  const setRange = (next: Required<MonthRange>) => {
+  const span = params.get('span');
+  const setRange = (next: Required<MonthRange>, picked?: Preset) => {
     const p = new URLSearchParams(params);
     p.set('from', next.from);
     p.set('to', next.to);
+    if (picked) p.set('span', picked); else p.delete('span');
     setParams(p, { replace: true });
   };
 
@@ -101,7 +105,7 @@ export function DashboardPage({ realm }: { realm: 'staff' | 'agents' }) {
     return {
       value: kind,
       label: DASHBOARD_LABEL[kind],
-      content: waiting ? null : <Panel range={range} onRange={setRange} {...(panelBranch ? { branch: panelBranch } : {})} />,
+      content: waiting ? null : <Panel range={range} onRange={setRange} span={span} {...(panelBranch ? { branch: panelBranch } : {})} />,
     };
   });
 
@@ -111,7 +115,7 @@ export function DashboardPage({ realm }: { realm: 'staff' | 'agents' }) {
       <div className="space-y-5 px-6 pt-1 pb-8">
         {kinds.length > 0 && (
           <RangePicker
-            value={{ key: keyFor(range, current), range }}
+            value={{ key: keyFor(range, current, span), range }}
             current={current}
             onChange={setRange}
             compareText={compareText}

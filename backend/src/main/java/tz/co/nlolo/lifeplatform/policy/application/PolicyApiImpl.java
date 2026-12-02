@@ -1060,6 +1060,12 @@ public class PolicyApiImpl implements PolicyApi {
     }
 
     @Override
+    public Set<String> offersAmong(java.util.Collection<String> policyNumbers) {
+        if (policyNumbers == null || policyNumbers.isEmpty()) return Set.of();
+        return Set.copyOf(policyRepository.findOffersAmong(TenantContext.get(), policyNumbers));
+    }
+
+    @Override
     public List<tz.co.nlolo.lifeplatform.policy.api.HeldPolicy> policiesHeldBy(UUID policyholderPartyId) {
         return policyRepository.findHeldBy(TenantContext.get(), policyholderPartyId);
     }

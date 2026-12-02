@@ -16,7 +16,7 @@ import { selectFinance, useDashboardStore } from '@/store/dashboardStore';
 import { ActivityFeed } from './ActivityFeed';
 import type { PanelProps } from './DashboardPage';
 import { DashboardRail } from './DashboardRail';
-import { describeRange, keyFor, monthOf, rangeFor, shiftMonth } from './range';
+import { describeRange, keyFor, monthOf, rangeFor, shiftMonth, type Preset } from './range';
 import type { CollectionFiguresView } from '@/api/dashboard';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/dates';
@@ -56,13 +56,15 @@ function CollectionsSection({
   figures,
   range,
   onRange,
+  span,
 }: {
   figures: CollectionFiguresView | null;
   range: { from: string; to: string };
-  onRange?: (range: { from: string; to: string }) => void;
+  onRange?: (range: { from: string; to: string }, span?: Preset) => void;
+  span?: string | null | undefined;
 }) {
   const current = monthOf(new Date());
-  const active = keyFor(range, current);
+  const active = keyFor(range, current, span);
   const items: { label: string; value: string | null; hint: string; to?: string }[] = figures
     ? [
         { label: 'Premiums due', value: tzs(figures.due, figures.currency),
@@ -89,7 +91,7 @@ function CollectionsSection({
                 key={s.key}
                 type="button"
                 aria-pressed={active === s.key}
-                onClick={() => onRange(rangeFor(s.key, current))}
+                onClick={() => onRange(rangeFor(s.key, current), s.key)}
                 className={cn(
                   'rounded-md px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground pointer-coarse:py-3',
                   active === s.key && 'bg-surface text-foreground shadow-raise',
@@ -137,7 +139,7 @@ function CollectionsSection({
  * The finance dashboard (2026-10-14; ranged and charted 2026-10-23). Every money figure is the server's: the range's
  * collections and their change, each product line's share, what is owed by age. The browser draws.
  */
-export function FinanceDashboardPanel({ range, onRange }: PanelProps) {
+export function FinanceDashboardPanel({ range, onRange, span: picked }: PanelProps) {
   const resource = useDashboardStore(selectFinance);
   const load = useDashboardStore((s) => s.load);
   const signatures = useApprovalsStore((s) => s.approvals);
@@ -226,7 +228,7 @@ export function FinanceDashboardPanel({ range, onRange }: PanelProps) {
 
   return (
     <div className="space-y-5">
-      <CollectionsSection figures={v.collections} range={range} {...(onRange ? { onRange } : {})} />
+      <CollectionsSection figures={v.collections} range={range} span={picked} {...(onRange ? { onRange } : {})} />
       <StatRow stats={stats} />
       <div className="grid gap-5 xl:grid-cols-12">
         <div className="xl:col-span-8">

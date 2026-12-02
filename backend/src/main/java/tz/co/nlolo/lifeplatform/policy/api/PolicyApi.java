@@ -674,6 +674,12 @@ public interface PolicyApi {
     Set<String> policyNumbersForProduct(UUID productId, String productCategory);
 
     /**
+     * Which of these policy numbers are still offers (PROPOSED), in one read (2026-12-02: the finance dashboard's
+     * receivables ageing read every unpaid policy whole, one by one, and took eight seconds on the dev book).
+     */
+    Set<String> offersAmong(java.util.Collection<String> policyNumbers);
+
+    /**
      * The policy numbers an agents-realm caller's own hierarchy team (itself plus its downline,
      * within {@code DistributionApi.resolveAgentTeam}'s depth cap) is entitled to see -- resolves
      * {@code callerPartyId}'s team via {@code DistributionApi} internally, so {@code claims} (which

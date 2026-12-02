@@ -16,6 +16,18 @@ describe('dashboard ranges', () => {
     expect(keyFor({ from: '2026-03', to: '2026-05' }, '2026-10')).toBe('custom');
   });
 
+  it('keeps the button pressed when two presets are the same months (found by e2e on 2026-12-02)', () => {
+    // December: the last 12 months are the year to date.
+    const december = { from: '2026-01', to: '2026-12' };
+    expect(keyFor(december, '2026-12', '12m')).toBe('12m');
+    expect(keyFor(december, '2026-12', 'ytd')).toBe('ytd');
+    // A quarter's first month: the quarter is this month.
+    expect(keyFor({ from: '2026-10', to: '2026-10' }, '2026-10', 'quarter')).toBe('quarter');
+    // A pressed button that no longer fits the months (a link kept from another month) is ignored.
+    expect(keyFor({ from: '2026-03', to: '2026-05' }, '2026-10', '12m')).toBe('custom');
+    expect(keyFor(december, '2026-12', 'nonsense')).toBe('ytd');
+  });
+
   it('moves across a year end and says a range plainly', () => {
     expect(shiftMonth('2026-01', -1)).toBe('2025-12');
     expect(shiftMonth('2025-09', 12)).toBe('2026-09');
