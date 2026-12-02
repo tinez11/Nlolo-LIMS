@@ -21,7 +21,7 @@ Other documents:
 
 ## The whole job on one page
 
-Tick these off as you go. Each line links to its step below.
+Tick these off as you go. Each one is explained in full further on.
 
 **Before you start** (gather these; most delays come from waiting on one of them)
 
@@ -30,14 +30,14 @@ Tick these off as you go. Each line links to its step below.
 
 **First deployment** (about half a day, much of it waiting for DNS)
 
-- [ ] 1. Create the server with your SSH key
-- [ ] 2. Prepare it: `bootstrap-server.sh`
-- [ ] 3. Fill in the settings file, `.env`, and copy three secrets to the password manager
-- [ ] 4. Point the domain at the server
-- [ ] 5. Fill in `deploy/release.env` on your computer
-- [ ] 6. Release: `deploy/release.sh v1.0.0`
-- [ ] 7. First sign-in as `platform.admin`, then a second administrator, then clean `.env`
-- [ ] 8. Set up the organisation, the messages and the staff
+- [ ] Step 1: create the server with your SSH key
+- [ ] Step 2: prepare it with `bootstrap-server.sh`
+- [ ] Step 3: fill in the settings file, `.env`, and copy three secrets to the password manager
+- [ ] Step 4: point the domain at the server
+- [ ] Step 5: fill in `deploy/release.env` on your computer
+- [ ] Step 6: release with `deploy/release.sh v1.0.0`
+- [ ] Step 7: first sign-in as `platform.admin`, then a second administrator, then clean `.env`
+- [ ] Step 8: set up the organisation, the messages and the staff
 
 **Before real clients** (the go-live gate; [Part 4](#part-4--before-real-clients-the-go-live-gate))
 
@@ -59,17 +59,17 @@ One Debian 13 server runs the whole platform as ordinary system services (system
                     │   only ports 80 and 443 are open
                     ▼
    ┌──────────────────────────────────────┐
-   │ caddy        the web server, HTTPS    │   https://app.yourdomain: the console, its API and the sign-in pages
+   │ caddy        the web server, HTTPS   │   https://app.yourdomain: the console, its API and the sign-in pages
    └──────────────────┬───────────────────┘
                       ▼
    ┌──────────────────────────────────────┐
-   │ platform-backend                      │   the system itself, including the sign-in: passwords,
-   │                                       │   texted codes, password resets, sessions
+   │ platform-backend                     │   the system itself, including the sign-in: passwords,
+   │                                      │   texted codes, password resets, sessions
    └─┬────────────┬──────────────┬────────┘
      ▼            ▼              ▼
 ┌──────────┐ ┌───────────┐ ┌─────────────────────────────┐
 │ postgres │ │ seaweedfs │ │ platform-mock-mobile-money  │
-│ all data │ │ documents │ │ stands in for M-Pesa         │
+│ all data │ │ documents │ │ stands in for M-Pesa        │
 └──────────┘ └───────────┘ └─────────────────────────────┘
 
    platform-watch   checks everything every 5 minutes and texts the on-call phones when something breaks
@@ -311,25 +311,30 @@ until every box is ticked.
       blocked.
 - [ ] **"Forgot your password?" works.** Try it as an agent or customer: a six-digit code arrives by SMS and the new
       password signs in.
-- [ ] **A backup restores.**
-      ```bash
-      ssh deploy@SERVER_IP 'cd platform && ./backup.sh manual'
-      ssh deploy@SERVER_IP 'cd platform && ./restore.sh backups/STAMP --scratch'
-      ```
-      `STAMP` is the folder name the backup printed. `--scratch` restores into a throwaway copy and touches nothing live.
+- [ ] **A backup restores.** `STAMP` is the folder name the backup prints. `--scratch` restores into a throwaway copy
+  and touches nothing live.
+
+  ```bash
+  ssh deploy@SERVER_IP 'cd platform && ./backup.sh manual'
+  ssh deploy@SERVER_IP 'cd platform && ./restore.sh backups/STAMP --scratch'
+  ```
+
 - [ ] **The off-server copy reads back.** The morning after the first nightly backup:
-      ```bash
-      ssh deploy@SERVER_IP 'cd platform && ./fetch-backup.sh'                # lists what is off the server
-      ssh deploy@SERVER_IP 'cd platform && ./fetch-backup.sh daily/STAMP'    # brings one back
-      ssh deploy@SERVER_IP 'cd platform && ./restore.sh backups/STAMP --scratch'
-      ```
+
+  ```bash
+  ssh deploy@SERVER_IP 'cd platform && ./fetch-backup.sh'                # lists what is off the server
+  ssh deploy@SERVER_IP 'cd platform && ./fetch-backup.sh daily/STAMP'    # brings one back
+  ssh deploy@SERVER_IP 'cd platform && ./restore.sh backups/STAMP --scratch'
+  ```
+
 - [ ] **A rollback works.** After your second release: `deploy/release.sh --rollback v1.0.0`, check the site, then
-      release the newer version again.
+  release the newer version again.
 - [ ] **The watcher texts you.**
-      ```bash
-      ssh deploy@SERVER_IP 'cd platform && ./watch.sh --test-text'    # every ALERT_PHONES number gets a test text
-      ssh deploy@SERVER_IP 'cd platform && ./watch.sh --check'        # prints six "ok" lines
-      ```
+
+  ```bash
+  ssh deploy@SERVER_IP 'cd platform && ./watch.sh --test-text'    # every ALERT_PHONES number gets a test text
+  ssh deploy@SERVER_IP 'cd platform && ./watch.sh --check'        # prints six "ok" lines
+  ```
 
 When the list is done, update the "Before real clients" section of `deploy/GO-LIVE-READINESS.md`.
 
