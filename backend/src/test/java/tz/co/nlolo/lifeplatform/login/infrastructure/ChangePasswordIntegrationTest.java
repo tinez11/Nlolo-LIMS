@@ -126,6 +126,17 @@ class ChangePasswordIntegrationTest {
         assertThat(after.isInvalid()).isFalse();
     }
 
+    /**
+     * Found by the user, 2026-12-02: a sign-in page left open across a restart sent a form token nobody knew any more,
+     * and the person got "Sign-in error ... 403". They go back to the page to try again instead.
+     */
+    @Test
+    void aFormSentAfterItsSessionEndedGoesBackToThePage() throws Exception {
+        mvc.perform(post("/login").with(csrf().useInvalidToken()).param("username", "anyone").param("password", "x"))
+            .andExpect(redirectedUrl("/login"));
+        mvc.perform(post("/login/code").param("code", "123456")).andExpect(redirectedUrl("/login/code"));
+    }
+
     @Test
     void someoneNotSignedInSignsInFirst() throws Exception {
         mvc.perform(get("/login/change-password").param("return_to", "/agents/dashboard"))
