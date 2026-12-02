@@ -182,8 +182,12 @@ public class PortalAccessService {
             "The SMS was not sent (" + failure + "). Give the client this password yourself.");
     }
 
-    /** In the client's own language (2026-11-08): Swahili unless their record says English. */
-    private String inviteText(String username, String password, String language) {
+    /**
+     * In the client's own language (2026-11-08): Swahili unless their record says English. A phone username is written
+     * the way people know it, 0712..., not +255712... (2026-12-02); the sign-in takes either.
+     */
+    private String inviteText(String stored, String password, String language) {
+        String username = tz.co.nlolo.lifeplatform.login.api.PhoneUsernames.forPeople(stored);
         return "en".equals(language)
             ? "Your portal login: username " + username + ", one-time password " + password + ". Sign in at "
                 + portalUrl + " - you will set your own password first."

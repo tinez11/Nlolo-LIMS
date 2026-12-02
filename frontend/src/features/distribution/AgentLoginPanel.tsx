@@ -16,6 +16,7 @@ import { ErrorPanel, LoadingBlock } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { toApiError, type ApiError } from '@/lib/apiError';
 import { formatInstant } from '@/lib/dates';
+import { usernameForPeople } from '@/lib/patterns';
 
 const STATUS_LABEL: Record<string, string> = {
   NONE: 'No login yet — this agent cannot sign in',
@@ -88,7 +89,7 @@ export function AgentLoginPanel({ agentId }: { agentId: string }) {
     <div className="space-y-3 px-4 pb-4">
       <dl>
         <Field label="Status" value={STATUS_LABEL[login.status] ?? login.status} />
-        {login.username && <Field label="Signs in as" value={login.username} />}
+        {login.username && <Field label="Signs in as" value={usernameForPeople(login.username)} />}
         {login.createdAt && (
           <Field
             label="Given"
@@ -117,7 +118,7 @@ export function AgentLoginPanel({ agentId }: { agentId: string }) {
       )}
       {outcome?.password && (
         <OneTimePassword password={outcome.password} notice={outcome.notice}>
-          Give it to the agent in person or by phone. They sign in as {login.username} and must choose their own password
+          Give it to the agent in person or by phone. They sign in as {usernameForPeople(login.username)} and must choose their own password
           straight away. It is not kept anywhere: if it is lost, send a new password to make a new one.
         </OneTimePassword>
       )}

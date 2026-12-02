@@ -117,8 +117,10 @@ class RecoveryIntegrationTest {
             .andExpect(content().string(containsString("Password saved")));
 
         verify(changedTexts).passwordChanged(any(), any(), any());
+        // Events are recorded under the stored username (+255..., 2026-12-02), however the number was typed.
         assertThat(jdbc.queryForList("SELECT kind FROM login.sign_in_event WHERE username = ? ORDER BY event_id DESC LIMIT 1",
-            String.class, username)).containsExactly("PASSWORD_RESET");
+            String.class, tz.co.nlolo.lifeplatform.login.api.PhoneUsernames.canonical(username)))
+            .containsExactly("PASSWORD_RESET");
         // Locked a moment ago; signed in now, with the new password.
         passwordCheck.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(username, "Brand-New-Pass-3"));
     }

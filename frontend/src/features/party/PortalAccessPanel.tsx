@@ -9,6 +9,7 @@ import { ErrorPanel, LoadingBlock } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { toApiError, type ApiError } from '@/lib/apiError';
 import { formatInstant } from '@/lib/dates';
+import { usernameForPeople } from '@/lib/patterns';
 import { StaffName } from '@/components/StaffName';
 
 const STATUS_LABEL: Record<string, string> = {
@@ -86,7 +87,7 @@ export function PortalAccessPanel({ partyId }: { partyId: string }) {
     <div className="space-y-3 p-4">
       <dl>
         <Field label="Status" value={STATUS_LABEL[access.status] ?? access.status} />
-        {access.username && <Field label="Signs in as" value={access.username} />}
+        {access.username && <Field label="Signs in as" value={usernameForPeople(access.username)} />}
         {access.invitedAt && (
           <Field label="Invited" value={<>{formatInstant(access.invitedAt)}{access.invitedBy && <> by <StaffName subject={access.invitedBy} /></>}</>} />
         )}
@@ -107,7 +108,7 @@ export function PortalAccessPanel({ partyId }: { partyId: string }) {
 
       {outcome?.password && (
         <OneTimePassword password={outcome.password} notice={outcome.notice}>
-          Give it to the client in person or by phone. They sign in as {access.username} and must choose their own
+          Give it to the client in person or by phone. They sign in as {usernameForPeople(access.username)} and must choose their own
           password straight away. It is not kept anywhere: if it is lost, re-send to make a new one.
         </OneTimePassword>
       )}
