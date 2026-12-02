@@ -27,13 +27,15 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * What happens after the right password (2026-12-01, tickets 03 and 06), in Authentik's order: a staff member types
- * the code texted to them; then anyone on a temporary password chooses their own; then -- only then -- they are signed
+ * What happens after the right password (2026-12-01, tickets 03 and 06), in Authentik's order: the person types the
+ * code texted to them; then anyone on a temporary password chooses their own; then -- only then -- they are signed
  * in. Until every step is done the session holds a {@link Pending}, never a signed-in context, so no step can be
  * skipped by going straight to the console.
  *
- * <p>The code is asked of staff when {@code STAFF_SIGN_IN_CODE} is on (production refuses it off), and always of the
- * usernames in {@code app.login.sign-in-code.always-for} -- the e2e tester, as Authentik's dev blueprint did.
+ * <p>The code is asked of EVERYONE -- staff, agents and customers (agents and customers since 2026-12-02, the user:
+ * "do the sms otp for customers and agents") -- when {@code STAFF_SIGN_IN_CODE} is on (production refuses it off; the
+ * setting keeps its name so no server's settings change), and always of the usernames in
+ * {@code app.login.sign-in-code.always-for} -- the e2e tester, as Authentik's dev blueprint did.
  */
 @Component
 class SignInSteps implements AuthenticationSuccessHandler {
@@ -126,9 +128,9 @@ class SignInSteps implements AuthenticationSuccessHandler {
         session.removeAttribute(PENDING);
     }
 
+    /** Everyone, staff, agents and customers alike, while the switch is on (2026-12-02); the e2e tester always. */
     boolean needsCode(LoginAccounts.LoginAccount account) {
-        return account.workspaces().contains("staff")
-            && (codeOn || codeAlwaysFor.contains(account.username().toLowerCase()));
+        return codeOn || codeAlwaysFor.contains(account.username().toLowerCase());
     }
 
     /** Signed in now: a fresh session id, the signed-in context, and the session registered so closing can end it. */

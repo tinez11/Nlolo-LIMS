@@ -163,7 +163,7 @@ the steps after the password close after 10.
 
 | Area | How it stands |
 |---|---|
-| **Brute force** | 10 wrong passwords per username in 15 minutes pause it. A made-up username pauses the same way, so the lock tells nobody which usernames exist. A pause ends by itself, or at once with a successful reset. Tries while paused are not counted, on both pages (A7). At the edge, 60 sign-in posts a minute per address. Staff also need the texted code. |
+| **Brute force** | 10 wrong passwords per username in 15 minutes pause it. A made-up username pauses the same way, so the lock tells nobody which usernames exist. A pause ends by itself, or at once with a successful reset. Tries while paused are not counted, on both pages (A7). At the edge, 60 sign-in posts a minute per address. Everyone -- staff, agents and customers -- also needs the code texted to their phone. |
 | **Code guessing** | Six digits, 5 minutes, 3 wrong tries spend a code, 5 sends an hour (A9). Only a SHA-256 of the code is kept, in the session, and compared in constant time. |
 | **Reset abuse** | `/reset` behind Turnstile and 30 calls a minute per address. Code caps per number. An unknown number answers exactly as a real one. Staff are never reachable. The link holds 32 random bytes, works once for 15 minutes, only its hash is stored, and a newer one retires the older. The page it opens lasts 10 minutes. A reset ends every session and refresh token. |
 | **Token replay** | Access tokens 5 minutes. Refresh tokens rotate and have a 30-minute idle life, the chain now ending at 10 hours (A2). Only access tokens open the API (A1). Closing a login deletes its authorizations and ends its sessions, and no token is minted for a closed login. |

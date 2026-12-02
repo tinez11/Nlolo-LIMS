@@ -24,10 +24,10 @@ class OwnSignInCodeTexts implements SignInCodeTexts {
     }
 
     @Override
-    public Sent send(UUID tenantId, UUID staffId, String code, String loginPhone) {
+    public Sent send(UUID tenantId, UUID accountId, UUID partyId, String code, String loginPhone) {
         return inTenant(tenantId, () -> {
-            Answer answer = Answer.valueOf(codes.send(staffId, code, loginPhone).name());
-            String ending = codes.phoneFor(staffId, loginPhone)
+            Answer answer = Answer.valueOf(codes.send(accountId, partyId, code, loginPhone).name());
+            String ending = codes.phoneFor(accountId, partyId, loginPhone)
                 // Digits only: the code page shows these two inside markup (security audit 2026-12-02).
                 .map(phone -> phone.replaceAll("\\D", ""))
                 .map(digits -> digits.length() >= 2 ? digits.substring(digits.length() - 2) : digits).orElse(null);
@@ -36,8 +36,8 @@ class OwnSignInCodeTexts implements SignInCodeTexts {
     }
 
     @Override
-    public Optional<Answer> refusal(UUID tenantId, UUID staffId, String loginPhone) {
-        return inTenant(tenantId, () -> codes.refusal(staffId, loginPhone).map(r -> Answer.valueOf(r.name())));
+    public Optional<Answer> refusal(UUID tenantId, UUID accountId, UUID partyId, String loginPhone) {
+        return inTenant(tenantId, () -> codes.refusal(accountId, partyId, loginPhone).map(r -> Answer.valueOf(r.name())));
     }
 
     /** Every lookup is held to the person's own tenant, as the webhook did. */

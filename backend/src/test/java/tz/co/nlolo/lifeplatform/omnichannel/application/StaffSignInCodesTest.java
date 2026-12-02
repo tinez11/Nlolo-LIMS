@@ -3,6 +3,8 @@ package tz.co.nlolo.lifeplatform.omnichannel.application;
 import org.junit.jupiter.api.Test;
 import tz.co.nlolo.lifeplatform.communication.api.NotificationApi;
 import tz.co.nlolo.lifeplatform.iam.api.StaffContacts;
+import tz.co.nlolo.lifeplatform.party.api.PartyApi;
+import tz.co.nlolo.lifeplatform.party.api.PartyDetailView;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -30,12 +32,13 @@ class StaffSignInCodesTest {
 
     private final StaffContacts staff = mock(StaffContacts.class);
     private final NotificationApi notifications = mock(NotificationApi.class);
+    private final PartyApi parties = mock(PartyApi.class);
     private final UUID user = UUID.randomUUID();
     private static final String PHONE = "+255755418369";
     private final MutableClock clock = new MutableClock(Instant.parse("2026-11-19T08:00:00Z"));
 
     private StaffSignInCodes codes() {
-        return new StaffSignInCodes(staff, notifications, clock);
+        return new StaffSignInCodes(staff, parties, notifications, clock);
     }
 
     private void aStaffMemberWithAPhone() {
@@ -48,7 +51,7 @@ class StaffSignInCodesTest {
     @Test
     void noPhoneIsSaidAndNothingIsSent() {
         when(staff.phoneOf(user)).thenReturn(Optional.empty());
-        assertThat(codes().send(user, "123456", null)).isEqualTo(StaffSignInCodes.Result.NO_PHONE);
+        assertThat(codes().send(user, null, "123456", null)).isEqualTo(StaffSignInCodes.Result.NO_PHONE);
         verify(notifications, never()).sendSystemSms(anyString(), anyString(), anyString());
     }
 
@@ -59,12 +62,12 @@ class StaffSignInCodesTest {
         when(staff.languageOf(user)).thenReturn("en");
         when(notifications.renderSystemTemplate(any(), any(), any()))
             .thenReturn(Optional.of("Your Nlolo sign-in code is 123456."));
-        assertThat(codes().send(user, "123456", " +255700000002 ")).isEqualTo(StaffSignInCodes.Result.SENT);
+        assertThat(codes().send(user, null, "123456", " +255700000002 ")).isEqualTo(StaffSignInCodes.Result.SENT);
         verify(notifications).sendSystemSms("+255700000002", "STAFF_SIGN_IN_CODE", "Your Nlolo sign-in code is 123456.");
 
         when(staff.phoneOf(user)).thenReturn(Optional.of(PHONE));
         clock.advance(Duration.ofMinutes(2));
-        assertThat(codes().send(user, "123456", "+255700000002")).isEqualTo(StaffSignInCodes.Result.SENT);
+        assertThat(codes().send(user, null, "123456", "+255700000002")).isEqualTo(StaffSignInCodes.Result.SENT);
         verify(notifications).sendSystemSms(PHONE, "STAFF_SIGN_IN_CODE", "Your Nlolo sign-in code is 123456.");
     }
 
@@ -72,8 +75,8 @@ class StaffSignInCodesTest {
     @Test
     void aLoginPhoneThatIsNotAPhoneNumberIsNoPhone() {
         when(staff.phoneOf(user)).thenReturn(Optional.empty());
-        assertThat(codes().send(user, "123456", "staff.underwriter")).isEqualTo(StaffSignInCodes.Result.NO_PHONE);
-        assertThat(codes().send(user, "123456", "   ")).isEqualTo(StaffSignInCodes.Result.NO_PHONE);
+        assertThat(codes().send(user, null, "123456", "staff.underwriter")).isEqualTo(StaffSignInCodes.Result.NO_PHONE);
+        assertThat(codes().send(user, null, "123456", "   ")).isEqualTo(StaffSignInCodes.Result.NO_PHONE);
         verify(notifications, never()).sendSystemSms(anyString(), anyString(), anyString());
     }
 
@@ -84,7 +87,7 @@ class StaffSignInCodesTest {
         when(notifications.renderSystemTemplate("STAFF_SIGN_IN_CODE", "sw", Map.of("code", "123456")))
             .thenReturn(Optional.of("Namba yako ya kuingia Nlolo ni 123456."));
 
-        assertThat(codes().send(user, "123456", null)).isEqualTo(StaffSignInCodes.Result.SENT);
+        assertThat(codes().send(user, null, "123456", null)).isEqualTo(StaffSignInCodes.Result.SENT);
         verify(notifications).sendSystemSms(PHONE, "STAFF_SIGN_IN_CODE", "Namba yako ya kuingia Nlolo ni 123456.");
     }
 
@@ -94,9 +97,57 @@ class StaffSignInCodesTest {
         when(staff.languageOf(user)).thenReturn("en");
         when(notifications.renderSystemTemplate(any(), any(), any())).thenReturn(Optional.of("Your code is on its way."));
 
-        assertThat(codes().send(user, "654321", null)).isEqualTo(StaffSignInCodes.Result.SENT);
+        assertThat(codes().send(user, null, "654321", null)).isEqualTo(StaffSignInCodes.Result.SENT);
         verify(notifications).sendSystemSms(PHONE, "STAFF_SIGN_IN_CODE",
             "Your Nlolo sign-in code is 654321. It expires in 5 minutes. Never share it.");
+    }
+
+    /** 2026-12-02: an agent's or customer's code goes to the phone on their client record, Swahili unless it says English. */
+    @Test
+    void anAgentOrCustomerIsTextedAtTheirClientRecordInTheirLanguage() {
+        UUID party = UUID.randomUUID();
+        when(staff.phoneOf(user)).thenReturn(Optional.empty());
+        PartyDetailView client = org.mockito.Mockito.mock(PartyDetailView.class);
+        when(client.phoneNumber()).thenReturn("+255625573377");
+        when(client.preferredLanguage()).thenReturn(null);
+        when(parties.getPartyDetail(party)).thenReturn(client);
+        when(notifications.renderSystemTemplate("STAFF_SIGN_IN_CODE", "sw", Map.of("code", "123456")))
+            .thenReturn(Optional.of("Namba yako ya kuingia Nlolo ni 123456."));
+
+        assertThat(codes().send(user, party, "123456", "+255700000002")).isEqualTo(StaffSignInCodes.Result.SENT);
+        // The client record's phone, not the login's; Swahili, since the record names no language.
+        verify(notifications).sendSystemSms("+255625573377", "STAFF_SIGN_IN_CODE", "Namba yako ya kuingia Nlolo ni 123456.");
+        assertThat(codes().phoneFor(user, party, "+255700000002")).contains("+255625573377");
+    }
+
+    @Test
+    void aClientRecordInEnglishGetsTheEnglishWording() {
+        UUID party = UUID.randomUUID();
+        when(staff.phoneOf(user)).thenReturn(Optional.empty());
+        PartyDetailView client = org.mockito.Mockito.mock(PartyDetailView.class);
+        when(client.phoneNumber()).thenReturn("+255625573377");
+        when(client.preferredLanguage()).thenReturn("en");
+        when(parties.getPartyDetail(party)).thenReturn(client);
+        when(notifications.renderSystemTemplate("STAFF_SIGN_IN_CODE", "en", Map.of("code", "123456")))
+            .thenReturn(Optional.of("Your Nlolo sign-in code is 123456."));
+
+        assertThat(codes().send(user, party, "123456", null)).isEqualTo(StaffSignInCodes.Result.SENT);
+        verify(notifications).sendSystemSms("+255625573377", "STAFF_SIGN_IN_CODE", "Your Nlolo sign-in code is 123456.");
+    }
+
+    /** A client record with no phone: the login's own phone, else nobody to text. */
+    @Test
+    void aClientRecordWithNoPhoneFallsBackToTheLoginsPhone() {
+        UUID party = UUID.randomUUID();
+        when(staff.phoneOf(user)).thenReturn(Optional.empty());
+        PartyDetailView client = org.mockito.Mockito.mock(PartyDetailView.class);
+        when(client.phoneNumber()).thenReturn(null);
+        when(parties.getPartyDetail(party)).thenReturn(client);
+        when(notifications.renderSystemTemplate(any(), any(), any())).thenReturn(Optional.of("code 123456"));
+
+        assertThat(codes().refusal(user, party, null)).contains(StaffSignInCodes.Result.NO_PHONE);
+        assertThat(codes().send(user, party, "123456", "+255700000002")).isEqualTo(StaffSignInCodes.Result.SENT);
+        verify(notifications).sendSystemSms("+255700000002", "STAFF_SIGN_IN_CODE", "code 123456");
     }
 
     @Test
@@ -104,7 +155,7 @@ class StaffSignInCodesTest {
         aStaffMemberWithAPhone();
         when(notifications.sendSystemSms(any(), any(), any())).thenReturn("Recipient is not on the SMS testing allowlist");
 
-        assertThat(codes().send(user, "123456", null)).isEqualTo(StaffSignInCodes.Result.NOT_SENT);
+        assertThat(codes().send(user, null, "123456", null)).isEqualTo(StaffSignInCodes.Result.NOT_SENT);
     }
 
     @Test
@@ -112,11 +163,11 @@ class StaffSignInCodesTest {
         aStaffMemberWithAPhone();
         StaffSignInCodes codes = codes();
 
-        assertThat(codes.send(user, "111111", null)).isEqualTo(StaffSignInCodes.Result.SENT);
+        assertThat(codes.send(user, null, "111111", null)).isEqualTo(StaffSignInCodes.Result.SENT);
         clock.advance(Duration.ofSeconds(30));
-        assertThat(codes.send(user, "222222", null)).isEqualTo(StaffSignInCodes.Result.TOO_MANY);
+        assertThat(codes.send(user, null, "222222", null)).isEqualTo(StaffSignInCodes.Result.TOO_MANY);
         clock.advance(Duration.ofSeconds(31));
-        assertThat(codes.send(user, "333333", null)).isEqualTo(StaffSignInCodes.Result.SENT);
+        assertThat(codes.send(user, null, "333333", null)).isEqualTo(StaffSignInCodes.Result.SENT);
         verify(notifications, times(2)).sendSystemSms(anyString(), anyString(), anyString());
     }
 
@@ -126,12 +177,12 @@ class StaffSignInCodesTest {
         StaffSignInCodes codes = codes();
 
         for (int i = 0; i < 5; i++) {
-            assertThat(codes.send(user, "10000" + i, null)).as("code %d", i + 1).isEqualTo(StaffSignInCodes.Result.SENT);
+            assertThat(codes.send(user, null, "10000" + i, null)).as("code %d", i + 1).isEqualTo(StaffSignInCodes.Result.SENT);
             clock.advance(Duration.ofMinutes(2));
         }
-        assertThat(codes.send(user, "100005", null)).isEqualTo(StaffSignInCodes.Result.TOO_MANY);
+        assertThat(codes.send(user, null, "100005", null)).isEqualTo(StaffSignInCodes.Result.TOO_MANY);
         clock.advance(Duration.ofMinutes(51)); // the first code is now an hour old
-        assertThat(codes.send(user, "100006", null)).isEqualTo(StaffSignInCodes.Result.SENT);
+        assertThat(codes.send(user, null, "100006", null)).isEqualTo(StaffSignInCodes.Result.SENT);
     }
 
     /**
@@ -142,16 +193,16 @@ class StaffSignInCodesTest {
     void askingWhetherACodeCanBeSentSaysWhyNotAndSpendsNothing() {
         when(staff.phoneOf(user)).thenReturn(Optional.empty());
         StaffSignInCodes codes = codes();
-        assertThat(codes.refusal(user, null)).contains(StaffSignInCodes.Result.NO_PHONE);
-        assertThat(codes.refusal(user, "+255700000002")).isEmpty();
+        assertThat(codes.refusal(user, null, null)).contains(StaffSignInCodes.Result.NO_PHONE);
+        assertThat(codes.refusal(user, null, "+255700000002")).isEmpty();
 
         aStaffMemberWithAPhone();
-        assertThat(codes.refusal(user, null)).isEmpty();
-        assertThat(codes.refusal(user, null)).isEmpty(); // asking twice is not two sends
-        assertThat(codes.send(user, "111111", null)).isEqualTo(StaffSignInCodes.Result.SENT);
-        assertThat(codes.refusal(user, null)).contains(StaffSignInCodes.Result.TOO_MANY);
+        assertThat(codes.refusal(user, null, null)).isEmpty();
+        assertThat(codes.refusal(user, null, null)).isEmpty(); // asking twice is not two sends
+        assertThat(codes.send(user, null, "111111", null)).isEqualTo(StaffSignInCodes.Result.SENT);
+        assertThat(codes.refusal(user, null, null)).contains(StaffSignInCodes.Result.TOO_MANY);
         clock.advance(Duration.ofSeconds(61));
-        assertThat(codes.refusal(user, null)).isEmpty();
+        assertThat(codes.refusal(user, null, null)).isEmpty();
         verify(notifications, times(1)).sendSystemSms(anyString(), anyString(), anyString());
     }
 
@@ -163,8 +214,8 @@ class StaffSignInCodesTest {
         when(staff.languageOf(other)).thenReturn("en");
         StaffSignInCodes codes = codes();
 
-        assertThat(codes.send(user, "111111", null)).isEqualTo(StaffSignInCodes.Result.SENT);
-        assertThat(codes.send(other, "222222", null)).isEqualTo(StaffSignInCodes.Result.SENT);
+        assertThat(codes.send(user, null, "111111", null)).isEqualTo(StaffSignInCodes.Result.SENT);
+        assertThat(codes.send(other, null, "222222", null)).isEqualTo(StaffSignInCodes.Result.SENT);
     }
 
     static final class MutableClock extends Clock {
