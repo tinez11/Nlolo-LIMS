@@ -31,9 +31,11 @@ class PortalDeliveryRuleTest {
         assertThat(PortalAccessService.usernameFor("A@B.tz", null, false)).isEqualTo("a@b.tz");
     }
 
+    /** 2026-12-02: the phone whatever the mail switch says -- the sign-in never uses email. */
     @Test
-    void usernameWithEmailOnIsTheEmailAsBefore() {
-        assertThat(PortalAccessService.usernameFor("A@B.tz", "+255700000001", true)).isEqualTo("a@b.tz");
+    void usernameWithEmailOnIsStillThePhone() {
+        assertThat(PortalAccessService.usernameFor("A@B.tz", "+255700000001", true)).isEqualTo("+255700000001");
         assertThat(PortalAccessService.usernameFor(null, "+255700000001", true)).isEqualTo("+255700000001");
+        assertThat(PortalAccessService.usernameFor("A@B.tz", null, true)).isEqualTo("a@b.tz");
     }
 }
