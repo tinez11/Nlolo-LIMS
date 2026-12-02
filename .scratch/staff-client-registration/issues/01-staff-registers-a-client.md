@@ -1,6 +1,6 @@
 # 01: Staff register a client, with no agent attached
 
-Status: ready-for-agent
+Status: done (merged f04a142d 2026-12-02; full e2e passed with it)
 
 **Blocked by:** `.scratch/own-java-login/issues/13` (merge the own sign-in first; queued by the user 2026-12-02)
 

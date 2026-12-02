@@ -1,6 +1,6 @@
 # 01: Impeccable drafts of every screen the login change touches
 
-Status: ready-for-agent
+Status: done (approved Security print look, b932151a)
 
 **What to do:** With the impeccable skill, draft each screen in spec "Screens" as static HTML in the current green branded look (the Authentik login look, `deploy/authentik/branding/`, and DESIGN.md), in English and Swahili, light and dark, phone and desktop. First check the code for any other screen the change touches and add it. Show the user; nothing in tickets 02-10 builds a page before the user approves its draft.
 

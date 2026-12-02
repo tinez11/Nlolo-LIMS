@@ -1,7 +1,7 @@
 # Running the platform on a server
 
 The short reference. `DEPLOYMENT-GUIDE.md` is the full walk-through, with the why and the checks; start there the
-first time.
+first time. `GO-LIVE-READINESS.md` says what is proven, what must happen before real clients, and what is left.
 
 ## 1. What runs where
 
