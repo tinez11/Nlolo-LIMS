@@ -124,6 +124,18 @@ public class AuthorizationServerConfig {
             .sessionManagement(s -> s.maximumSessions(-1).sessionRegistry(sessions).expiredUrl(SignInPage.PATH))
             // The dev token endpoint is called by scripts, which hold no form token; it exists only in dev (DevTokens).
             .csrf(c -> c.ignoringRequestMatchers(DevTokens.PATH))
+            // A form sent after its session ended -- the page left open too long, or a release restarted the backend --
+            // carries a form token nobody knows any more. Back to the same page to try again, never an error page
+            // (found by the user testing, 2026-12-02: "Sign-in error ... 403").
+            .exceptionHandling(e -> e.accessDeniedHandler((request, response, denied) -> {
+                if (denied instanceof org.springframework.security.web.csrf.CsrfException) {
+                    // The page's own path on this address (no query): nowhere a request could point elsewhere.
+                    response.sendRedirect(request.getRequestURI());
+                } else {
+                    new org.springframework.security.web.access.AccessDeniedHandlerImpl()
+                        .handle(request, response, denied);
+                }
+            }))
             .formLogin(f -> f
                 .loginPage(SignInPage.PATH)
                 .loginProcessingUrl(SignInPage.PATH)
