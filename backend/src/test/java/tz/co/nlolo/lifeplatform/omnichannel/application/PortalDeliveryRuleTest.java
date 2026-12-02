@@ -11,7 +11,8 @@ class PortalDeliveryRuleTest {
     @Test
     void emailOn() {
         assertThat(PortalAccessService.deliveryFor("a@b.tz", "+255700000001", true)).isEqualTo(Delivery.SMS_PASSWORD);
-        assertThat(PortalAccessService.deliveryFor("a@b.tz", null, true)).isEqualTo(Delivery.EMAIL_LINK);
+        // Never an emailed link (2026-12-02): our own sign-in sends none.
+        assertThat(PortalAccessService.deliveryFor("a@b.tz", null, true)).isEqualTo(Delivery.TEMPORARY_PASSWORD);
         assertThat(PortalAccessService.deliveryFor(null, "+255700000001", true)).isEqualTo(Delivery.SMS_PASSWORD);
     }
 

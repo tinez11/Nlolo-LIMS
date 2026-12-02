@@ -226,19 +226,19 @@ class PortalAccessIntegrationTest {
     }
 
     @Test
-    void aPolicyholderWithOnlyAnEmailIsSentTheSetPasswordLinkAndNoPasswordIsReturned() throws Exception {
+    void aPolicyholderWithOnlyAnEmailGetsAPasswordStaffHandOver() throws Exception {
         UUID partyId = policyholder();
-        // SMS first wherever there is a phone (2026-11-08): the emailed link is for a client with no phone.
+        // No phone: never an emailed link (2026-12-02, our own sign-in sends none), a password staff hand over.
         jdbc.update("UPDATE party.party SET email = 'Amina.Juma@Example.tz', phone_number = NULL WHERE party_id = ?", partyId);
 
         mockMvc.perform(staff(post("/parties/" + partyId + "/portal-access"), "CUSTOMER_SERVICE_REP"))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.access.delivery").value("EMAIL_LINK"))
+            .andExpect(jsonPath("$.access.delivery").value("TEMPORARY_PASSWORD"))
             .andExpect(jsonPath("$.access.username").value("amina.juma@example.tz"))
-            .andExpect(jsonPath("$.temporaryPassword").doesNotExist());
+            .andExpect(jsonPath("$.temporaryPassword").exists());
         assertThat(logins.calls).containsExactly(
             "create amina.juma@example.tz email=Amina.Juma@Example.tz tenant=" + TENANT + " party=" + partyId,
-            "link kc-" + partyId);
+            "password kc-" + partyId);
     }
 
     /** A gateway must not strand a client: the staff member hands the password over instead, and is told why. */

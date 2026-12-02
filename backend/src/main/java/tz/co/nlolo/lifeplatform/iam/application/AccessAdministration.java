@@ -346,15 +346,12 @@ public class AccessAdministration {
     }
 
     /**
-     * The portal invite's order (2026-11-06: SMS added, since staff cannot reset their own password): the identity
-     * provider's emailed link where mail is on and there is an address; else a one-time password texted to the phone on
-     * the staff record; else -- or when the text fails -- the password shown once to the administrator, with the reason.
+     * A one-time password texted to the phone on the staff record; else -- or when the text fails -- shown once to the
+     * administrator, with the reason. Never an emailed link (2026-12-02): our own sign-in sends none, and with mail on
+     * in dev a staff member with an email address could not be created or reset at all. {@code email} is kept on the
+     * record only.
      */
     private PasswordIssued issuePassword(UUID userId, String username, String email, String phone) {
-        if (email != null && emailEnabled) {
-            logins.sendSetPasswordLink(userId);
-            return new PasswordIssued(Delivery.EMAIL_LINK, null, null, null);
-        }
         String password = temporaryPassword();
         logins.setTemporaryPassword(userId, password);
         if (phone == null) {

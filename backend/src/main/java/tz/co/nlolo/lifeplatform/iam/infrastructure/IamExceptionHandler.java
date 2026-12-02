@@ -21,7 +21,10 @@ public class IamExceptionHandler {
             case SELF_CHANGE, SAME_PERSON_APPROVES -> HttpStatus.FORBIDDEN;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case ROLE_CODE_TAKEN, USERNAME_TAKEN, NOT_PENDING, LAST_ADMINISTRATOR -> HttpStatus.CONFLICT;
-            case LOGIN_PROVIDER -> HttpStatus.BAD_GATEWAY;
+            // The login's own state refused it (no login yet). A 409 that says what to do -- not a 502: the sign-in is
+            // part of this backend since 2026-12-01, so there is no outside provider to blame, and a 5xx makes the
+            // console add "something went wrong on our side" with a support reference.
+            case LOGIN_PROVIDER -> HttpStatus.CONFLICT;
             case UNKNOWN_ROLE, UNKNOWN_PERMISSION, INVALID_CONTACT -> HttpStatus.UNPROCESSABLE_ENTITY;
         };
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, ex.getMessage());
