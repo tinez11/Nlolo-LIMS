@@ -41,9 +41,9 @@ const WORDS = {
 } as const;
 
 /**
- * "Forgot your password?" for agents and customers (2026-11-19, Authentik cut-over ticket 07). Authentik's sign-in page
+ * "Forgot your password?" for agents and customers (2026-11-19). The sign-in page
  * sends people here: the reset starts on the platform's own page so it can be in English and Kiswahili. The person types
- * their phone number, then the texted code on the same page, and the browser goes to Authentik's one-time link to
+ * their phone number, then the texted code on the same page, and the browser goes to the sign-in's one-time link to
  * choose a new password; from there they land on "/" and sign in. The answer to a number is the same whether or not it
  * has a login, and staff numbers are texted nothing: staff can't reset their own password.
  *

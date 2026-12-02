@@ -31,7 +31,7 @@ import { apiToken } from './signIn';
  */
 
 const API = 'http://localhost:8080';
-/** A real access token for a real staff user: Authentik's password grant, through ./signIn. */
+/** A real access token for a real staff user: the sign-in's dev token endpoint, through ./signIn. */
 export async function staffToken(http: APIRequestContext, username: string): Promise<string> {
   return apiToken(http, username);
 }

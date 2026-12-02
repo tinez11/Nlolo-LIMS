@@ -23,8 +23,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * A staff member's sign-in code (2026-11-14; Authentik cut-over ticket 05, 2026-11-19): no phone, the editable wording,
- * its fallback, a refusal, and the caps that moved here from Keycloak. Whether to ask for a code at all is Authentik's
- * flow now, so there is no "off" answer.
+ * its fallback, a refusal, and the caps that moved here from Keycloak. Whether to ask for a code at all is the
+ * sign-in's (SignInSteps), so there is no "off" answer.
  */
 class StaffSignInCodesTest {
 
@@ -135,8 +135,8 @@ class StaffSignInCodesTest {
     }
 
     /**
-     * Asked before the code step (2026-11-19, the user's choice), so Authentik can show the reason: Authentik's own pages
-     * do not show a refused send. Asking never counts as a send.
+     * Asked before the code step (2026-11-19, the user's choice), so the code page can show the reason (Authentik's pages
+     * showed no refused send). Asking never counts as a send.
      */
     @Test
     void askingWhetherACodeCanBeSentSaysWhyNotAndSpendsNothing() {

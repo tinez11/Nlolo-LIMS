@@ -47,3 +47,8 @@ unitlinked:
   maturity-sweep-interval-ms: 60000
   # U2: the yearly unit statement runs through January; daily elsewhere, a minute here.
   statement-interval-ms: 60000
+
+# Our own sign-in (2026-12-01): the seed scripts and the e2e suite get tokens from /login/dev-token (DevTokens).
+app:
+  login:
+    dev-tokens: ${LOGIN_DEV_TOKENS:true}

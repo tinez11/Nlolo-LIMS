@@ -22,13 +22,12 @@ public class ProductionSettingsGuard {
         new String[] {"spring.datasource.password", "devapppassword"},
         new String[] {"minio.access-key", "minioadmin"},
         new String[] {"minio.secret-key", "minioadmin"},
-        new String[] {"app.authentik.api-token", "dev-only-"},
-        new String[] {"mobile-money.callback-hmac-secret", "dev-only-placeholder-secret"},
-        new String[] {"app.staff-sign-in-code.webhook-secret", "dev-only-"},
-        new String[] {"app.password-changed.webhook-secret", "dev-only-"});
+        // Our own sign-in (2026-12-01): the key that encrypts the token-signing keys.
+        new String[] {"app.login.key-encryption-key", "dev-only-"},
+        new String[] {"mobile-money.callback-hmac-secret", "dev-only-placeholder-secret"});
 
     private static final List<String> MUST_BE_HTTPS =
-        List.of("app.security.issuer", "app.portal.url", "app.authentik.public-url");
+        List.of("app.login.issuer", "app.portal.url");
 
     public ProductionSettingsGuard(Environment environment) {
         List<String> problems = problems(environment::getProperty);
@@ -57,6 +56,10 @@ public class ProductionSettingsGuard {
         if (!"true".equalsIgnoreCase(settings.apply("app.staff-sign-in-code.enabled"))) {
             problems.add("app.staff-sign-in-code.enabled is off (STAFF_SIGN_IN_CODE: staff must get a sign-in code)");
         }
+        // Dev-only tokens for the seed scripts and the e2e suite (2026-12-01, our own sign-in): never in production.
+        if ("true".equalsIgnoreCase(settings.apply("app.login.dev-tokens"))) {
+            problems.add("app.login.dev-tokens is on (LOGIN_DEV_TOKENS: a dev-only way to get tokens)");
+        }
         if ("true".equalsIgnoreCase(settings.apply("communication.sms-gateway.live"))) {
             String authorization = settings.apply("communication.sms-gateway.authorization");
             if (authorization == null || authorization.isBlank()) {
@@ -83,11 +86,11 @@ public class ProductionSettingsGuard {
         if (tenant == null || tenant.isBlank() || tenant.startsWith("11111111-")) {
             problems.add("app.public-quote.tenant-id must name this deployment's insurer (PUBLIC_QUOTE_TENANT_ID)");
         }
-        // Authentik's issuer ends in a slash, and a token's iss must match it exactly (ticket 10).
-        String issuer = settings.apply("app.security.issuer");
-        if (issuer != null && issuer.startsWith("https://") && !issuer.endsWith("/")) {
-            problems.add("app.security.issuer must end with a slash (AUTHENTIK_ISSUER: Authentik's issuer is"
-                + " https://<auth domain>/application/o/lifeplatform/)");
+        // Our own sign-in's issuer is the console's address exactly, with no path and no trailing slash: the console
+        // uses its own origin, and a token's iss must match it to the character (2026-12-01).
+        String issuer = settings.apply("app.login.issuer");
+        if (issuer != null && issuer.startsWith("https://") && (issuer.endsWith("/") || issuer.indexOf('/', 8) >= 0)) {
+            problems.add("app.login.issuer must be the console's address alone, like https://app.example.tz (LOGIN_ISSUER)");
         }
         for (String key : MUST_BE_HTTPS) {
             String value = settings.apply(key);

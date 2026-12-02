@@ -80,7 +80,7 @@ public class AccessExpressions implements CurrentAccess {
 
     /**
      * The job roles the platform imports at a staff member's first sign-in (AccessService.importFromToken): the
-     * login's {@code job_roles} claim (Authentik, 2026-11-19 -- never authorities), plus any {@code ROLE_<job>}
+     * login's {@code job_roles} claim (since 2026-11-19 -- never authorities), plus any {@code ROLE_<job>}
      * authority, which only a test's signed request carries.
      */
     static AccessApi.StaffIdentity identityOf(Jwt jwt, Collection<? extends GrantedAuthority> authorities) {

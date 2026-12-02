@@ -24,15 +24,15 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 /**
- * "Your password was changed -- if this wasn't you, call us" (2026-11-06, universal login step 2). Authentik tells the
- * platform after a person's own change or reset (2026-11-19, the Authentik cut-over: a notification rule on its
- * {@code password_set} event); the platform holds the phone numbers, so it sends: the client record's phone for agents
+ * "Your password was changed -- if this wasn't you, call us" (2026-11-06, universal login step 2). The sign-in tells
+ * the platform after a person's own change or reset (in process since 2026-12-01, OwnPasswordChangedTexts; Authentik's
+ * webhook from 2026-11-19); the platform holds the phone numbers, so it sends: the client record's phone for agents
  * and customers, the staff record's for staff, in the language on that record. A text the person did not expect is
  * how they learn someone else has their account.
  *
- * <p>Authentik retries a notice up to five times, so each event texts once. The text goes on a background thread --
- * Authentik is answered at once -- and is stamped with when Authentik saw the change, not when the text left. Never
- * throws: a missing phone or a failed gateway is logged and that is all.
+ * <p>Each event texts once, however often it is reported (Authentik retried a notice up to five times). The text goes
+ * on a background thread -- the sign-in is answered at once -- and is stamped with when the change was made, not when
+ * the text left. Never throws: a missing phone or a failed gateway is logged and that is all.
  */
 @Service
 public class PasswordChangedNotices {
@@ -40,7 +40,7 @@ public class PasswordChangedNotices {
     private static final Logger log = LoggerFactory.getLogger(PasswordChangedNotices.class);
     static final ZoneId ZONE = ZoneId.of("Africa/Dar_es_Salaam");
     static final String TEMPLATE = "PASSWORD_CHANGED";
-    /** Longer than Authentik's retries last (about 16 minutes), with room to spare. */
+    /** How long an event is remembered, so a repeated report of it texts nobody twice. */
     private static final Duration REMEMBER = Duration.ofDays(1);
 
     private final PartyApi parties;

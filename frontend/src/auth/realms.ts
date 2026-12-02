@@ -1,7 +1,7 @@
 /**
  * The four workspaces of the console, and the routes they own.
  *
- * Since 2026-11-06 (universal login) there is ONE sign-in for everyone (Authentik since 2026-11-19). A workspace is a realm
+ * Since 2026-11-06 (universal login) there is ONE sign-in for everyone (our own since 2026-12-01; Authentik from 2026-11-19). A workspace is a realm
  * role on the account (`staff`, `agent`, `customer`, `regulator`), and the URL prefix says which workspace a page is in
  * -- which is also what the console tells the backend, as `X-Workspace`, on every request. The type keeps its old name,
  * `Realm`, because the four prefixes and every screen keyed by them are unchanged.
@@ -61,11 +61,15 @@ export const REALM_CONFIG: Record<Realm, RealmConfig> = {
   },
 };
 
-/** `lifeplatform-spa` -- Authentik's PUBLIC PKCE client, the one application every console signs in through. */
+/** `lifeplatform-spa` -- the PUBLIC PKCE client, the one application every console signs in through. */
 export const CLIENT_ID = import.meta.env.VITE_AUTH_CLIENT_ID ?? 'lifeplatform-spa';
 
-/** Authentik's issuer for that application (2026-11-19), trailing slash included -- the backend matches it exactly. */
-export const ISSUER = import.meta.env.VITE_AUTH_ISSUER ?? 'http://localhost:9100/application/o/lifeplatform/';
+/**
+ * The sign-in's issuer: our own sign-in (2026-12-01, .scratch/own-java-login), served on the console's own address, so
+ * by default this very origin -- no setting needed in dev or on the server. VITE_AUTH_ISSUER still overrides it.
+ * (Authentik's application issuer from 2026-11-19 until then.)
+ */
+export const ISSUER = import.meta.env.VITE_AUTH_ISSUER ?? window.location.origin;
 
 export function isRealm(value: string | undefined): value is Realm {
   return value !== undefined && (REALMS as readonly string[]).includes(value);

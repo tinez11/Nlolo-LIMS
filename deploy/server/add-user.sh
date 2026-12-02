@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
-# Creates a staff, agent, customer or regulator login in Authentik with what the platform needs (2026-10-13, deployment
-# pilot §3; Authentik since 2026-11-20, ticket 10 of .scratch/authentik-cutover): tenant_id always, home_branch and a
-# phone for staff, party_id for agents and customers, and job roles in the job_roles attribute, which the platform
-# reads once, at the login's first sign-in, into Users and roles. Prints a one-time password; the sign-in flow makes
-# them choose their own at first sign-in.
+# Creates a staff, agent, customer or regulator login in the platform's own sign-in (2026-10-13, deployment pilot §3;
+# Authentik from 2026-11-20; the backend's login module since 2026-12-01, .scratch/own-java-login): tenant_id always,
+# home_branch and a phone for staff, party_id for agents and customers, and job roles, which the platform reads once,
+# at the login's first sign-in, into Users and roles. Prints a one-time password; the sign-in makes them choose their
+# own before anything else.
 #
-# The workspace is the Authentik group of that name (staff, agent, customer, regulator): it is what lets the login open
-# a console at all. A staff login never holds another workspace (decision U10), so `--roles ALL` means every JOB role.
+# The workspace is what lets the login open a console at all (staff, agent, customer, regulator). A staff login never
+# holds another workspace (decision U10), so `--roles ALL` means every JOB role.
 #
-# WHY A SCRIPT. Getting these attributes wrong by hand is where mistakes live: a token missing tenant_id is refused by
+# WHY A SCRIPT. Getting these values wrong by hand is where mistakes live: a token missing tenant_id is refused by
 # TenantContextFilter with a 403 that says nothing about the cause, and a staff member with no home_branch cannot post
 # a journal.
 #
 # Most logins are NOT made here. Staff are added from Users and roles, agents from their page, and customers by a
-# portal invite: those write party_id from the record on screen, so nobody transcribes an id. This script is for the
-# first ones, before anyone can sign in, and for regulators, who have no screen.
+# portal invite: those write party_id from the record on screen, so nobody transcribes an id. The first administrator
+# is made by the backend itself (FIRST_ADMIN_PASSWORD, FIRST_ADMIN_PHONE). This script is for regulators, who have no
+# screen, and for a login needed while nobody can sign in.
 #
 # Run on the server, in the platform directory (either form):
 #   ./add-user.sh staff asha.juma --roles ADMIN --home-branch DSM --phone +255712345678 --first-name Asha --last-name Juma
@@ -23,11 +24,7 @@
 #   ./add-user.sh regulator tira.inspector --first-name Salum --last-name Tira
 #
 # STAFF NEED --phone (2026-11-14): every staff sign-in asks for a code texted to their phone. A login made here has no
-# staff record until its first sign-in, so the phone goes on the login itself; the platform texts it until an
-# administrator sets the phone on the staff record (Users and roles).
-#
-# It runs Authentik's own management shell on this server (platform-lib.sh's ak_manage), so it needs no administrator
-# token: nothing on this server holds one.
+# staff record until its first sign-in, so the phone goes on the login itself.
 set -euo pipefail
 cd "$(dirname "$0")"
 . ./platform-lib.sh
@@ -38,7 +35,7 @@ ALL_JOB_ROLES="ADMIN,MANAGEMENT,SENIOR_UNDERWRITER,UNDERWRITER,CLAIMS_MANAGER,CL
 
 USAGE="Usage: ./add-user.sh [<staff|agent|customer|regulator>] <username> [--workspace <...>] [options]"
 POSITIONAL=(); WORKSPACE=""
-ROLES=""; HOME_BRANCH=""; PARTY_ID=""; EMAIL=""; FIRST=""; LAST=""; PHONE=""
+ROLES=""; HOME_BRANCH=""; PARTY_ID=""; FIRST=""; LAST=""; PHONE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --workspace)   WORKSPACE="$2"; shift 2 ;;
@@ -46,7 +43,6 @@ while [ $# -gt 0 ]; do
     --phone)       PHONE="$2"; shift 2 ;;
     --home-branch) HOME_BRANCH="$2"; shift 2 ;;
     --party-id)    PARTY_ID="$2"; shift 2 ;;
-    --email)       EMAIL="$2"; shift 2 ;;
     --first-name)  FIRST="$2"; shift 2 ;;
     --last-name)   LAST="$2"; shift 2 ;;
     --*) echo "Unknown option $1" >&2; exit 1 ;;
@@ -78,67 +74,38 @@ fi
 if { [ "$WORKSPACE" = agent ] || [ "$WORKSPACE" = customer ]; } && [ -z "$PARTY_ID" ]; then
   echo "${WORKSPACE}s need --party-id -- their party id, copied from their record in the console" >&2; exit 1
 fi
+if [ -n "$PARTY_ID" ] && ! printf '%s' "$PARTY_ID" | grep -Eqi '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$'; then
+  echo "--party-id is the record's id, like 7ddd05c3-1a2b-4c5d-8e9f-0123456789ab" >&2; exit 1
+fi
 if [ "$WORKSPACE" != staff ] && [ -n "$ROLES" ]; then
   echo "only staff hold job roles; leave out --roles for a $WORKSPACE login" >&2; exit 1
 fi
 [ "$ROLES" = "ALL" ] && ROLES="$ALL_JOB_ROLES"
+[ -n "${PLATFORM_TENANT_ID:-}" ] || { echo "PLATFORM_TENANT_ID is empty in .env" >&2; exit 1; }
 
-# The values travel as environment variables, never inside the Python text, so no name or phone can change the code.
-# Exactly one line starts RESULT: -- Authentik prints its own start-up chatter around it.
-OUT=$(ak_manage \
-  LP_USERNAME="$USERNAME" LP_WORKSPACE="$WORKSPACE" LP_TENANT="$PLATFORM_TENANT_ID" \
-  LP_ROLES="$ROLES" LP_HOME_BRANCH="$HOME_BRANCH" LP_PARTY_ID="$PARTY_ID" LP_PHONE="$PHONE" \
-  LP_EMAIL="$EMAIL" LP_NAME="$(echo "$FIRST $LAST" | xargs)" \
-  -- shell -c '
-import os, secrets, string
-from django.db import transaction
-from authentik.core.models import Group, User
-from authentik.rbac.models import Role
+# Ends in Aa1 so it satisfies the password rules whatever the random part came out as. bcrypt by Caddy, which every
+# server has; the {bcrypt} prefix is how the backend's password encoder knows the scheme.
+PASSWORD="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 14)Aa1"
+HASH="{bcrypt}$(caddy hash-password --algorithm bcrypt --plaintext "$PASSWORD")"
+NAME="$(echo "$FIRST $LAST" | xargs)"
 
-e = os.environ
-username = e["LP_USERNAME"]
-if User.objects.filter(username=username).exists():
-    print("RESULT:ERROR A login named " + username + " already exists")
-    raise SystemExit(0)
-if not e.get("LP_TENANT"):
-    print("RESULT:ERROR PLATFORM_TENANT_ID is empty in .env")
-    raise SystemExit(0)
+# The values travel as psql variables (:'name' quotes them), never inside the SQL text, so no name or phone can change
+# the statement. must_change_password: the sign-in makes them choose their own password before anything else.
+INSERTED=$(psql_ -d lifeplatform -tA \
+  -v username="$USERNAME" -v workspace="$WORKSPACE" -v tenant="$PLATFORM_TENANT_ID" -v hash="$HASH" \
+  -v roles="$ROLES" -v home_branch="$HOME_BRANCH" -v party_id="$PARTY_ID" -v phone="$PHONE" \
+  -v display_name="${NAME:-$USERNAME}" <<'SQL'
+INSERT INTO login.account (username, password_hash, active, must_change_password, workspaces, tenant_id, party_id,
+                           home_branch, job_roles, display_name, phone)
+VALUES (:'username', :'hash', true, true, ARRAY[:'workspace'], :'tenant'::uuid, NULLIF(:'party_id', '')::uuid,
+        NULLIF(:'home_branch', ''), COALESCE(string_to_array(NULLIF(:'roles', ''), ','), '{}'), :'display_name',
+        NULLIF(:'phone', ''))
+ON CONFLICT ((lower(username))) DO NOTHING
+RETURNING 1;
+SQL
+) || { echo "The database refused the login (is Postgres running? ./status.sh)" >&2; exit 1; }
 
-# reset_password: the sign-in flow makes them choose their own password before anything else (ticket 03).
-attributes = {"tenant_id": e["LP_TENANT"], "reset_password": True}
-for key, name in (("home_branch", "LP_HOME_BRANCH"), ("party_id", "LP_PARTY_ID"), ("phone", "LP_PHONE")):
-    if e.get(name):
-        attributes[key] = e[name]
-roles = [r.strip() for r in e.get("LP_ROLES", "").split(",") if r.strip()]
-if roles:
-    attributes["job_roles"] = roles
-
-# Ends in Aa1 so it satisfies the password rules whatever the random part came out as.
-alphabet = string.ascii_letters + string.digits
-password = "".join(secrets.choice(alphabet) for _ in range(14)) + "Aa1"
-
-with transaction.atomic():
-    user = User.objects.create(
-        username=username, name=e.get("LP_NAME") or username, email=e.get("LP_EMAIL", ""),
-        path="lifeplatform/staff" if e["LP_WORKSPACE"] == "staff" else "lifeplatform/people",
-        attributes=attributes)
-    user.set_password(password)
-    user.save()
-    user.groups.add(Group.objects.get(name=e["LP_WORKSPACE"]))
-    # The backend may change only the logins it created (Authentik grants it those on creation). This one was made
-    # here, so it is given the same rights explicitly -- or Users and roles could never reset or close it.
-    Role.objects.get(name="lifeplatform-backend").assign_perms(
-        ["authentik_core.view_user", "authentik_core.change_user", "authentik_core.delete_user",
-         "authentik_core.reset_user_password"], user)
-print("RESULT:OK " + password)
-' 2>&1) || { echo "$OUT" >&2; echo "Authentik refused to run the script (is authentik-server running? ./status.sh)" >&2; exit 1; }
-
-RESULT=$(printf '%s\n' "$OUT" | grep '^RESULT:' | tail -1)
-case "$RESULT" in
-  RESULT:OK\ *)
-    echo "Created $WORKSPACE login $USERNAME with job roles [${ROLES:-none}]."
-    echo "One-time password (shown once): ${RESULT#RESULT:OK }"
-    echo "They must change it at first sign-in." ;;
-  RESULT:ERROR\ *) echo "${RESULT#RESULT:ERROR }" >&2; exit 1 ;;
-  *) echo "$OUT" >&2; echo "The login was not confirmed: read the output above." >&2; exit 1 ;;
-esac
+[ "$(printf '%s' "$INSERTED" | head -1)" = "1" ] || { echo "A login named $USERNAME already exists" >&2; exit 1; }
+echo "Created $WORKSPACE login $USERNAME with job roles [${ROLES:-none}]."
+echo "One-time password (shown once): $PASSWORD"
+echo "They must change it at first sign-in."

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { REVOCATION_PATH, signOut } from './signOut';
+import { afterSignOutUrl, signOut } from './signOut';
 
 const authWith = (revoke: () => Promise<void>) => {
   const calls: string[] = [];
@@ -18,7 +18,7 @@ const authWith = (revoke: () => Promise<void>) => {
 };
 
 describe('signOut', () => {
-  it('revokes the tokens, then ends the Authentik session', async () => {
+  it('revokes the tokens, then ends the sign-in session', async () => {
     const { auth, calls } = authWith(async () => undefined);
     await signOut(auth);
     expect(calls).toEqual(['revoke', 'redirect']);
@@ -32,8 +32,15 @@ describe('signOut', () => {
     expect(calls).toEqual(['revoke', 'redirect']);
   });
 
-  it('revokes through the console origin, which forwards to Authentik', () => {
-    // Authentik 2026.8.5 sends no CORS headers from its revoke endpoint, so the browser cannot call it across origins.
-    expect(REVOCATION_PATH).toBe('/oauth/revoke/');
+  it("lands on the sign-in's page for the reason (2026-12-01)", async () => {
+    const own = window.location.origin;
+    expect(afterSignOutUrl('signed-out')).toBe(`${own}/login/signed-out`);
+    expect(afterSignOutUrl('session-ended')).toBe(`${own}/login/session-ended`);
+
+    const { auth } = authWith(async () => undefined);
+    await signOut(auth);
+    expect(auth.signoutRedirect).toHaveBeenCalledWith({ post_logout_redirect_uri: `${own}/login/signed-out` });
+    await signOut(auth, 'session-ended');
+    expect(auth.signoutRedirect).toHaveBeenLastCalledWith({ post_logout_redirect_uri: `${own}/login/session-ended` });
   });
 });

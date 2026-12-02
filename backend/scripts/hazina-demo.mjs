@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Nlolo Hazina -- a unit-linked product, its three funds and one real policy, configured in the dev platform for a demo.
 //
-// Authored 2026-10-23. Like malengo-demo.sh it speaks the REAL REST API with REAL Authentik tokens, each step as the
+// Authored 2026-10-23. Like malengo-demo.sh it speaks the REAL REST API with REAL sign-in tokens, each step as the
 // role that would click it: finance proposes fund prices, the admin (a second person) approves them, an agent opens
 // the case, a senior underwriter assesses, an underwriter decides, staff request the premium on the mock rail.
 //
@@ -19,7 +19,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
-const AUTHENTIK = process.env.AUTHENTIK_URL ?? "http://localhost:9100";
+const LOGIN = process.env.LOGIN_URL ?? "http://localhost:8080";
 const API = process.env.API_URL ?? "http://localhost:8080";
 const MARTIN = process.env.HAZINA_CLIENT_PARTY_ID ?? "498eed59-7b3a-4446-a4de-298d9961cf44"; // Martin Fredy Lema
 const PRODUCT_CODE = "UL-HAZINA";
@@ -31,14 +31,13 @@ export const FUNDS = [
   { code: "HZ-MMF", name: "Hazina Money Market Fund", assetClass: "MONEY_MARKET", charge: "0.5" },
 ];
 
-// A real Authentik token for a dev test user, as seed-lib.sh's token_for mints one (2026-11-20): the password grant
-// with the user's dev app password, which the dev blueprint gives each test user. `realm` names the workspace the
-// caller means and only labels errors (one sign-in for everyone since 2026-11-06).
+// A real token for a dev test user, as seed-lib.sh's token_for mints one: our own sign-in's dev-only token endpoint
+// (2026-12-01, ticket 11 of .scratch/own-java-login; Authentik's password grant before), with the user's dev password.
+// `realm` names the workspace the caller means and only labels errors (one sign-in for everyone since 2026-11-06).
 async function token(realm, username) {
-  const res = await fetch(`${AUTHENTIK}/application/o/token/`, {
+  const res = await fetch(`${LOGIN}/login/dev-token`, {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "password", client_id: "lifeplatform-spa", username,
-      password: `dev-app-password-${username}`, scope: "openid profile lifeplatform" }),
+    body: new URLSearchParams({ username, password: process.env.DEV_PASSWORD ?? "devpassword" }),
   });
   if (!res.ok) throw new Error(`token ${realm}/${username}: ${res.status} ${await res.text()}`);
   return (await res.json()).access_token;

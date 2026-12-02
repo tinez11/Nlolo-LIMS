@@ -3,8 +3,8 @@
 # The release in service is /opt/platform/current; a rollback relinks it and restarts this.
 [Unit]
 Description=Life platform backend
-After=network-online.target postgresql@16-main.service seaweedfs.service authentik-server.service
-Wants=network-online.target seaweedfs.service authentik-server.service
+After=network-online.target postgresql@16-main.service seaweedfs.service
+Wants=network-online.target seaweedfs.service
 Requires=postgresql@16-main.service
 
 [Service]

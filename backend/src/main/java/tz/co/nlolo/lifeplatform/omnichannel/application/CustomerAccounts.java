@@ -4,8 +4,8 @@ import java.util.UUID;
 
 /**
  * Customer logins in the identity provider -- since 2026-11-06 the {@code customer} workspace role on an account in the
- * one sign-in, Authentik, which the same person's agent login may share. A port, so the invite rules
- * are tested without Authentik; the adapter calls Authentik's API through a service account.
+ * one sign-in (our own since 2026-12-01), which the same person's agent login may share. A port, so the invite rules
+ * are tested without the sign-in; the adapter, OwnCustomerAccounts, goes through the login module's API.
  */
 public interface CustomerAccounts {
 

@@ -13,7 +13,7 @@ export function requestResetCode(phoneNumber: string, language: 'en' | 'sw', vis
   return post<void>('/public/password-reset', { phoneNumber, language }, { headers: { 'X-Visit': visitToken } });
 }
 
-/** The right code is exchanged for Authentik's one-time link to choose a new password. */
+/** The right code is exchanged for the sign-in's one-time link to choose a new password. */
 export function checkResetCode(phoneNumber: string, code: string, language: 'en' | 'sw',
                                visitToken: string): Promise<RecoveryLink> {
   return post<RecoveryLink>('/public/password-reset/check', { phoneNumber, code, language },

@@ -25,7 +25,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * "Your password was changed" (2026-11-06; Authentik cut-over ticket 06, 2026-11-19): who is texted, at which number,
- * in which language, stamped with when Authentik saw the change, once per event, and never on the caller's thread.
+ * in which language, stamped with when the change was made, once per event, and never on the caller's thread.
  */
 class PasswordChangedNoticesTest {
 
@@ -109,7 +109,7 @@ class PasswordChangedNoticesTest {
         verify(parties, never()).getPartyDetail(any());
     }
 
-    /** Authentik retries a notice up to five times; the same event texts once. */
+    /** A repeated report of one event (Authentik retried up to five times) texts once. */
     @Test
     void theSameEventDeliveredTwiceTextsOnce() {
         when(staff.phoneOf(user)).thenReturn(Optional.of("+255700000123"));

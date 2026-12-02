@@ -1,0 +1,54 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${#locale.language}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title th:text="#{page.title} + ' · Life Platform'">Sign in · Life Platform</title>
+<link rel="icon" th:href="@{/login/mark.svg}" type="image/svg+xml">
+<link rel="stylesheet" th:href="@{/login/login.css}">
+<script th:src="@{/login/login.js}" defer></script>
+</head>
+<body>
+<th:block th:replace="~{login/parts :: symbols}"></th:block>
+<th:block th:replace="~{login/parts :: photo(#{serial.sign-in})}"></th:block>
+
+<main class="paper">
+  <th:block th:replace="~{login/parts :: rosette}"></th:block>
+  <th:block th:replace="~{login/parts :: languages(${'/login'})}"></th:block>
+
+  <div class="main">
+    <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
+    <h1 th:text="#{welcome}">Welcome back.</h1>
+    <!-- One message for every refusal: a wrong username, a wrong password, a closed or locked login. No field is
+         marked, so nothing tells which part was wrong. -->
+    <form class="stack" method="post" th:action="@{/login}">
+      <div class="alert alert-danger" role="alert" th:if="${refused}">
+        <svg aria-hidden="true"><use href="#i-alert"/></svg>
+        <span><strong th:text="#{refused}">The username or password isn’t right.</strong><span th:text="#{refused.more}"></span></span>
+      </div>
+      <div class="field">
+        <label for="username" th:text="#{username}">Username</label>
+        <input class="input" id="username" name="username" th:value="${username}" required autocomplete="username"
+               autocapitalize="none" spellcheck="false" aria-describedby="username-hint" th:autofocus="${username == ''}">
+        <p class="hint" id="username-hint" th:text="#{username.hint}"></p>
+      </div>
+      <div class="field">
+        <label for="password" th:text="#{password}">Password</label>
+        <div class="control">
+          <input class="input input--reveal" id="password" type="password" name="password" required
+                 autocomplete="current-password" th:autofocus="${username != ''}">
+          <button class="reveal" type="button" aria-controls="password" aria-pressed="false"
+                  th:attr="data-show=#{show},data-hide=#{hide}">
+            <svg aria-hidden="true"><use href="#i-eye"/></svg><span th:text="#{show}">Show</span>
+          </button>
+        </div>
+      </div>
+      <div class="actions"><button class="btn btn-primary" type="submit" th:text="#{log-in}">Log in</button></div>
+    </form>
+    <div class="links"><a class="link" href="/reset" th:text="#{forgot}">Forgot username or password?</a></div>
+  </div>
+
+  <th:block th:replace="~{login/parts :: foot}"></th:block>
+</main>
+</body>
+</html>

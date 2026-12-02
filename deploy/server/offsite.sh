@@ -2,7 +2,7 @@
 # The off-server copy of the backups, ENCRYPTED (2026-11-16, security audit M3). Sourced by backup.sh and
 # fetch-backup.sh, never run on its own.
 #
-# The dumps hold every customer record and Authentik's password hashes, so they leave this machine only through
+# The dumps hold every customer record and every login's password hash, so they leave this machine only through
 # rclone's crypt layer: file contents AND names are encrypted with BACKUP_CRYPT_PASSWORD before upload, and the bucket
 # sees nothing readable. Whoever holds the bucket keys still cannot read a backup.
 #

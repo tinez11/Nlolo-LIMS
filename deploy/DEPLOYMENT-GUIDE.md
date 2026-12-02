@@ -10,39 +10,38 @@ says **what** to do, **why** it matters, and **how to know it worked**.
 
 ## Part 1 — What you are building
 
-One Debian 13 server runs the whole platform as seven ordinary system services (systemd), with no Docker:
+One Debian 13 server runs the whole platform as five ordinary system services (systemd), with no Docker:
 
 ```
                  Internet
                     │  (only ports 80 and 443 are open)
                     ▼
    ┌──────────────────────────────────────┐
-   │ caddy   web server + HTTPS            │  app.yourdomain  → the console and its API
-   │                                       │  auth.yourdomain → the sign-in pages, nothing else
-   └──────┬───────────────────┬────────────┘
-          ▼                   ▼
-   ┌──────────────────┐  ┌──────────────────┐
-   │ platform-backend │◄►│ authentik-server │  sign-in pages, passwords, sign-in codes
-   │ the system       │  │ authentik-worker │  its configuration, "password changed" notices
-   └─┬────────────┬───┘  └────────┬─────────┘
-     ▼            ▼               ▼
+   │ caddy   web server + HTTPS            │  app.yourdomain → the console, its API and the sign-in pages
+   └──────────────────┬───────────────────┘
+                      ▼
+   ┌──────────────────────────────────────┐
+   │ platform-backend                      │  the system, including the sign-in: passwords, texted codes,
+   │                                       │  password resets, the tokens the console uses
+   └─┬────────────┬──────────────┬────────┘
+     ▼            ▼              ▼
 ┌──────────┐ ┌───────────┐ ┌─────────────────────────────┐
 │ postgres │ │ seaweedfs │ │ platform-mock-mobile-money  │
 │ all data │ │ documents │ │ stands in for M-Pesa        │
 └──────────┘ └───────────┘ └─────────────────────────────┘
 ```
 
-- **Two web addresses.** `APP_DOMAIN` (for example `app.insurer.co.tz`) is where everyone works: staff, agents and
-  customers all sign in there. `AUTH_DOMAIN` (for example `auth.insurer.co.tz`) serves the sign-in pages. They are
-  settings, so you can rename them later without touching code.
+- **One web address.** `APP_DOMAIN` (for example `app.insurer.co.tz`) is where everyone works: staff, agents and
+  customers all sign in there, on the platform's own sign-in pages. It is a setting, so you can rename it later
+  without touching code.
 - **Only the web server faces the internet.** Every other service listens on the server itself only.
 - **Exactly one backend.** The platform runs about 30 scheduled jobs (reminders, lapses, month-end). A second copy
   would run each one twice, so never start two.
 - **Releases are pushed from your computer.** The backend and the console are built on your machine and uploaded;
   one command updates the server. Nobody edits files on the server by hand except the settings file.
-- **The sign-in system, Authentik, is built on the server.** Its makers ship it only as a container; this platform
-  runs without containers, so the server compiles it from its published source, once per Authentik version. The
-  first release therefore takes an extra 30–60 minutes; later releases reuse that build.
+- **The sign-in is part of the backend.** Logins, passwords and sign-in codes live in the same database as everything
+  else, so they are backed up and restored together with the records they belong to. There is no separate sign-in
+  system to install, update or administer.
 
 ### Money is still simulated — read this before going live
 
@@ -66,8 +65,8 @@ Gather all of this first. Most delays come from waiting on one of these halfway 
 
 | What | Why | Example |
 |---|---|---|
-| **A server** with **Debian 13** ("trixie"), at least 4 vCPU, 8 GB RAM and 80 GB SSD | Runs everything. Debian 13 because the sign-in system is built there, and its makers build it on Debian 13 and nowhere else | Hetzner, DigitalOcean, Contabo, a local data centre |
-| **A domain** you control, with access to its DNS settings | The two web addresses live under it | `insurer.co.tz` |
+| **A server** with **Debian 13** ("trixie"), at least 4 vCPU, 8 GB RAM and 80 GB SSD | Runs everything. Debian 13 because the setup scripts were written and rehearsed on it | Hetzner, DigitalOcean, Contabo, a local data centre |
+| **A domain** you control, with access to its DNS settings | The web address lives under it | `insurer.co.tz` |
 | **An SMS account with NextSMS** (messaging-service.co.tz), with an approved sender name | Every password, sign-in code and customer notice goes by SMS. Email is not used | Sender name such as `AMC` |
 | **A free Cloudflare account**, with a **Turnstile** widget for `APP_DOMAIN` | "Forgot your password?" (the `/reset` page) checks each visitor is a person, not a script trying numbers. The backend will not start without it | Cloudflare dashboard › Turnstile › Add widget: hostname `app.insurer.co.tz`, mode **Managed**. Keep its **site key** and **secret key** |
 | **Off-server backup storage** (any S3-compatible service) | If the server is lost, backups on it are lost too | Backblaze B2 is cheap and simple |
@@ -111,13 +110,12 @@ scp deploy/bootstrap-server.sh deploy/server/.env.example root@SERVER_IP:
 ssh root@SERVER_IP bash bootstrap-server.sh
 ```
 
-This takes 5–10 minutes. It:
+This takes about 5 minutes. It:
 
-- installs the system's own pieces: PostgreSQL 16, Java, the Caddy web server, and the libraries the sign-in system
-  is built against, plus automatic security updates;
+- installs the system's own pieces: PostgreSQL 16, Java and the Caddy web server, plus automatic security updates;
 - creates a user for each service, and a `deploy` user who logs in with your key only and may run admin commands
   (`sudo`); password logins are switched off;
-- closes the firewall to everything except SSH (22) and the web (80, 443), and adds swap for the sign-in build;
+- closes the firewall to everything except SSH (22) and the web (80, 443), and adds some swap;
 - creates `/home/deploy/platform/.env`, the settings file, with **every password and secret already generated**;
 - schedules the nightly backup.
 
@@ -134,8 +132,7 @@ The generated secrets are already there; leave them alone. Fill in the rest:
 
 | Setting | What to put | Why it matters |
 |---|---|---|
-| `APP_DOMAIN` | `app.insurer.co.tz` | The address everyone uses |
-| `AUTH_DOMAIN` | `auth.insurer.co.tz` | The sign-in pages' address |
+| `APP_DOMAIN` | `app.insurer.co.tz` | The address everyone uses, sign-in included |
 | `ACME_EMAIL` | An address you read | Let's Encrypt writes there if a certificate is about to expire |
 | `SMS_GATEWAY_AUTHORIZATION` | From NextSMS, **in quotes**: `"Basic abc123..."` | Lets the platform send texts. Without quotes, the space breaks the release |
 | `SMS_GATEWAY_SENDER_NAME` | Your approved sender name | What the customer's phone shows as the sender |
@@ -143,6 +140,7 @@ The generated secrets are already there; leave them alone. Fill in the rest:
 | `SUPPORT_PHONE` | The call-centre number | Required; the backend will not start without it |
 | `ALERT_PHONES` | One or two on-call mobiles, `+255...`, in quotes, space-separated | Required; the server texts them when something breaks (Step 8) |
 | `TURNSTILE_SECRET` | The Turnstile widget's **secret key** | Required; `/reset` checks visitors with it |
+| `FIRST_ADMIN_PASSWORD` | A password you choose, 8 to 64 characters, **in quotes** if it has a space | The first administrator, `platform.admin`, signs in with it. It is not one-time: it stays their password until they change it |
 | `FIRST_ADMIN_PHONE` | The first administrator's mobile, `+255...` | Their sign-in code is texted here |
 | `FIRST_ADMIN_HOME_BRANCH` | Their branch code, e.g. `DSM` | Staff need a branch to post accounting entries |
 | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`, `BACKUP_S3_BUCKET` | From your backup storage | Sends an encrypted copy of every backup off the server |
@@ -153,29 +151,29 @@ The generated secrets are already there; leave them alone. Fill in the rest:
 `CADDY_GLOBAL_OPTIONS` empty.
 
 **Copy these to your password manager now**, because they are needed if the server is ever lost:
-`BACKUP_CRYPT_PASSWORD` (without it, no off-server backup can ever be read), `AUTHENTIK_BOOTSTRAP_PASSWORD` (the
-sign-in system's administrator, Part 7) and `POSTGRES_PASSWORD`.
+`BACKUP_CRYPT_PASSWORD` (without it, no off-server backup can ever be read), `LOGIN_KEY_ENCRYPTION_KEY` (it
+protects the keys the sign-in signs with; a server restored without it cannot sign anyone in until Part 7's fix) and
+`POSTGRES_PASSWORD`.
 
 **Never commit or email this file.** It holds every key to the platform. The services never read it directly: each
 release gives each service only its own settings.
 
-**Check:** `grep -E '^(APP_DOMAIN|AUTH_DOMAIN|SUPPORT_PHONE|TURNSTILE_SECRET|FIRST_ADMIN_PHONE)=.' platform/.env`
+**Check:** `grep -E '^(APP_DOMAIN|SUPPORT_PHONE|TURNSTILE_SECRET|FIRST_ADMIN_PASSWORD|FIRST_ADMIN_PHONE)=.' platform/.env`
 shows five filled lines.
 
-### Step 4 — Point the two addresses at the server
+### Step 4 — Point the address at the server
 
-At your domain's DNS provider, add two `A` records, both pointing at the server's IP address:
+At your domain's DNS provider, add an `A` record pointing at the server's IP address:
 
 ```
 app.insurer.co.tz    A    SERVER_IP
-auth.insurer.co.tz   A    SERVER_IP
 ```
 
-**Why:** the web server obtains free HTTPS certificates from Let's Encrypt automatically, and it can only do that
-once these names lead to the server.
+**Why:** the web server obtains a free HTTPS certificate from Let's Encrypt automatically, and it can only do that
+once the name leads to the server.
 
-**Check:** `nslookup app.insurer.co.tz` and `nslookup auth.insurer.co.tz` both answer with the server's IP. This can
-take from a few minutes to a few hours; do the next step meanwhile.
+**Check:** `nslookup app.insurer.co.tz` answers with the server's IP. This can take from a few minutes to a few hours;
+do the next step meanwhile.
 
 ### Step 5 — Tell your computer where to release to
 
@@ -187,12 +185,11 @@ Edit `deploy/release.env`:
 
 ```
 DEPLOY_HOST=deploy@SERVER_IP
-AUTH_DOMAIN=auth.insurer.co.tz          # the same as on the server
 TURNSTILE_SITE_KEY=0x4AAAA...           # the Turnstile widget's SITE key (the public half)
 ```
 
-**Why `AUTH_DOMAIN` twice:** the console is built with the sign-in address baked in, so a mismatch means nobody can
-sign in. The Turnstile site key is baked in the same way. `release.env` is never committed and holds no secrets.
+**Why the site key here:** the console is built with it baked in. `release.env` is never committed and holds no
+secrets.
 
 ### Step 6 — Release
 
@@ -200,26 +197,22 @@ sign in. The Turnstile site key is baked in the same way. `release.env` is never
 deploy/release.sh v1.0.0
 ```
 
-The **first** release takes 45–90 minutes, most of it the server building the sign-in system. Later releases take a
-few minutes. It prints a heading for each stage:
+The **first** release takes 10–20 minutes, most of it the server building the web server with its rate limits.
+Later releases take a few minutes. It prints a heading for each stage:
 
 | Stage | What happens |
 |---|---|
 | `== building` | Builds the backend and the console on your computer |
-| `== staging`, `== copying` | Sends them, the database changes, the sign-in configuration and the server scripts up |
+| `== staging`, `== copying` | Sends them, the database changes and the server scripts up |
 | `== backup before` | Backs up the current data (skipped on the very first release, when there is none) |
 | `== installing` | Puts the release in place, installs the pinned tools, writes each service its settings, builds the web server with its rate limits if this version is new (a few minutes) and checks it can load its configuration |
 | `== database` | Creates the database the first time, then creates or updates every table |
 | `== data services` | Starts the document store |
-| `== identity` | Builds Authentik if this version is new (**the long part, the first time**), starts it, applies its configuration, starts the web server |
-| `== first staff login` | Creates `platform.admin` and **prints a one-time password, once** |
-| `== application` | Starts the backend |
-| smoke check | Automatic checks (Part 7 explains each one); then the watcher's six checks are printed |
+| `== application` | Starts the backend and the web server. On the very first start the backend creates `platform.admin` from `FIRST_ADMIN_PASSWORD` and `FIRST_ADMIN_PHONE` |
+| smoke check | Automatic checks (Part 8 explains each one); then the watcher's six checks are printed |
 
 It stops at the first error and says which stage failed. The backend is only restarted after the database has been
-updated and the sign-in system is up, so a failed release leaves the previous version running.
-
-**Copy the one-time password the moment it appears.** It is shown only once.
+updated, so a failed release leaves the previous version running.
 
 **Check:** the last lines read `Released v1.0.0.` Then save the version marker:
 `git push origin v1.0.0`. The script tags the version locally and leaves the push to you, once you are happy with
@@ -228,11 +221,14 @@ it.
 ### Step 7 — First sign-in
 
 1. Open `https://app.insurer.co.tz/`.
-2. Sign in as `platform.admin` with the one-time password.
+2. Sign in as `platform.admin` with `FIRST_ADMIN_PASSWORD`.
 3. Enter the code texted to `FIRST_ADMIN_PHONE`.
-4. Choose a new password when asked.
 
 **Then, straight away:**
+
+- **Remove `FIRST_ADMIN_PASSWORD` and `FIRST_ADMIN_PHONE` from `.env`.** They are never read again once an
+  administrator exists, and a password should not sit in a file. Change the password itself whenever you like, from
+  the menu's **Change password**.
 
 - **Create a second administrator** under Administration › Users, with their own phone. If the only administrator is
   locked out, nobody can reset them: staff cannot reset their own password.
@@ -267,7 +263,7 @@ Work through this list on the live server. Each item has caught a real problem b
       still watching — **if that text stops coming, the watcher or the whole server is down**, which is the one thing
       it cannot text about.
 - [ ] **Office addresses for the rate limits:** the web server limits each visitor address: 60 sign-in steps a
-      minute (about 15 people signing in), 30 public-page calls and 600 console calls. An office where many staff
+      minute (about 20 people signing in), 30 public-page calls and 600 console calls. An office where many staff
       share one internet address should be listed in `RATE_LIMIT_EXEMPT` in `.env`, in quotes and space-separated
       (e.g. `"196.41.0.10 41.59.12.0/28"`), then applied with a release or
       `ssh deploy@SERVER_IP 'cd platform && ./remote-release.sh --rollback "$(cat RELEASED)"'`. Ask the office's
@@ -286,8 +282,7 @@ git push origin v1.1.0             # once you have checked the release is good
 ```
 
 Users may see one or two minutes of the site being unavailable while the backend restarts. Release outside office
-hours. A release that moves `AUTHENTIK_VERSION` (in `deploy/server/versions.env`) builds the new Authentik first, so
-it takes the long time again.
+hours. Nobody is signed out by a release: the sign-in keeps its sessions and keys in the database.
 
 ### Rolling back
 
@@ -295,15 +290,17 @@ it takes the long time again.
 deploy/release.sh --rollback v1.0.0
 ```
 
-This puts the previous version back in minutes: the server keeps the last five releases and the last two Authentik
-builds. **Database changes are not undone**: they only ever move forward. If a release changed the database in a way
+This puts the previous version back in minutes: the server keeps the last five releases. **Database changes are not
+undone**: they only ever move forward. If a release changed the database in a way
 the old version cannot read, restore the backup taken just before that release (the release printed its name,
 `pre-v1.1.0`).
 
 ### Backups
 
-Taken automatically **every night at 02:30** and **before every release**. Each backup holds the platform database,
-the sign-in database and every document, because they belong together and must be restored together.
+Taken automatically **every night at 02:30** and **before every release**. Each backup holds the platform database
+(logins included) and every document, because they belong together and must be restored together. A backup taken
+before the platform had its own sign-in (December 2026) cannot be restored over a live server; `restore.sh` refuses
+it.
 
 | Where | How many are kept |
 |---|---|
@@ -325,7 +322,8 @@ ssh deploy@SERVER_IP 'cd platform && ./restore.sh backups/STAMP'            # RE
   phone number, and their password arrives by SMS.
 - **Customers:** from the client's page, **Invite to portal**. The same SMS process applies.
 - **Regulators** have no screen for it; on the server:
-  `./add-user.sh regulator tira.inspector --first-name Salum --last-name Tira`. It prints a one-time password.
+  `./add-user.sh regulator tira.inspector --first-name Salum --last-name Tira`. It prints a one-time password, which
+  they replace with their own at first sign-in.
 - **A forgotten staff password:** an administrator resets it from Administration › Users, and the new one is texted to
   the staff member.
 
@@ -340,7 +338,7 @@ whether the scheduled jobs are running. For a service's log:
 
 ```bash
 ssh deploy@SERVER_IP
-sudo journalctl -u platform-backend -f        # or authentik-server, authentik-worker, caddy, seaweedfs
+sudo journalctl -u platform-backend -f        # or caddy, seaweedfs
 ```
 
 `./watch.sh --check` runs the watcher's six checks once and prints each, without texting. What the watcher did and
@@ -370,64 +368,71 @@ ssh deploy@SERVER_IP 'cd platform && sed -i "s/^SMS_GATEWAY_ALLOWED_RECIPIENTS=.
 
 ## Part 6 — Changing an address later
 
-1. Change `APP_DOMAIN` and/or `AUTH_DOMAIN` in the server's `.env`.
-2. Change `AUTH_DOMAIN` in your `deploy/release.env`, and the Turnstile widget's hostname if `APP_DOMAIN` changed.
-3. Add DNS `A` records for the new names.
+1. Change `APP_DOMAIN` in the server's `.env`.
+2. Change the Turnstile widget's hostname in Cloudflare.
+3. Add a DNS `A` record for the new name.
 4. Release a new version.
 
 Everyone signs in once more; nothing else changes.
 
 ---
 
-## Part 7 — The sign-in system (Authentik)
+## Part 7 — The sign-in
 
-### Changing the sign-in
+The sign-in is part of the backend: its pages, the texted staff code, password changes and resets, and the tokens the
+console uses. It has no admin screen of its own; staff, agent and customer logins are managed from the console, as
+before. What follows is the little that is done on the server.
 
-Every part of the sign-in — its pages, the texted code, the rules, the look — is written in one file in the code,
-`deploy/authentik/blueprints/production/lifeplatform.yaml` (a "blueprint"). Each release applies it, and the release
-stops if it does not apply.
+### How it behaves
 
-**Change the sign-in only there, then release.** Authentik's admin screens can change the same things, but a change
-made there stays only until the blueprint file next changes, when the release overwrites it without warning. Until
-then the server quietly differs from the code, which is the hardest kind of problem to find.
+- **One page, username and password together.** Every refusal reads the same ("The username or password isn't
+  right"), so nobody can learn from the page whether a username exists.
+- **Ten wrong passwords for a username within 15 minutes pause it.** Even the right password is refused meanwhile,
+  with the same message. It lifts on its own; there is nothing to unlock. A successful "Forgot your password?" reset
+  ends it at once.
+- **Staff** then type a six-digit code texted to their phone. Three wrong codes end that sign-in.
+- **A new password** is 8 to 64 characters, not the username, and not any of the last three.
+- **Sessions:** a sign-in lasts at most 10 hours from when it was made, on the server as well as in the console; the console is signed out after 30 idle minutes.
 
-**Check after a release:** the smoke check confirms the blueprint's status is `successful`.
+### Looking at sign-in events
 
-### The Authentik admin
-
-It is deliberately not on the internet: the public address answers 404 to everything except the sign-in pages. To
-reach it, tunnel through SSH from your computer:
+Every sign-in, failure, lock, password change and reset is recorded (a screen for it comes later). On the server:
 
 ```bash
-ssh -L 9000:127.0.0.1:9000 deploy@SERVER_IP
+ssh deploy@SERVER_IP
+sudo -u postgres psql -d lifeplatform -c "SELECT at, username, kind, ip FROM login.sign_in_event
+  WHERE lower(username) = lower('asha.juma') ORDER BY at DESC LIMIT 30"
 ```
 
-Then open **`http://localhost:9000/if/flow/default-authentication-flow/?next=/if/admin/`** and sign in as `akadmin`
-with `AUTHENTIK_BOOTSTRAP_PASSWORD` from `.env` (or your password manager).
-
-**Why that address:** the platform's own sign-in page refuses administrators, so that a stolen administrator password
-cannot be used from the internet. The stock sign-in page above is reachable only through the tunnel.
-
-Use the admin to look (events, users, sessions), not to configure: see "Changing the sign-in" above.
+`FAILED` is a wrong username or password, `REFUSED_LOCKED` a try while paused. Many `FAILED` from one `ip` across
+different usernames is someone guessing.
 
 ### Rotating the signing key
 
-Every sign-in token is signed with one key, and the platform accepts only tokens signed with the key Authentik
-currently publishes. **Changing the key signs everyone out at once.** Plan it: announce it, and do it at a quiet hour.
+Every token the console uses is signed with one key, kept in the database and encrypted with
+`LOGIN_KEY_ENCRYPTION_KEY`. To change it, retire the current one and restart the backend, which makes a new one:
 
-1. Through the admin (above): System › Certificates › **Generate**, named for example `lifeplatform-signing-2027`,
-   valid for several years.
-2. In `deploy/authentik/blueprints/production/lifeplatform.yaml`, the provider's `signing_key` line names the
-   certificate to use: change its name to the new one.
-3. Release. From that moment every existing session ends; people sign in again as usual.
+```bash
+ssh deploy@SERVER_IP
+sudo -u postgres psql -d lifeplatform -c "UPDATE login.signing_key SET retired_at = now() WHERE retired_at IS NULL"
+sudo systemctl restart platform-backend
+```
 
-Do this if the key may have leaked (a lost backup, a former administrator), and otherwise every few years.
+Nobody is signed out: a retired key still checks the tokens it signed, for one hour, then never again. **If the key may have leaked** (a lost
+backup together with `LOGIN_KEY_ENCRYPTION_KEY`, a former administrator), delete it instead, so its tokens stop
+working; anyone signed in at that moment signs in again within a few minutes:
 
-### Updating Authentik
+```bash
+sudo -u postgres psql -d lifeplatform -c "DELETE FROM login.signing_key"
+sudo systemctl restart platform-backend
+```
 
-Change `AUTHENTIK_VERSION` (and, if its release notes say so, the build tools listed beside it) in
-`deploy/server/versions.env`, read Authentik's release notes for anything the blueprint uses, and release. The server
-builds the new version beside the old one and only switches once it is built and healthy; a rollback switches back.
+### Lost the key-encryption key
+
+If `LOGIN_KEY_ENCRYPTION_KEY` in `.env` is lost or changed, the backend cannot read its signing key and nobody can
+sign in: the backend's log says "is app.login.key-encryption-key the value it was stored with?". Put the right value
+back and release (or `./remote-release.sh --rollback "$(cat RELEASED)"`). If it is gone for good, keep the new value
+and delete the stored keys as above: the backend makes a new one, and no data is lost.
 
 ---
 
@@ -442,10 +447,10 @@ The last `==` heading says which stage failed; the lines under it say why.
 | `Uncommitted changes` | Your copy of the code has unsaved edits | Commit or stash them, then release again |
 | `Tag v1.x.0 already exists` | That version number was used | Use the next number |
 | `deploy/release.env is missing`, or `TURNSTILE_SITE_KEY is empty` | Step 5 not done | Do Step 5 |
-| `Set FIRST_ADMIN_PHONE in .env` | Required setting empty | Fill it, release again with a new number |
+| `Set FIRST_ADMIN_PASSWORD and FIRST_ADMIN_PHONE in .env` | The first release needs the first administrator | Fill them (Step 3), release again with a new number |
+| `Set LOGIN_KEY_ENCRYPTION_KEY in .env` | The `.env` predates the platform's own sign-in | Add a line `LOGIN_KEY_ENCRYPTION_KEY=` with a long random value (`openssl rand -base64 48`), keep a copy, release again |
 | A setting "not found" / "command not found" in a strange place | A value with a space has no quotes in `.env` | Put quotes around it (Step 3) |
-| A failure during `== identity` while building | Authentik's build failed: usually a download, or the server ran out of memory or disk | Read the lines above; check `df -h` and `free -h`. Releasing again resumes from the start of the build |
-| `The lifeplatform blueprint did not apply` | The sign-in configuration has an error | The lines above are Authentik's own reason |
+| `Caddy cannot load ...` | The web server's configuration does not load with these settings | The lines above are Caddy's own reason |
 | `... did not become ready in three minutes` | A service would not start | The log printed under it names the reason: often a missing setting, as the backend refuses to start with development passwords or missing required values |
 
 ### The smoke check failed
@@ -457,23 +462,21 @@ The last step asks a list of questions. Its message tells you which one failed:
 | `does not serve the console` | The web server is not answering: DNS not pointing here yet, or caddy not running |
 | `/api without a token answered …, expected 401` | The web server cannot reach the backend |
 | `the backend does not report itself UP` | The backend started but something it needs is unhealthy; check its log |
-| `Authentik does not report issuer …` | The sign-in configuration is missing, or `AUTH_DOMAIN` differs between the server and `release.env`: nobody could sign in |
-| `the sign-in page answered …` | Authentik is not serving the platform's sign-in page |
-| `…/oauth/revoke/ does not reach Authentik` | Signing out would leave the session's refresh token alive; the web server's configuration is wrong |
-| `… answered … from the internet, expected 404` | Something other than the sign-in pages is reachable on the sign-in address. It must not be |
-| `lifeplatform blueprint is '…', not successful` | The sign-in configuration did not fully apply |
-| `dev test users exist in Authentik` | Logins from the developers' test setup are on this server, with a password everyone knows. Delete them in the admin (Part 7) |
+| `the sign-in does not report issuer …` | The sign-in names a different address than `APP_DOMAIN`: nobody could sign in. Release again so the backend gets `APP_DOMAIN`; if it persists, the web server is not passing the address on |
+| `the sign-in page answered …` | The web server is not forwarding the sign-in pages to the backend |
+| `… /login/dev-token answered 200` | A developers-only way to get tokens is switched on. It must never be; the backend should have refused to start |
+| `… /api/internal/ answered …` | An internal path is reachable from the internet. It must not be |
+| `dev test users exist` | Logins from the developers' test setup are on this server, with a password everyone knows. Close each one: `sudo -u postgres psql -d lifeplatform -c "UPDATE login.account SET active = false WHERE username = 'NAME'"` |
 
 ### Users cannot sign in
 
-- **"Invalid password"** for everyone: check the address in the browser is exactly `APP_DOMAIN`.
+- **"The username or password isn't right"** for everyone: check the address in the browser is exactly
+  `APP_DOMAIN`, and look at the backend's log.
+- **For one person:** after ten wrong passwords in 15 minutes the sign-in pauses for that username, and the right
+  password reads the same refusal until it lifts. Look at their sign-in events (Part 7). If they are paused again and
+  again without having tried, someone else is guessing their password.
 - **No sign-in code arrives** (staff): check the staff member's phone in Administration › Users; check
   `SMS_GATEWAY_ALLOWED_RECIPIENTS` includes them while testing; check Messages sent for the reason.
-- **"Too many wrong passwords. Wait 15 minutes, then try again."** Five wrong passwords for a login within 15
-  minutes lock it, whoever typed them and from wherever, until the oldest of them is 15 minutes old. Even the right
-  password is refused meanwhile. It lifts on its own; there is nothing to reset. If someone is locked out again and
-  again without having tried, someone else is guessing their password: look at the sign-in events in the Authentik
-  admin (Part 7).
 
 ---
 
@@ -485,8 +488,7 @@ The last step asks a list of questions. Its message tells you which one failed:
   internet says nothing. The Monday 08:00 "still watching" text is the sign: if it does not come, look.
 - **No staging server.** Test a release on a copy (or at a quiet hour), knowing rollback is one command.
 - **Agents and customers sign in with a password only.** Staff also get a texted code.
-- **The sign-in system is built from source** on the server, a way of installing it its makers do not support:
-  an Authentik update is a build, tried first at a quiet hour, with the previous build kept for a rollback.
+- **Sign-in events have no screen yet**; read them on the server (Part 7).
 
 ---
 
@@ -497,8 +499,8 @@ The last step asks a list of questions. Its message tells you which one failed:
 | **Service** | One program the server keeps running, such as the database or the backend (managed by systemd) |
 | **Release** | One version of the whole platform, named like `v1.2.0` |
 | **Migration** | An automatic change to the database's tables that comes with a release |
-| **Authentik** | The sign-in system: passwords, texted codes, password resets |
-| **Blueprint** | The file in the code that holds Authentik's whole configuration |
+| **Sign-in** | The platform's own sign-in pages, part of the backend: passwords, texted codes, password resets |
+| **Signing key** | The key every sign-in token is signed with, stored encrypted in the database |
 | **Caddy** | The web server; it also obtains the HTTPS certificates |
 | **Smoke check** | Quick automatic checks at the end of a release that the basics work |
 | **`.env`** | The settings file on the server, holding addresses, passwords and keys |

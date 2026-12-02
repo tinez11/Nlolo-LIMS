@@ -35,7 +35,7 @@ The existing ports keep their meaning and get in-process adapters instead of the
 
 ## Behaviour (everything carries over; changes marked)
 
-- **Sign-in is two pages:** username, then password.
+- **Sign-in is one page, username and password together (user, 2026-12-01; was two pages).** One message for every refusal: "The username or password isn't right." A wrong username, a wrong password and a locked login read exactly the same, and neither field is marked.
 - **Lockout — changed:** **10** wrong passwords within 15 minutes since the last successful sign-in lock the login; it ends on its own when those failures are older than 15 minutes. A locked login never has its password checked (the right password is refused too), and nothing reveals the lock: the page reads as for a wrong password, as today. A made-up username locks exactly as a real one. **New: a successful SMS reset clears the lock.** No Unlock button.
 - **Staff SMS sign-in code:** after the password, staff only; 5 an hour, 1 a minute per person (the existing `StaffSignInCodes` caps); the code goes to the staff record's phone. `STAFF_SIGN_IN_CODE` off is refused in production, as today. Messages carried over: "No phone number is on file for you. Ask an administrator." and "Too many codes. Wait a minute and try again."
 - **Password rules:** at least 8 characters; not the username; not the temporary password given; **new: not one of the last 3.**
@@ -53,8 +53,7 @@ Before the first start the user sets `FIRST_ADMIN_PASSWORD` and `FIRST_ADMIN_PHO
 
 ## Screens (impeccable drafts first; nothing is built before the user approves)
 
-1. Sign-in page 1: username
-2. Sign-in page 2: password (wrong password; a locked login reads the same)
+1. Sign-in: username and password on one page (one message for a wrong username, a wrong password and a locked login)
 3. Staff SMS code (send again, too many codes, no phone)
 4. Set a new password (after reset or a temporary password)
 5. Change password

@@ -2,7 +2,7 @@
 # BUMACO -- the credit-life scheme, recreated in the dev platform and left EMPTY, ready for the
 # lender's enrolment file to be uploaded on screen.
 #
-# Authored 2026-10-15. It speaks the REAL REST API with a REAL Authentik token, the way
+# Authored 2026-10-15. It speaks the REAL REST API with a REAL sign-in token, the way
 # seed-dev-data.sh does, so what appears in the console got there the way a person's clicks would.
 #
 # WHAT THE DOCS ALREADY SETTLED ABOUT THIS LENDER
@@ -32,7 +32,7 @@
 # THE SCHEME OPENS EMPTY, which credit life allows and an employer scheme does not: the agreement
 # with the lender exists before any borrower, and the book arrives by file.
 #
-# Run it with the dev stack up (infra, backend on 8080, Authentik on 9100):
+# Run it with the dev stack up (infra, and the backend on 8080 with the local profile):
 #   ./scripts/bumaco-credit-life-demo.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -64,7 +64,7 @@ api() {
 
 jsonval() { grep -o "\"$2\" *: *\"[^\"]*\"" <<<"$1" | head -1 | sed -E 's/.*: *"([^"]*)"/\1/'; }
 
-source scripts/seed-lib.sh   # token_for: a real Authentik token for a dev test user (ticket 09 of .scratch/authentik-cutover)
+source scripts/seed-lib.sh   # token_for: a real token for a dev test user (our own sign-in, ticket 11 of .scratch/own-java-login)
 STAFF_ADMIN_TOKEN=$(token_for staff.admin)
 STAFF_FINANCE_TOKEN=$(token_for staff.finance)
 # Issuing a scheme is gated on UNDERWRITER, not on admin or finance.

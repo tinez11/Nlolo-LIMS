@@ -12,11 +12,6 @@ CREATE ROLE app_role LOGIN
     NOCREATEROLE
     PASSWORD :'app_role_password';
 
--- The sign-in system, Authentik, gets its own database (2026-11-19; Keycloak's until then), separate from the
--- application schemas, so a sign-in upgrade never touches business data. An existing volume never runs this file
--- again: there, create it once by hand (CREATE DATABASE authentik OWNER postgres;).
-CREATE DATABASE authentik OWNER postgres;
-
 -- pg_partman and pg_cron are enabled here (installed at image-build time in
 -- postgres/Dockerfile); registering specific tables for automated partition
 -- maintenance happens LATER, in db-migrations/_post-migration/configure-pg-partman.sql,

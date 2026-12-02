@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Malengo -- the savings plan, configured in the dev platform so it can be shown on screen.
 #
-# Authored 2026-10-15 for a product demo. It speaks the REAL REST API with a REAL Authentik token,
+# Authored 2026-10-15 for a product demo. It speaks the REAL REST API with a REAL sign-in token,
 # the same way seed-dev-data.sh does, so what appears in the console went in the way a person's
 # clicks would -- not by writing rows behind the application's back.
 #
@@ -15,7 +15,7 @@
 #   that number. The same convention the fixed-term deposit already uses.
 #   Entry ages 18 to 60.
 #
-# Run it with the dev stack up (infra, backend on 8080, Authentik on 9100):
+# Run it with the dev stack up (infra, and the backend on 8080 with the local profile):
 #   ./scripts/malengo-demo.sh
 #
 # Re-running creates a SECOND product: it is deliberately not idempotent, for the reason
@@ -54,7 +54,7 @@ jsonval() {     # jsonval <json> <field> -- first match, single level.
   grep -o "\"$2\" *: *\"[^\"]*\"" <<<"$1" | head -1 | sed -E 's/.*: *"([^"]*)"/\1/'
 }
 
-source scripts/seed-lib.sh   # token_for: a real Authentik token for a dev test user (ticket 09 of .scratch/authentik-cutover)
+source scripts/seed-lib.sh   # token_for: a real token for a dev test user (our own sign-in, ticket 11 of .scratch/own-java-login)
 STAFF_ADMIN_TOKEN=$(token_for staff.admin)
 STAFF_FINANCE_TOKEN=$(token_for staff.finance)
 [ -n "$STAFF_ADMIN_TOKEN" ] || { echo "Could not get a staff.admin token" >&2; exit 1; }

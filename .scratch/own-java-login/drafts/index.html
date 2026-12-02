@@ -52,41 +52,29 @@
 
 <!-- ============================================================ SCREENS -->
 
-<template id="s-username">
+<!-- One sign-in page, username and password together (user, 2026-12-01). One message for every refusal: a wrong
+     username, a wrong password and a locked login read exactly the same. -->
+<template id="s-sign-in">
   <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
   <h1 data-t="welcome"></h1>
   <form class="stack" novalidate>
-    <div class="alert alert-danger" data-when="empty" role="alert"><svg><use href="#i-alert"/></svg><span data-t="username-empty"></span></div>
+    <div class="alert alert-danger" data-when="wrong" role="alert"><svg aria-hidden="true"><use href="#i-alert"/></svg><span><strong data-t="wrong-sign-in"></strong><span data-t="wrong-sign-in-more"></span></span></div>
+    <div class="alert alert-danger" data-when="empty" role="alert"><svg aria-hidden="true"><use href="#i-alert"/></svg><span data-t="sign-in-empty"></span></div>
     <div class="field">
       <label for="username" data-t="username"></label>
-      <input class="input" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus aria-describedby="username-hint">
+      <input class="input" id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus aria-describedby="username-hint" value="">
       <p class="hint" id="username-hint" data-t="username-hint"></p>
     </div>
-    <div class="actions"><button class="btn btn-primary" type="button" data-t="continue"></button></div>
-  </form>
-  <div class="links"><a class="link" href="#" data-t="forgot"></a></div>
-</template>
-
-<template id="s-password">
-  <svg class="mark" viewBox="4 1 40 40" role="img" aria-label="Nlolo"><use href="#mark"/></svg>
-  <h1 data-t="password-title"></h1>
-  <div class="segment">
-    <span class="label" data-t="username"></span>
-    <span class="value">0700 000 123</span>
-    <a href="#" data-t="not-you"></a>
-  </div>
-  <form class="stack" novalidate>
-    <div class="alert alert-danger" data-when="wrong" role="alert"><svg aria-hidden="true"><use href="#i-alert"/></svg><span><strong data-t="wrong-password"></strong><span data-t="wrong-password-more"></span></span></div>
     <div class="field">
       <label for="password" data-t="password"></label>
       <div class="control">
-        <input class="input input--reveal" id="password" type="password" name="password" autocomplete="current-password" autofocus>
+        <input class="input input--reveal" id="password" type="password" name="password" autocomplete="current-password">
         <button class="reveal" type="button" aria-controls="password" aria-pressed="false"><svg aria-hidden="true"><use href="#i-eye"/></svg><span data-t="show"></span></button>
       </div>
     </div>
     <div class="actions"><button class="btn btn-primary" type="button" data-t="log-in"></button></div>
   </form>
-  <div class="links"><a class="link" href="#" data-t="forgot-password"></a></div>
+  <div class="links"><a class="link" href="#" data-t="forgot"></a></div>
 </template>
 
 <template id="s-code">

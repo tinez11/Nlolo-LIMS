@@ -161,7 +161,7 @@ jobs:
       - name: Run integration test suite
         run: ./mvnw -B -q verify -Dtest=none -DfailIfNoTests=false -DskipUTs -DrunITs
 
-  # Drives the SPA through a REAL Authentik sign-in against the real backend. There are
+  # Drives the SPA through the REAL sign-in (the backend's own since 2026-12-01) against the real backend. There are
   # no fabricated JWTs in this suite by design: this project has twice shipped a
   # fully green suite over a real credential path that did not work at all, because
   # every test minted its own identity.
@@ -185,11 +185,11 @@ jobs:
 
       - name: Start the platform stack
         working-directory: backend/infra
-        # objectstore-init after it: nothing in the app creates the four document buckets. Authentik's worker applies
-        # the production and dev blueprints as it starts: the flows, and the test users with their app passwords.
+        # objectstore-init after it: nothing in the app creates the four document buckets. The dev test users' logins
+        # are written by the seed step (scripts/dev-logins.sql, through seed-lib.sh).
         # mock-sms-gateway: the public specs read the texted sign-in and reset codes from its request journal.
         run: >-
-          docker compose up -d --wait postgres redis objectstore mock-sms-gateway authentik-server authentik-worker
+          docker compose up -d --wait postgres redis objectstore mock-sms-gateway
           && docker compose up objectstore-init
 
       - name: Apply database migrations

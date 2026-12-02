@@ -25,7 +25,7 @@ set -euo pipefail
 API="${API:-http://localhost:8080}"
 PSQL=(docker compose -f infra/docker-compose.yml exec -T postgres psql -U postgres -d lifeplatform -tAc)
 
-source scripts/seed-lib.sh   # token_for: a real Authentik token for a dev test user (ticket 09 of .scratch/authentik-cutover)
+source scripts/seed-lib.sh   # token_for: a real token for a dev test user (our own sign-in, ticket 11 of .scratch/own-java-login)
 
 echo "=== Step 1: agent token and agent id ==="
 AGENT_TOKEN=$(token_for agent.senior)

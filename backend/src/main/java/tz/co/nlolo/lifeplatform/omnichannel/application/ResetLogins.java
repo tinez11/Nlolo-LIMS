@@ -5,7 +5,7 @@ import java.util.UUID;
 
 /**
  * The logins a password reset may reach (2026-11-19, Authentik cut-over ticket 07): an agent's or customer's, found by
- * the phone number that is its username. A port, so the reset rules are tested without Authentik.
+ * the phone number that is its username. A port, so the reset rules are tested without the sign-in (OwnResetLogins).
  */
 public interface ResetLogins {
 

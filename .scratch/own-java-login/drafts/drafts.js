@@ -5,21 +5,18 @@ const T = {
   welcome: ['Welcome back.', 'Karibu tena.'],
   username: ['Username', 'Jina la mtumiaji'],
   'username-hint': ['Agents and customers: use your phone number.', 'Mawakala na wateja: tumia namba yako ya simu.'],
-  'username-empty': ['Enter your username to continue.', 'Andika jina lako la mtumiaji ili uendelee.'],
+  'sign-in-empty': ['Enter your username and password.', 'Andika jina lako la mtumiaji na nenosiri.'],
   continue: ['Continue', 'Endelea'],
   forgot: ['Forgot username or password?', 'Umesahau jina la mtumiaji au nenosiri?'],
-  'password-title': ['Enter your password', 'Andika nenosiri lako'],
-  'not-you': ['Not you?', 'Si wewe?'],
   password: ['Password', 'Nenosiri'],
   show: ['Show', 'Onyesha'],
   hide: ['Hide', 'Ficha'],
   'log-in': ['Log in', 'Ingia'],
-  'wrong-password': ['That password isn’t right.', 'Nenosiri hilo si sahihi.'],
-  'wrong-password-more': [
-    'Check it and try again. After many wrong tries, signing in pauses for 15 minutes.',
-    'Likague kisha ujaribu tena. Ukikosea mara nyingi, kuingia kunasimamishwa kwa dakika 15.',
+  'wrong-sign-in': ['The username or password isn’t right.', 'Jina la mtumiaji au nenosiri si sahihi.'],
+  'wrong-sign-in-more': [
+    'Check both and try again. After many wrong tries, signing in pauses for 15 minutes.',
+    'Kagua yote mawili kisha ujaribu tena. Ukikosea mara nyingi, kuingia kunasimamishwa kwa dakika 15.',
   ],
-  'forgot-password': ['Forgot your password?', 'Umesahau nenosiri?'],
   'code-title': {
     default: ['Enter the code we texted you', 'Andika namba tuliyokutumia kwa SMS'],
     'no-phone': ['We can’t send your code', 'Hatuwezi kukutumia namba'],
@@ -81,29 +78,26 @@ const T = {
   help: ['Need help? Call', 'Unahitaji msaada? Piga'],
   'caption-who': ['Staff · Agents · Customers', 'Wafanyakazi · Mawakala · Wateja'],
   'photo-alt': ['Four people looking at a phone, a laptop and a tablet together, smiling', 'Watu wanne wakitazama simu, kompyuta na tableti pamoja, wakitabasamu'],
-  'step-1': ['Sign in · Username', 'Kuingia · Jina la mtumiaji'],
-  'step-2': ['Sign in · Password', 'Kuingia · Nenosiri'],
+  'step-1': ['Sign in', 'Kuingia'],
   'step-3': ['Sign in · Text code', 'Kuingia · Namba ya SMS'],
   'step-password': ['Your password', 'Nenosiri lako'],
   'step-session': ['Your session', 'Muda wako wa kuingia'],
 };
 
 const SCREENS = [
-  { id: 'username', step: 'step-1', name: '1. Sign in: username', states: ['default', 'empty'],
-    note: 'Page 1 of sign-in. Everyone starts here. "Forgot…" goes to the existing /reset page (unchanged).' },
-  { id: 'password', step: 'step-2', name: '2. Sign in: password', states: ['default', 'wrong'],
-    note: 'Page 2. A locked login shows exactly the "wrong" state — nothing reveals the lock. "Not you?" goes back to page 1.' },
-  { id: 'code', step: 'step-3', name: '3. Staff SMS code', states: ['default', 'wrong', 'too-many', 'no-phone', 'ended'],
+  { id: 'sign-in', step: 'step-1', name: '1. Sign in', states: ['default', 'wrong', 'empty'],
+    note: 'One page, username and password together. A wrong username, a wrong password and a locked login all show the same "wrong" message. "Forgot…" goes to the existing /reset page.' },
+  { id: 'code', step: 'step-3', name: '2. Staff SMS code', states: ['default', 'wrong', 'too-many', 'no-phone', 'ended'],
     note: 'Staff only, after the password. Caps unchanged: 5 an hour, 1 a minute; 3 wrong codes end the sign-in.' },
-  { id: 'new-password', step: 'step-password', name: '4. Set a new password', states: ['temporary', 'reset', 'mismatch', 'reused', 'link-expired'],
+  { id: 'new-password', step: 'step-password', name: '3. Set a new password', states: ['temporary', 'reset', 'mismatch', 'reused', 'link-expired'],
     note: '"temporary" = after an administrator’s temporary password; "reset" = arrived from the /reset code. Rules tick as you type.' },
-  { id: 'saved', step: 'step-password', name: '4b. Password saved', states: ['default'],
+  { id: 'saved', step: 'step-password', name: '3b. Password saved', states: ['default'],
     note: 'After a reset. A successful reset also clears any lockout.' },
-  { id: 'change-password', step: 'step-password', name: '5. Change password', states: ['default', 'wrong-current'],
+  { id: 'change-password', step: 'step-password', name: '4. Change password', states: ['default', 'wrong-current'],
     note: 'Opened from the console. Cancel and success both return to the page you came from.' },
-  { id: 'signed-out', step: 'step-session', name: '6a. Signed out', states: ['default'], note: 'After Sign out in the console.' },
-  { id: 'expired', step: 'step-session', name: '6b. Session ended', states: ['default'], note: 'After the 10-hour cap.' },
-  { id: 'error', step: 'step-session', name: '7. Error', states: ['default'],
+  { id: 'signed-out', step: 'step-session', name: '5a. Signed out', states: ['default'], note: 'After Sign out in the console.' },
+  { id: 'expired', step: 'step-session', name: '5b. Session ended', states: ['default'], note: 'After the 10-hour cap.' },
+  { id: 'error', step: 'step-session', name: '6. Error', states: ['default'],
     note: 'Anything unexpected. The reference ties to the backend log (the trace id).' },
 ];
 
@@ -140,8 +134,8 @@ function translate() {
     el.innerHTML = pick(v[state] ?? v.default);
   });
   document.querySelectorAll('.lang button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
-  const pw = main.querySelector('#password');
-  if (pw && state === 'wrong') pw.setAttribute('aria-invalid', 'true');
+  const pw = main.querySelector('#password'); const un = main.querySelector('#username'); if (un && state === 'wrong') un.value = '0700 000 123';
+
   const again = main.querySelector('#again');
   if (again) again.setAttribute('aria-invalid', String(state === 'mismatch'));
   const code = main.querySelector('#code');
