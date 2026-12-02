@@ -109,13 +109,17 @@ class ChangePasswordIntegrationTest {
                 org.springframework.security.oauth2.jwt.JwtClaimsSet.builder()
                     .issuer("http://localhost:5173").audience(List.of("lifeplatform-spa"))
                     .subject(UUID.randomUUID().toString()).issuedAt(now).expiresAt(now.plusSeconds(300))
+                    .claim("scope", List.of("openid", "lifeplatform"))
                     .claim("roles", List.of("agent")).claim("tenant_id", UUID.randomUUID().toString())
                     .claim("party_id", UUID.randomUUID().toString()).build()))
             .getTokenValue();
 
-        MockHttpSession after = (MockHttpSession) mvc.perform(get("/me/access").session(session)
+        org.springframework.test.web.servlet.MvcResult call = mvc.perform(get("/me/access").session(session)
                 .header("X-Workspace", "agent").header("Authorization", "Bearer " + token))
-            .andReturn().getRequest().getSession(false);
+            .andReturn();
+        // The token was taken (a refused one never reaches the step that renamed the session, and would pass vacuously).
+        assertThat(call.getResponse().getStatus()).isNotEqualTo(401);
+        MockHttpSession after = (MockHttpSession) call.getRequest().getSession(false);
 
         assertThat(after).isNotNull();
         assertThat(after.getId()).isEqualTo(before);
@@ -176,5 +180,72 @@ class ChangePasswordIntegrationTest {
         assertThat(ChangePasswordPage.safe("https://evil.example")).isEqualTo("/");
         assertThat(ChangePasswordPage.safe("/\\evil.example")).isEqualTo("/");
         assertThat(ChangePasswordPage.safe("/staff/policies")).isEqualTo("/staff/policies");
+        // Security audit 2026-12-02: a browser drops a tab or newline from an address and reads "\" as "/", so each of
+        // these would have become "//evil.example".
+        change(session, NEW, "Third-Password-3", "/\t/evil.example").andExpect(redirectedUrl("/"));
+        assertThat(ChangePasswordPage.safe("/\n/evil.example")).isEqualTo("/");
+        assertThat(ChangePasswordPage.safe("/x/..\\..\\evil.example")).isEqualTo("/");
+        assertThat(ChangePasswordPage.safe("/\u007f/evil.example")).isEqualTo("/");
+    }
+
+    /** Security audit 2026-12-02: a try while locked is refused without counting, as on the sign-in page. */
+    @Test
+    void aTryWhileLockedDoesNotKeepTheLockGoing() throws Exception {
+        String username = agent();
+        MockHttpSession session = signIn(username, OLD);
+        for (int i = 0; i < SignInEvents.LOCK_AFTER; i++) {
+            jdbc.update("INSERT INTO login.sign_in_event (username, kind) VALUES (?, 'FAILED')", username);
+        }
+
+        change(session, OLD, NEW, "/").andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM login.sign_in_event WHERE username = ? AND kind = 'FAILED'",
+            Integer.class, username)).isEqualTo(SignInEvents.LOCK_AFTER);
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM login.sign_in_event WHERE username = ? AND kind = 'REFUSED_LOCKED'",
+            Integer.class, username)).isEqualTo(1);
+        verify(changedTexts, never()).passwordChanged(any(), any(), any());
+    }
+
+    /**
+     * Security audit 2026-12-02: bcrypt reads only the first 72 bytes, so a longer password would share its hash with
+     * every password starting the same way. 64 characters at most, and 72 bytes.
+     */
+    @Test
+    void aPasswordTooLongForTheHashIsRefused() throws Exception {
+        String username = agent();
+        MockHttpSession session = signIn(username, OLD);
+
+        change(session, OLD, "a".repeat(65), "/").andExpect(status().isOk());
+        // 20 emoji: 40 characters, 80 bytes.
+        change(session, OLD, "😀".repeat(20), "/").andExpect(status().isOk());
+        verify(changedTexts, never()).passwordChanged(any(), any(), any());
+
+        change(session, OLD, "a".repeat(64), "/").andExpect(redirectedUrl("/"));
+    }
+
+    /**
+     * Security audit 2026-12-02: a retired signing key checks tokens for an hour more, then never again -- before, a
+     * retired key verified for ever, so retiring a leaked key did nothing.
+     */
+    @Test
+    void aRetiredKeyStopsCheckingTokensAfterAnHour() throws Exception {
+        java.security.KeyPairGenerator generator = java.security.KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        byte[] recent = generator.generateKeyPair().getPublic().getEncoded();
+        byte[] old = generator.generateKeyPair().getPublic().getEncoded();
+        String recentId = "retired-recently-" + UUID.randomUUID();
+        String oldId = "retired-long-ago-" + UUID.randomUUID();
+        jdbc.update("INSERT INTO login.signing_key (key_id, public_key, private_key_enc, retired_at)"
+            + " VALUES (?, ?, ?, now() - interval '10 minutes')", recentId, recent, new byte[] {1});
+        jdbc.update("INSERT INTO login.signing_key (key_id, public_key, private_key_enc, retired_at)"
+            + " VALUES (?, ?, ?, now() - interval '2 hours')", oldId, old, new byte[] {1});
+
+        // A fresh instance: the application's caches what it read for five minutes.
+        List<String> ids = new SigningKeys(org.springframework.jdbc.core.simple.JdbcClient.create(jdbc),
+                "dev-only-login-key-encryption-key")
+            .verificationKeys().stream().map(com.nimbusds.jose.jwk.JWK::getKeyID).toList();
+
+        assertThat(ids).contains(recentId).doesNotContain(oldId);
     }
 }

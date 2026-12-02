@@ -73,6 +73,7 @@ class SignInSteps implements AuthenticationSuccessHandler {
                                         Authentication authentication) throws IOException, jakarta.servlet.ServletException {
         LoginAccounts.LoginAccount account = accounts.findByUsername(authentication.getName()).orElse(null);
         if (account == null || (!needsCode(account) && !account.mustChangePassword())) {
+            SignInLimit.signedIn(request.getSession());
             carryOn.onAuthenticationSuccess(request, response, authentication);
             return;
         }
@@ -141,6 +142,7 @@ class SignInSteps implements AuthenticationSuccessHandler {
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
         contexts.saveContext(context, request, response);
+        SignInLimit.signedIn(request.getSession());
         sessions.registerNewSession(request.getSession().getId(), principal);
     }
 }

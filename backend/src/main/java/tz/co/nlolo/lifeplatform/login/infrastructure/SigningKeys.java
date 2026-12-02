@@ -77,7 +77,12 @@ public class SigningKeys {
         RSAKey signing = signingKey();
         List<JWK> keys = new java.util.ArrayList<>();
         keys.add(signing.toPublicJWK());
-        jdbc.sql("SELECT key_id, public_key, private_key_enc FROM login.signing_key WHERE key_id <> :kid")
+        // A retired key checks tokens for one hour more -- every token it signed has expired by then (access tokens
+        // live 5 minutes) -- and never again, so a key that leaked stops working an hour after it is retired
+        // (security audit 2026-12-02; it verified for ever before).
+        jdbc.sql("""
+                SELECT key_id, public_key, private_key_enc FROM login.signing_key
+                WHERE key_id <> :kid AND (retired_at IS NULL OR retired_at > now() - interval '1 hour')""")
             .param("kid", signing.getKeyID())
             .query((rs, n) -> new StoredKey(rs.getString(1), rs.getBytes(2), rs.getBytes(3))).list()
             .forEach(k -> keys.add(load(k, false)));

@@ -73,10 +73,17 @@ public class SecurityConfig {
         return decoder;
     }
 
+    /**
+     * The issuer, the console as audience, and an ACCESS token: it carries {@code scope}, which an ID token never does
+     * (security audit 2026-12-02). Both are signed with the same key for the same audience, and an ID token lives 30
+     * minutes, not 5, and travels in the sign-out address as {@code id_token_hint} -- so without this check an ID token
+     * picked up from a URL worked as an API token.
+     */
     private static DelegatingOAuth2TokenValidator<Jwt> validator(String issuer, String audience) {
         return new DelegatingOAuth2TokenValidator<>(
             JwtValidators.createDefaultWithIssuer(issuer),
-            new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, aud -> aud != null && aud.contains(audience)));
+            new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, aud -> aud != null && aud.contains(audience)),
+            new JwtClaimValidator<Object>("scope", scope -> scope != null));
     }
 
     /** The workspaces the token holds: its {@code roles} claim, the login's workspaces and nothing else. */

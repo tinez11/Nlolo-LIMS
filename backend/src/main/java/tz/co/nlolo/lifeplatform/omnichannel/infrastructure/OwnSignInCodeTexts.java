@@ -28,7 +28,9 @@ class OwnSignInCodeTexts implements SignInCodeTexts {
         return inTenant(tenantId, () -> {
             Answer answer = Answer.valueOf(codes.send(staffId, code, loginPhone).name());
             String ending = codes.phoneFor(staffId, loginPhone)
-                .map(phone -> phone.length() >= 2 ? phone.substring(phone.length() - 2) : phone).orElse(null);
+                // Digits only: the code page shows these two inside markup (security audit 2026-12-02).
+                .map(phone -> phone.replaceAll("\\D", ""))
+                .map(digits -> digits.length() >= 2 ? digits.substring(digits.length() - 2) : digits).orElse(null);
             return new Sent(answer, answer == Answer.SENT ? ending : null);
         });
     }

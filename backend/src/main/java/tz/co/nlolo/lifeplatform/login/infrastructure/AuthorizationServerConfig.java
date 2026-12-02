@@ -19,6 +19,7 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.OidcScopes;
 import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
@@ -41,10 +42,12 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.session.HttpSessionEventPublisher;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.UUID;
@@ -62,8 +65,9 @@ import java.util.UUID;
  * The first two keep a session: the sign-in itself lives in it, never a token.
  *
  * <p>Behaviour carried over from Authentik: access tokens live 5 minutes, refresh tokens 30 idle minutes (each refresh
- * gives a fresh one -- rotation, new here and approved by the user), and the console caps a sign-in at 10 hours from
- * the {@code auth_time} in its ID token ({@code sessionCap.ts}).
+ * gives a fresh one -- rotation, new here and approved by the user), and a sign-in lasts at most 10 hours: the server
+ * holds that limit itself ({@link SignInLimit}), and the console also caps itself from the {@code auth_time} in its ID
+ * token ({@code sessionCap.ts}).
  */
 @Configuration
 public class AuthorizationServerConfig {
@@ -78,6 +82,8 @@ public class AuthorizationServerConfig {
         OAuth2AuthorizationServerConfigurer server = new OAuth2AuthorizationServerConfigurer();
         http
             .securityMatcher(server.getEndpointsMatcher())
+            // A sign-in older than 10 hours gets no new code: the password is asked again (SignInLimit).
+            .addFilterBefore(new SignInLimit(), SecurityContextHolderFilter.class)
             // A session ended by closing the login is refused here too, so it can't be used to get a new code.
             .sessionManagement(s -> s.maximumSessions(-1).sessionRegistry(sessions).expiredUrl(SignInPage.PATH))
             .with(server, s -> s
@@ -112,6 +118,7 @@ public class AuthorizationServerConfig {
             // /error dispatch fell to the API's chain and every sign-in error came out as a bare 401.
             .securityMatchers(m -> m.requestMatchers(SignInPage.PATH, SignInPage.PATH + "/**")
                 .requestMatchers(SignInErrorPage.SIGN_IN_ERRORS))
+            .addFilterBefore(new SignInLimit(), SecurityContextHolderFilter.class)
             .authorizeHttpRequests(a -> a.anyRequest().permitAll())
             // Every sign-in session is registered, so closing a login can end it (LoginAdministrationService).
             .sessionManagement(s -> s.maximumSessions(-1).sessionRegistry(sessions).expiredUrl(SignInPage.PATH))
@@ -191,6 +198,17 @@ public class AuthorizationServerConfig {
             boolean access = OAuth2TokenType.ACCESS_TOKEN.equals(context.getTokenType());
             boolean id = OidcParameterNames.ID_TOKEN.equals(context.getTokenType().getValue());
             if (!access && !id) return;
+            // No refresh past 10 hours from the sign-in the authorization came from (SignInLimit): the refresh-token
+            // chain ends there, whatever holds it.
+            if (AuthorizationGrantType.REFRESH_TOKEN.equals(context.getAuthorizationGrantType())) {
+                OidcIdToken idToken = context.getAuthorization() == null ? null
+                    : java.util.Optional.ofNullable(context.getAuthorization().getToken(OidcIdToken.class))
+                        .map(t -> t.getToken()).orElse(null);
+                Instant authTime = idToken == null ? null : idToken.getAuthenticatedAt();
+                if (!SignInLimit.refreshAllowed(authTime, Instant.now())) {
+                    throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+                }
+            }
             LoginAccounts.LoginAccount account = accounts.findByUsername(context.getPrincipal().getName())
                 .filter(LoginAccounts.LoginAccount::active)
                 .orElseThrow(() -> new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT));

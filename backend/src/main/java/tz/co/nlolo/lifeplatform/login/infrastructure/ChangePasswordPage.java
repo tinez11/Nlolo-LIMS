@@ -62,10 +62,13 @@ class ChangePasswordPage {
         if (account == null) return "redirect:" + SignInPage.PATH;
         // A wrong current password counts toward the same lockout as the sign-in page, and a locked login's current
         // password is not checked: an unattended signed-in browser is no place to guess passwords.
-        boolean wrongCurrent = events.isLocked(account.username())
-            || !passwords.matchesCurrent(current, account.passwordHash());
+        // A try while locked is recorded as the sign-in page records one -- refused, never counted -- so it doesn't keep
+        // the lock going (security audit 2026-12-02).
+        boolean locked = events.isLocked(account.username());
+        boolean wrongCurrent = locked || !passwords.matchesCurrent(current, account.passwordHash());
         if (wrongCurrent) {
-            events.record(account.username(), account.accountId(), SignInEvents.Kind.FAILED, request.getRemoteAddr());
+            events.record(account.username(), account.accountId(),
+                locked ? SignInEvents.Kind.REFUSED_LOCKED : SignInEvents.Kind.FAILED, request.getRemoteAddr());
         }
         List<Passwords.Broken> broken = wrongCurrent ? List.of()
             : passwords.check(account.accountId(), account.username(), password);
@@ -84,10 +87,14 @@ class ChangePasswordPage {
         return accounts.findByUsername(authentication.getName()).filter(LoginAccounts.LoginAccount::active).orElse(null);
     }
 
-    /** Only a page path on this address: "/staff/dashboard", never "//elsewhere" or "https://...". */
+    /**
+     * Only a page path on this address: "/staff/dashboard", never "//elsewhere" or "https://...". No control character
+     * or backslash anywhere: browsers drop tabs and newlines from an address and read "\" as "/", so "/\t/evil.example"
+     * would become "//evil.example" (security audit 2026-12-02).
+     */
     static String safe(String returnTo) {
-        if (returnTo == null || !returnTo.startsWith("/") || returnTo.startsWith("//") || returnTo.startsWith("/\\")
-                || returnTo.contains("\r") || returnTo.contains("\n")) {
+        if (returnTo == null || returnTo.length() > 2000 || !returnTo.startsWith("/") || returnTo.startsWith("//")
+                || returnTo.chars().anyMatch(c -> c < 0x20 || c == 0x7f || c == '\\')) {
             return "/";
         }
         return returnTo;

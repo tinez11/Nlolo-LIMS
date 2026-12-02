@@ -17,7 +17,7 @@ document.querySelectorAll('input[data-rules]').forEach((input) => {
   const username = (input.dataset.username || '').trim().toLowerCase();
   const tick = () => {
     const value = input.value;
-    list.querySelector('[data-rule="length"]')?.classList.toggle('met', value.length >= 8);
+    list.querySelector('[data-rule="length"]')?.classList.toggle('met', value.length >= 8 && value.length <= 64);
     const notUsername = list.querySelector('[data-rule="username"]');
     if (notUsername && username) notUsername.classList.toggle('met', value.length > 0 && value.trim().toLowerCase() !== username);
   };

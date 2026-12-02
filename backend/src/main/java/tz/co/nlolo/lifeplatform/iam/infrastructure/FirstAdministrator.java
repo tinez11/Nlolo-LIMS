@@ -70,8 +70,10 @@ class FirstAdministrator implements ApplicationRunner {
             log.info("{} -- skipped (not production).", missing);
             return;
         }
-        if (password.length() < 8) {
-            throw new IllegalStateException("FIRST_ADMIN_PASSWORD must be at least 8 characters");
+        // The same length rule as every password a person chooses (Passwords: bcrypt reads only 72 bytes).
+        if (password.length() < 8 || password.length() > 64
+                || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalStateException("FIRST_ADMIN_PASSWORD must be 8 to 64 characters");
         }
         logins.create(new LoginAdministration.NewLogin(USERNAME, "Platform Admin", UUID.fromString(tenantId),
             List.of("staff"), null, homeBranch, BuiltInRoles.ALL.stream().map(BuiltInRoles.Definition::code).toList(),

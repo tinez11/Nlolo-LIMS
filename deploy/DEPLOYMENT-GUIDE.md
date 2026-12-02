@@ -140,7 +140,7 @@ The generated secrets are already there; leave them alone. Fill in the rest:
 | `SUPPORT_PHONE` | The call-centre number | Required; the backend will not start without it |
 | `ALERT_PHONES` | One or two on-call mobiles, `+255...`, in quotes, space-separated | Required; the server texts them when something breaks (Step 8) |
 | `TURNSTILE_SECRET` | The Turnstile widget's **secret key** | Required; `/reset` checks visitors with it |
-| `FIRST_ADMIN_PASSWORD` | A password you choose, at least 8 characters, **in quotes** if it has a space | The first administrator, `platform.admin`, signs in with it. It is not one-time: it stays their password until they change it |
+| `FIRST_ADMIN_PASSWORD` | A password you choose, 8 to 64 characters, **in quotes** if it has a space | The first administrator, `platform.admin`, signs in with it. It is not one-time: it stays their password until they change it |
 | `FIRST_ADMIN_PHONE` | The first administrator's mobile, `+255...` | Their sign-in code is texted here |
 | `FIRST_ADMIN_HOME_BRANCH` | Their branch code, e.g. `DSM` | Staff need a branch to post accounting entries |
 | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`, `BACKUP_S3_BUCKET` | From your backup storage | Sends an encrypted copy of every backup off the server |
@@ -391,8 +391,8 @@ before. What follows is the little that is done on the server.
   with the same message. It lifts on its own; there is nothing to unlock. A successful "Forgot your password?" reset
   ends it at once.
 - **Staff** then type a six-digit code texted to their phone. Three wrong codes end that sign-in.
-- **A new password** must not repeat any of the last three.
-- **Sessions:** a sign-in lasts up to 10 hours; the console is signed out after 30 idle minutes.
+- **A new password** is 8 to 64 characters, not the username, and not any of the last three.
+- **Sessions:** a sign-in lasts at most 10 hours from when it was made, on the server as well as in the console; the console is signed out after 30 idle minutes.
 
 ### Looking at sign-in events
 
@@ -418,7 +418,7 @@ sudo -u postgres psql -d lifeplatform -c "UPDATE login.signing_key SET retired_a
 sudo systemctl restart platform-backend
 ```
 
-Nobody is signed out: a retired key still checks the tokens it signed. **If the key may have leaked** (a lost
+Nobody is signed out: a retired key still checks the tokens it signed, for one hour, then never again. **If the key may have leaked** (a lost
 backup together with `LOGIN_KEY_ENCRYPTION_KEY`, a former administrator), delete it instead, so its tokens stop
 working; anyone signed in at that moment signs in again within a few minutes:
 

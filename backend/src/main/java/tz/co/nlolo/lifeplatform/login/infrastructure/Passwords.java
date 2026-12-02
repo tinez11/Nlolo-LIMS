@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Setting a login's password, and the rules a person's own new password must meet (2026-12-01): at least 8 characters,
+ * Setting a login's password, and the rules a person's own new password must meet (2026-12-01): 8 to 64 characters,
  * not the username, and not any of the last 3 passwords the login was given -- which includes a temporary password an
  * administrator issued, so the person can't keep the one the administrator knows. The rules are carried over from
  * Keycloak; the history rule returns with our own sign-in (Authentik kept it for its paid edition).
@@ -20,9 +20,16 @@ import java.util.UUID;
 public class Passwords {
 
     /** One rule a new password broke; the page shows its words. */
-    public enum Broken { TOO_SHORT, IS_USERNAME, USED_RECENTLY }
+    public enum Broken { WRONG_LENGTH, IS_USERNAME, USED_RECENTLY }
 
     static final int MIN_LENGTH = 8;
+    /**
+     * The longest password (security audit 2026-12-02): bcrypt reads only the first 72 BYTES, so two long passwords
+     * sharing those would both work (and the Spring Security of Boot 3.3 says nothing, CVE-2025-22228). 64 characters,
+     * and never more than {@link #MAX_BYTES} in UTF-8 -- a phone keyboard's accented or emoji characters take several.
+     */
+    static final int MAX_LENGTH = 64;
+    static final int MAX_BYTES = 72;
     static final int HISTORY = 3;
 
     private final JdbcClient jdbc;
@@ -50,7 +57,10 @@ public class Passwords {
     /** The rules {@code candidate} breaks for this login; empty when it may be used. */
     public List<Broken> check(UUID accountId, String username, String candidate) {
         List<Broken> broken = new ArrayList<>();
-        if (candidate == null || candidate.length() < MIN_LENGTH) broken.add(Broken.TOO_SHORT);
+        if (candidate == null || candidate.length() < MIN_LENGTH || candidate.length() > MAX_LENGTH
+                || candidate.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_BYTES) {
+            broken.add(Broken.WRONG_LENGTH);
+        }
         if (candidate != null && username != null && candidate.strip().equalsIgnoreCase(username.strip())) {
             broken.add(Broken.IS_USERNAME);
         }

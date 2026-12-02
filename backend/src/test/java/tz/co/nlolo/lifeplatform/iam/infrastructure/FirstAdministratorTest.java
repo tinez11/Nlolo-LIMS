@@ -91,6 +91,13 @@ class FirstAdministratorTest {
     @Test
     void aShortPasswordIsRefused() {
         assertThatThrownBy(() -> runner(new FakeLogins(), "prod", "short", "+255700000001").run(null))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("8 characters");
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("8 to 64 characters");
+    }
+
+    /** Security audit 2026-12-02: bcrypt reads only 72 bytes, so the first password is held to the same 64. */
+    @Test
+    void aPasswordTooLongForTheHashIsRefused() {
+        assertThatThrownBy(() -> runner(new FakeLogins(), "prod", "a".repeat(65), "+255700000001").run(null))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("8 to 64 characters");
     }
 }

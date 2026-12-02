@@ -44,11 +44,19 @@ class SecurityConfigDecoderTest {
     }
 
     private static String signedToken(RSAKey signer, String tokenIssuer, String... audience) throws Exception {
+        return signed(signer, tokenIssuer, true, audience);
+    }
+
+    /** An access token carries scope; an ID token (scope false) never does. */
+    private static String signed(RSAKey signer, String tokenIssuer, boolean accessToken, String... audience)
+            throws Exception {
         JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
             .issuer(tokenIssuer)
             .subject("00000000-0000-0000-0000-000000000001")
             .issueTime(Date.from(Instant.now()))
             .expirationTime(Date.from(Instant.now().plusSeconds(300)));
+        if (accessToken) claims.claim("scope", List.of("openid", "lifeplatform"));
+        else claims.claim("auth_time", Date.from(Instant.now())).claim("sid", "a-session");
         if (audience.length > 0) claims.audience(List.of(audience));
         SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signer.getKeyID()).build(),
             claims.build());
@@ -81,6 +89,17 @@ class SecurityConfigDecoderTest {
         assertThatThrownBy(() -> decoder.decode(signedToken(key, ISSUER)))
             .isInstanceOf(JwtValidationException.class)
             .hasMessageContaining("aud");
+    }
+
+    /**
+     * Security audit 2026-12-02: an ID token is signed with the same key, for the same audience, but it is not an API
+     * token -- it lives 30 minutes and travels in the sign-out address.
+     */
+    @Test
+    void anIdTokenIsNotAnApiToken() {
+        assertThatThrownBy(() -> decoder.decode(signed(key, ISSUER, false, AUDIENCE)))
+            .isInstanceOf(JwtValidationException.class)
+            .hasMessageContaining("scope");
     }
 
     @Test
