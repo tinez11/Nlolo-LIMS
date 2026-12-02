@@ -107,7 +107,7 @@ class AccessAdministrationIntegrationTest {
             "roleCodes", java.util.List.of(roles), "permissions", java.util.List.of()));
         mockMvc.perform(post("/access/users").with(asha()).contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.delivery").value("EMAIL_LINK"))
+            .andExpect(jsonPath("$.delivery").value("TEMPORARY_PASSWORD"))
             .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC));
         return id;
     }
@@ -152,11 +152,13 @@ class AccessAdministrationIntegrationTest {
     }
 
     @Test
-    void anAdministratorAddsAUserWithARoleAndTheLoginGetsTheIdentityProvidersSetPasswordEmail() throws Exception {
+    void anAdministratorAddsAUserWithARoleAndTheLoginGetsAOneTimePassword() throws Exception {
         UUID neema = addUser("neema.mushi", "UNDERWRITER");
 
         verify(logins).create(any());
-        verify(logins).sendSetPasswordLink(neema);
+        // Never an emailed link, even with an email address and mail on (2026-12-02): our own sign-in sends none.
+        verify(logins).setTemporaryPassword(org.mockito.ArgumentMatchers.eq(neema), any());
+        verify(logins, org.mockito.Mockito.never()).sendSetPasswordLink(any());
         mockMvc.perform(get("/access/users/{id}", neema).with(asha()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.user.roles[0].code").value("UNDERWRITER"))

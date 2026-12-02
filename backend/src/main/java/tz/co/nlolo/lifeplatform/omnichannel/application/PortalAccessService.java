@@ -138,14 +138,11 @@ public class PortalAccessService {
 
     /**
      * How this client's first password reaches them. SMS first (2026-11-08, the user: customers read texts, not email):
-     * a one-time password by SMS wherever there is a phone, the identity provider's own email link only where there is
-     * no phone and email is switched on, and only where neither is possible does a staff member hand it over.
+     * a one-time password by SMS wherever there is a phone, and a staff member hands it over where there is none. Never
+     * an emailed link (2026-12-02): our own sign-in sends none, so the link would only ever fail.
      */
     static PortalAccess.Delivery deliveryFor(String email, String phone, boolean emailEnabled) {
-        if (phone != null) {
-            return PortalAccess.Delivery.SMS_PASSWORD;
-        }
-        return email != null && emailEnabled ? PortalAccess.Delivery.EMAIL_LINK : PortalAccess.Delivery.TEMPORARY_PASSWORD;
+        return phone != null ? PortalAccess.Delivery.SMS_PASSWORD : PortalAccess.Delivery.TEMPORARY_PASSWORD;
     }
 
     /**

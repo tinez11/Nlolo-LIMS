@@ -178,12 +178,12 @@ public class AgentLoginService {
     }
 
     /**
-     * SMS first (2026-11-08, the user: agents read texts, not email): a texted password wherever there is a phone, the
-     * identity provider's emailed link only where there is no phone, and a password handed over where there is neither.
+     * SMS first (2026-11-08, the user: agents read texts, not email): a texted password wherever there is a phone, and a
+     * password handed over where there is none. Never an emailed link (2026-12-02): our own sign-in sends none, so the
+     * link would only ever fail. The email is kept on the record.
      */
     static AgentLogin.Delivery deliveryFor(String email, String phone, boolean emailEnabled) {
-        if (phone != null) return AgentLogin.Delivery.SMS_PASSWORD;
-        return email != null && emailEnabled ? AgentLogin.Delivery.EMAIL_LINK : AgentLogin.Delivery.TEMPORARY_PASSWORD;
+        return phone != null ? AgentLogin.Delivery.SMS_PASSWORD : AgentLogin.Delivery.TEMPORARY_PASSWORD;
     }
 
     /**
