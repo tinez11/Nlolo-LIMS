@@ -219,8 +219,12 @@ public class AgentLoginService {
             "The text was not sent (" + failure + "). Give the agent this password yourself.");
     }
 
-    /** In the agent's own language (2026-11-08): Swahili unless their record says English. */
-    private String loginText(String username, String password, String language) {
+    /**
+     * In the agent's own language (2026-11-08): Swahili unless their record says English. A phone username is written
+     * the way people know it, 0712..., not +255712... (2026-12-02); the sign-in takes either.
+     */
+    private String loginText(String stored, String password, String language) {
+        String username = tz.co.nlolo.lifeplatform.login.api.PhoneUsernames.forPeople(stored);
         return "en".equals(language)
             ? "Your agent login: username " + username + ", one-time password " + password + ". Sign in at "
                 + consoleUrl + " - you will choose your own password first."

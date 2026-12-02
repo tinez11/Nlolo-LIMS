@@ -3,6 +3,7 @@ package tz.co.nlolo.lifeplatform.login.infrastructure;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import tz.co.nlolo.lifeplatform.login.api.PhoneUsernames;
 
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -41,7 +42,8 @@ public class SignInEvents {
 
     public void record(String username, UUID accountId, Kind kind, String ip) {
         jdbc.sql("INSERT INTO login.sign_in_event (username, account_id, kind, at, ip) VALUES (:u, :a, :k, :at, :ip)")
-            .param("u", username == null ? "" : username.strip())
+            // The stored form: a phone typed as 0625... and +255625... is one username, with one count of failures.
+            .param("u", username == null ? "" : PhoneUsernames.canonical(username))
             .param("a", accountId)
             .param("k", kind.name())
             .param("at", Timestamp.from(clock.instant()))
@@ -71,7 +73,7 @@ public class SignInEvents {
                   AND at > COALESCE((SELECT max(at) FROM login.sign_in_event
                                      WHERE lower(username) = lower(:u) AND kind IN ('SIGNED_IN', 'PASSWORD_RESET')),
                                     '-infinity'::timestamptz)""")
-            .param("u", username.strip())
+            .param("u", PhoneUsernames.canonical(username))
             .param("since", Timestamp.from(clock.instant().minus(WINDOW)))
             .param("now", now)
             .query(Integer.class).single();

@@ -128,15 +128,18 @@ class LoginAdministrationIntegrationTest {
         UUID party = UUID.randomUUID();
         String id = agentLogins.create(username, null, "Amina Agent", TENANT, party);
         customerAccounts.create(username, null, "Amina Agent", TENANT, party);
+        // A sign-in's record carries the login's STORED username (+255..., 2026-12-02), as a real one does.
+        String signedInAs = tz.co.nlolo.lifeplatform.login.api.PhoneUsernames.canonical(username);
         jdbc.update("INSERT INTO public.oauth2_authorization (id, registered_client_id, principal_name,"
-            + " authorization_grant_type) VALUES (?, 'console', ?, 'authorization_code')", UUID.randomUUID().toString(), username);
+            + " authorization_grant_type) VALUES (?, 'console', ?, 'authorization_code')", UUID.randomUUID().toString(),
+            signedInAs);
 
         agentLogins.setEnabled(id, false);
 
         assertThat(workspaces(id)).containsExactly("customer");
         assertThat(row(id)).containsEntry("active", true);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public.oauth2_authorization WHERE principal_name = ?",
-            Integer.class, username)).isZero();
+            Integer.class, signedInAs)).isZero();
     }
 
     @Test

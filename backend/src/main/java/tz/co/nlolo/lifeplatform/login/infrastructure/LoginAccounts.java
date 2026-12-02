@@ -33,10 +33,11 @@ public class LoginAccounts {
         this.jdbc = jdbc;
     }
 
+    /** By username as typed: a phone number in any form a person writes it finds its login (PhoneUsernames). */
     public Optional<LoginAccount> findByUsername(String username) {
         if (username == null || username.isBlank()) return Optional.empty();
         return jdbc.sql("SELECT " + COLUMNS + " FROM login.account WHERE lower(username) = lower(:username)")
-            .param("username", username.strip())
+            .param("username", tz.co.nlolo.lifeplatform.login.api.PhoneUsernames.canonical(username))
             .query(LoginAccounts::map)
             .optional();
     }

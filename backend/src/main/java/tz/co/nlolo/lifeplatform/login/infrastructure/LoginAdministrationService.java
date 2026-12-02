@@ -49,7 +49,8 @@ class LoginAdministrationService implements LoginAdministration {
                     VALUES (:id, :username, true, :mustChange, :workspaces, :tenant, :party, :branch, :jobRoles, :name,
                         :phone)""")
                 .param("id", id)
-                .param("username", login.username().strip())
+                // A phone username is stored one way, whatever form it came in (PhoneUsernames).
+                .param("username", tz.co.nlolo.lifeplatform.login.api.PhoneUsernames.canonical(login.username()))
                 .param("mustChange", login.mustChangePassword())
                 .param("workspaces", login.workspaces().toArray(String[]::new))
                 .param("tenant", login.tenantId())

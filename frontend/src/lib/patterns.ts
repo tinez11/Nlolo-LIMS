@@ -41,3 +41,14 @@ export function normalisePhone(written: string): string | null {
           : null;
   return national !== null && /^[1-9]\d{8}$/.test(national) ? `+255${national}` : null;
 }
+
+/**
+ * A login's username as people know it (2026-12-02, the user: "+255625573377 is too hard ... they prefer
+ * 0625573377"): a phone login, stored `+255625573377`, is shown `0625573377`; any other username as it is. The sign-in
+ * takes either form (login.api.PhoneUsernames).
+ */
+export function usernameForPeople(username: string | null | undefined): string {
+  if (!username) return '';
+  const stored = /^\+255(\d{9})$/.exec(username);
+  return stored ? `0${stored[1]}` : username;
+}

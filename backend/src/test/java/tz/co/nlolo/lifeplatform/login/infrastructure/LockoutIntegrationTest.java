@@ -154,6 +154,33 @@ class LockoutIntegrationTest {
         assertThatThrownBy(() -> attempt(username, "Right-Password-1")).isInstanceOf(BadCredentialsException.class);
     }
 
+    /** 2026-12-02: a phone login signs in typed the way people write the number, stored +255... */
+    @Test
+    void aPhoneLoginSignsInWhicheverWayTheNumberIsTyped() {
+        String national = "7" + String.valueOf(System.nanoTime()).substring(0, 8).replaceAll("^0", "1");
+        logins.create(new LoginAdministration.NewLogin("0" + national, "Phone Test", UUID.randomUUID(), List.of("agent"),
+            UUID.randomUUID(), null, List.of(), null, "Right-Password-1", false));
+
+        assertThat(accounts.findByUsername("+255" + national)).isPresent();   // stored one way, whatever form it came in
+        attempt("0" + national, "Right-Password-1");
+        attempt("0" + national.substring(0, 3) + " " + national.substring(3), "Right-Password-1");
+        attempt("255" + national, "Right-Password-1");
+        attempt("+255" + national, "Right-Password-1");
+    }
+
+    /** 2026-12-02: typing the number in another form never starts a fresh count -- one number, one lockout. */
+    @Test
+    void aPhoneLoginIsLockedWhicheverWayTheGuessesWereTyped() {
+        String national = "6" + String.valueOf(System.nanoTime()).substring(0, 8).replaceAll("^0", "1");
+        logins.create(new LoginAdministration.NewLogin("+255" + national, "Phone Lock", UUID.randomUUID(),
+            List.of("agent"), UUID.randomUUID(), null, List.of(), null, "Right-Password-1", false));
+
+        wrong("0" + national, 5);
+        wrong("+255" + national, 5);
+
+        assertThatThrownBy(() -> attempt("255" + national, "Right-Password-1")).isInstanceOf(BadCredentialsException.class);
+    }
+
     @Test
     void aClosedLoginIsRefusedWithTheSameMessageEvenWithTheRightPassword() {
         UUID id = logins.findByUsername(username).orElseThrow();
