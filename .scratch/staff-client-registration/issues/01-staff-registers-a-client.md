@@ -38,3 +38,20 @@ PRODUCT.md and DESIGN.md. Copy the nearest existing create-button pattern.
   commission attributed); the agents onboarding e2e still passes
 
 ## Comments
+
+**2026-12-02, built on branch `staff-client-registration` (b54e4759), not merged yet.**
+
+- Built as designed: the list buttons (clients.edit only; Corporate/Group opens the Corporate tab), the staff route
+  `clients/new` (permission map: clients.edit), and `OnboardCustomerPage workspace="staff"`. The page has the title
+  "Register a client", one line that no agent is attached, a crumb back to the list, and no quotation path. On
+  success it shows the existing "Send identity documents" link to the record.
+- No backend change.
+- Tests: vitest (5 staff-variant cases, 4 list-button cases) and design guards pass; tsc clean.
+- e2e `staff-client-registration.spec.ts`:
+  - staff register a walk-in, the record reads "· direct", issue offers the picker, and the agent of record is the
+    named agent;
+  - the agents' "Onboard a customer" is unchanged.
+- The spec asserts the agent of record. It does not check a commission accrual, which needs a commission plan on the
+  product; `staff-agent-commission` covers accrual from the agent of record.
+- **Owed before merge:** the full e2e run (the user moved it to after this ticket), which runs this spec too, and a
+  look at the rendered page and list buttons. Both wait for the backend to leave real-SMS mode.
