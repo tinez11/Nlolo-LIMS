@@ -387,7 +387,8 @@ export const STAFF_PERMISSION: Record<string, readonly string[]> = {
   products: ['products.view'], 'account-charges': ['products.view'], 'products/new': ['products.manage'],
   'products/:productId': ['products.view'],
   'clients/individuals': ['clients.view'], 'clients/organisations': ['clients.view'], kyc: ['clients.view'],
-  clients: ['clients.view'], 'parties/:partyId': ['clients.view'], 'parties/:partyId/edit': ['clients.edit'],
+  clients: ['clients.view'], 'clients/new': ['clients.edit'], 'parties/:partyId': ['clients.view'],
+  'parties/:partyId/edit': ['clients.edit'],
   underwriting: ['underwriting.view'], 'underwriting/new': ['underwriting.propose'],
   'underwriting/:caseId': ['underwriting.view'],
   agents: ['agents.view'], 'agents/new': ['agents.manage'], 'agents/:agentId': ['agents.view'],
@@ -610,6 +611,9 @@ const STAFF_SCREENS: Screen[] = [
     element: <RedirectPreservingQuery to="../clients/individuals" />,
     reach: 'drill-in',
   },
+  // Staff register a client (2026-12-02, .scratch/staff-client-registration): the agents' onboarding page, with no
+  // agent attached. Reached from "Register a client" on both lists above, so a drill-in, not a sidebar item.
+  { path: 'clients/new', element: <OnboardCustomerPage workspace="staff" />, reach: 'drill-in' },
   // A party PENDING KYC with nothing referencing it yet is invisible to staff
   // except through the KYC queue above, which is why that queue is a real list
   // rather than a lookup box.

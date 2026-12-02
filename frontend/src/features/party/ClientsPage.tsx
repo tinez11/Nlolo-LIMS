@@ -1,5 +1,7 @@
+import { Plus } from 'lucide-react';
 import { useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { can } from '@/auth/access';
 import { DEFAULT_PAGE_SIZE, PARTY_AREAS, type PartyArea } from '@/api/party';
 import { KYC_STATUSES, type KycStatus, type PartyType, type PartyView } from '@/api/types';
 import { PageHeader } from '@/components/PageHeader';
@@ -331,6 +333,18 @@ export function ClientsPage({
       <PageHeader
         title={resolvedTitle}
         description={resolvedDescription}
+        // The staff lists only (2026-12-02, .scratch/staff-client-registration): the agents' "My clients" has no area,
+        // and registers from its own "Onboard a customer". Opens on the tab of the list it was pressed on.
+        actions={
+          area && can('clients.edit') ? (
+            <Button asChild size="sm" variant="primary">
+              <Link to={area === 'organisations' ? '/staff/clients/new?type=corporate' : '/staff/clients/new'}>
+                <Plus />
+                Register a client
+              </Link>
+            </Button>
+          ) : undefined
+        }
         count={<CountLine {...count} />}
       />
 
