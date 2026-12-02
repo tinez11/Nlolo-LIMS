@@ -58,6 +58,8 @@ On the server, `./remote-release.sh --rollback "$(cat RELEASED)"` re-applies `.e
 ./fetch-backup.sh [daily/STAMP]            # lists, or brings back, an off-server copy
 ```
 
+Rebuilding after losing the server: the guide, Part 8.
+
 ## 5. Logins the console cannot make
 
 ```bash

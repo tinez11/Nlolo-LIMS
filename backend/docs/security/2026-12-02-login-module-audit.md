@@ -197,7 +197,7 @@ Reviewed: the changes merged after the audit, up to f04a142d.
 |---|---|---|---|
 | B1 | `deploy/server/add-user.sh` stored a phone username as typed (`0712…`), but the sign-in looks numbers up as `+255…`: such a login could never sign in | Low | **Fixed** (the script stores the same form) |
 | B2 | Staff can now register a client and later name any agent of record at issue, which is what commission follows | Info | Accepted: the API already allowed both; issue needs a case decided by another person; the choice is recorded on the policy and in the activity log; commission payouts need two people |
-| B3 | Every sign-in -- staff, agents, customers -- now depends on the SMS gateway: while it is down nobody can sign in, and the watcher texts its alerts through the same gateway | Info | Accepted (the user's decision); the guide's Part 9 says so |
+| B3 | Every sign-in -- staff, agents, customers -- now depends on the SMS gateway: while it is down nobody can sign in, and the watcher texts its alerts through the same gateway | Info | Accepted (the user's decision); the deployment guide's "Known limits today" says so |
 
 **Checked and sound:**
 - **Phone usernames:** the stored form is chosen when a login is created, so `0712…` and `+255712…` can never be two logins.
