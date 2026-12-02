@@ -1,7 +1,7 @@
 /**
  * Reading identity out of the access token.
  *
- * The backend grants `ROLE_REALM_<WORKSPACE>` from the token's `roles` claim (Authentik, 2026-11-19: the person's
+ * The backend grants `ROLE_REALM_<WORKSPACE>` from the token's `roles` claim (our own sign-in since 2026-12-01, Authentik before: the person's
  * workspace groups), so the same claim the server authorizes on is the one the UI gates workspaces on. Job roles
  * and permissions come from the platform (`/me/access`), never from the token.
  *
@@ -96,7 +96,7 @@ function decodeIdentity(accessToken: string | undefined): TokenIdentity {
   if (typeof parsed !== 'object' || parsed === null) return EMPTY;
   const claims = parsed as Record<string, unknown>;
 
-  // Authentik's `roles` claim (2026-11-19): the person's workspaces, the same claim the backend authorizes on.
+  // The token's `roles` claim: the person's workspaces, the same claim the backend authorizes on.
   const roles = claims.roles ?? [];
 
   return {

@@ -1,7 +1,6 @@
 package tz.co.nlolo.lifeplatform.iam.infrastructure;
 
 import org.springframework.stereotype.Component;
-import tz.co.nlolo.lifeplatform.OwnSignIn;
 import tz.co.nlolo.lifeplatform.iam.api.AccessChangeRefusedException;
 import tz.co.nlolo.lifeplatform.iam.application.StaffLogins;
 import tz.co.nlolo.lifeplatform.login.api.LoginAdministration;
@@ -20,7 +19,6 @@ import static tz.co.nlolo.lifeplatform.iam.api.AccessChangeRefusedException.Reas
  * no password until an administrator issues a temporary one, which the person must replace at their first sign-in.
  */
 @Component
-@OwnSignIn.InUse
 class OwnStaffLogins implements StaffLogins {
 
     private final LoginAdministration logins;

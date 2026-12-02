@@ -6,7 +6,7 @@ import { fillSignIn } from './signIn';
  *
  * It opens the saved session (`auth-finance-approver.setup.ts`) and signs in again if the sign-in asks. Under Keycloak
  * that was routine: its SSO session ended after 30 minutes idle, and the approver's, used only late in a run, had
- * expired by then. Authentik's lasts ten hours, so the sign-in here is now only a fallback.
+ * expired by then. The sign-in's now lasts ten hours (Authentik's, then our own), so the sign-in here is only a fallback.
  */
 export async function approverPage(browser: Browser): Promise<{ page: Page; context: BrowserContext }> {
   const context = await browser.newContext({ storageState: 'e2e/.auth/staff-finance-approver.json' });

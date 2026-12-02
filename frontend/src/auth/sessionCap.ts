@@ -4,7 +4,7 @@ import type { User } from 'oidc-client-ts';
 /**
  * The 10-hour session cap (carried over from Keycloak's SSO session maximum; Authentik migration, 2026-11-19).
  *
- * Authentik ends its own sign-in session after 10 hours, but the console holds a refresh token that silent renew keeps
+ * The sign-in ends its own session after 10 hours, but the console holds a refresh token that silent renew keeps
  * using, so a console left open would outlive that session. The token's `auth_time` names the moment the person last
  * typed their password; it survives every renew, so the count is from that moment, never from the latest token.
  */

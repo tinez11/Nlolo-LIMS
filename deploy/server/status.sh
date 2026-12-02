@@ -7,9 +7,9 @@ set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 . ./platform-lib.sh
 
-echo "== version: $(cat RELEASED 2>/dev/null || echo 'none recorded')  (Authentik $(readlink "$AUTHENTIK_OPT/current" | xargs -r basename))"
+echo "== version: $(cat RELEASED 2>/dev/null || echo 'none recorded')"
 echo
-for unit in "$PG_SERVICE" seaweedfs platform-mock-mobile-money authentik-server authentik-worker platform-backend caddy; do
+for unit in "$PG_SERVICE" seaweedfs platform-mock-mobile-money platform-backend caddy; do
   printf '%-30s %s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null)"
 done
 echo

@@ -133,7 +133,7 @@ client-side premium arithmetic. No fabricated rows. That refusal is the position
 
 ## Capabilities and Constraints
 
-**Workspaces.** One sign-in (Authentik; Keycloak until 2026-11-19) for four workspaces — `staff`, `agents`,
+**Workspaces.** One sign-in (our own, in the backend, since 2026-12-01; Authentik, and Keycloak until 2026-11-19, before) for four workspaces — `staff`, `agents`,
 `customers`, `regulators` — served by one React SPA through workspace route prefixes under one `AuthProvider`.
 Public PKCE client `lifeplatform-spa`. Tokens live in memory only.
 
@@ -238,7 +238,7 @@ this console. It may be distinctive; it may not be one insurer's.
   document in the repo. `README.md` at the root is **stale** (it still describes
   Phase 0 with no code generated) and should not be trusted.
 - **A real test estate.** ~466 unit tests (Vitest + RTL), 24 Playwright e2e specs
-  driving the real Authentik sign-in. **Hard rule: zero fabricated JWTs
+  driving the real sign-in. **Hard rule: zero fabricated JWTs
   anywhere.** This project has twice shipped a fully green suite over a
   completely unusable real credential path.
 - **No mock data, no invented metrics, no placeholder copy.** An operations-console

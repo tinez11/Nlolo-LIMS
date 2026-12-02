@@ -454,7 +454,7 @@ function UserBlock({ identity, realm }: { identity: ReturnType<typeof readIdenti
             </NavLink>
           </Button>
         ))}
-      {/* Authentik's change-password flow (2026-11-19): it asks for the current password, and comes back here. */}
+      {/* The sign-in's change-password page (2026-12-01): it asks for the current password, and comes back here. */}
       <Button
         size="sm"
         variant="ghost"
@@ -479,7 +479,7 @@ function UserBlock({ identity, realm }: { identity: ReturnType<typeof readIdenti
           variant="ghost"
           aria-label="Sign out"
           onClick={() => {
-            // Revoke the tokens and end the Authentik session too, not just the local one -- otherwise the
+            // Revoke the tokens and end the sign-in session too, not just the local one -- otherwise the
             // next visit silently signs straight back in.
             void signOut(auth).catch(() => navigate('/'));
           }}

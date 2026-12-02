@@ -1,7 +1,6 @@
 package tz.co.nlolo.lifeplatform.distribution.infrastructure;
 
 import org.springframework.stereotype.Component;
-import tz.co.nlolo.lifeplatform.OwnSignIn;
 import tz.co.nlolo.lifeplatform.distribution.api.InvalidAgentStateException;
 import tz.co.nlolo.lifeplatform.distribution.application.AgentLogins;
 import tz.co.nlolo.lifeplatform.login.api.LoginAdministration;
@@ -14,7 +13,6 @@ import java.util.UUID;
  * passed back is the login's id, the token's {@code sub}.
  */
 @Component
-@OwnSignIn.InUse
 class OwnAgentLogins implements AgentLogins {
 
     private static final String WORKSPACE = "agent";

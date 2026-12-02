@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ELIMU -- the five-year education plan, set up from the printed rate card and sold to one client.
 #
-# Authored 2026-10-15. Real REST API, real Authentik token, the way seed-dev-data.sh works.
+# Authored 2026-10-15. Real REST API, real sign-in token, the way seed-dev-data.sh works.
 #
 # THE RATE CARD, as printed ("Muda wa Mkataba wa Bima: MIAKA MITANO"):
 #

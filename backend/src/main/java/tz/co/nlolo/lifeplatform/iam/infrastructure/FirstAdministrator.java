@@ -8,7 +8,6 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
-import tz.co.nlolo.lifeplatform.OwnSignIn;
 import tz.co.nlolo.lifeplatform.iam.application.BuiltInRoles;
 import tz.co.nlolo.lifeplatform.login.api.LoginAdministration;
 
@@ -30,7 +29,6 @@ import java.util.UUID;
  * Not {@code staff.admin}: that is a dev test user's name, and smoke.sh fails a release where one exists.
  */
 @Component
-@OwnSignIn.InUse
 class FirstAdministrator implements ApplicationRunner {
 
     static final String USERNAME = "platform.admin";

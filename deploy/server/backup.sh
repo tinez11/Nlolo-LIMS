@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Both databases and every document, then a copy off the server (2026-10-13, deployment pilot §4; native since
+# The database and every document, then a copy off the server (2026-10-13, deployment pilot §4; native since
 # 2026-11-20, ticket 10 of .scratch/authentik-cutover). Nightly from cron and before every release.
 #
-# Authentik's database is backed up WITH the platform's (Keycloak's until 2026-11-20), and restoring one without the
-# other is how you get policies whose owners cannot sign in: logins live in Authentik, with the party_id that ties
-# each to its record here.
+# Logins live in the platform's own database since 2026-12-01 (the login schema, .scratch/own-java-login), so one dump
+# holds both: a restore can no longer bring back policies whose owners cannot sign in. Keycloak's and then Authentik's
+# separate database is gone. The sign-in's token keys in that dump are encrypted with LOGIN_KEY_ENCRYPTION_KEY: keep
+# that setting with the backups, or a restored server cannot sign anyone in (DEPLOYMENT-GUIDE.md, "Lost the
+# key-encryption key").
 #
 # Usage: ./backup.sh [label]      prints the backup directory on its last line
 set -euo pipefail
@@ -19,8 +21,6 @@ mkdir -p "$DIR"
 # The deploy user writes the dumps into its own folder; only the reading needs postgres.
 # shellcheck disable=SC2024
 sudo -u postgres pg_dump -Fc lifeplatform > "$DIR/lifeplatform.dump"
-# shellcheck disable=SC2024
-sudo -u postgres pg_dump -Fc authentik > "$DIR/authentik.dump"
 
 # The documents, straight off the object store's own data directory: SeaweedFS keeps them as its volume files, and a
 # file-level copy restores without needing the S3 API up.

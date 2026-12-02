@@ -3,7 +3,6 @@ package tz.co.nlolo.lifeplatform.iam.infrastructure;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.oauth2.server.authorization.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,8 +29,6 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
-import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
-import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import tz.co.nlolo.lifeplatform.payment.infrastructure.MobileMoneyHmacFilter;
 
@@ -39,19 +36,12 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * JWT resource server for the one sign-in, Authentik's {@code lifeplatform} provider (one for everyone since
- * 2026-11-06, four Keycloak realms before -- see docs/04-api-contracts.md §3; Authentik since 2026-11-19). Each request
- * acts in one workspace (see {@link Workspace}) and gets that workspace's synthetic ROLE_REALM_<X> authority -- the names
- * every @PreAuthorize already reads. Job roles are never authorities (see authoritiesFor below).
+ * JWT resource server for the one sign-in -- our own, inside this backend (2026-12-01, .scratch/own-java-login; one
+ * sign-in for everyone since 2026-11-06, four Keycloak realms before, Authentik from 2026-11-19 until our own). Each
+ * request acts in one workspace (see {@link Workspace}) and gets that workspace's synthetic ROLE_REALM_<X> authority --
+ * the names every @PreAuthorize already reads. Job roles are never authorities (see authoritiesFor below).
  *
- * Decoders are constructed lazily (see lazyDecoder below): NimbusJwtDecoder.
- * withIssuerLocation(...).build() makes an EAGER HTTP call to the issuer's
- * OIDC discovery endpoint. If that ran at bean-creation time, the whole app
- * context would fail to start whenever the sign-in server is not answering yet
- * when the backend boots (it starts in parallel with it, in dev and on the server)
- * -- exactly the kind of boot-time crash M0's Task 10 had to fix once already
- * for a different dependency. Deferring the discovery call to first actual
- * token validation avoids re-introducing that failure mode.
+ * <p>Tokens are checked with the sign-in's own keys, in process: no discovery call, nothing to wait for at start-up.
  */
 @Configuration
 @EnableWebSecurity
@@ -60,14 +50,9 @@ public class SecurityConfig {
 
     @Bean
     public AuthenticationManagerResolver<HttpServletRequest> issuerAuthenticationManagerResolver(
-            @Value("${app.security.issuer}") String issuer, @Value("${app.security.audience}") String audience,
-            @Value("${app.login.issuer}") String ownIssuer, ObjectProvider<JWKSource<SecurityContext>> ownKeys) {
-        // Our own sign-in (2026-12-01): when the tokens are this backend's own, they are checked with its own keys in
-        // process -- no discovery call, nothing to wait for at start-up. Otherwise (Authentik, until the cut-over)
-        // the issuer is asked for its keys over the network, lazily.
-        JwtDecoder decoder = issuer.equals(ownIssuer) && ownKeys.getIfAvailable() != null
-            ? ownDecoder(ownKeys.getIfAvailable(), issuer, audience)
-            : lazyDecoder(issuer, audience);
+            @Value("${app.login.issuer}") String issuer, @Value("${app.login.client-id}") String audience,
+            JWKSource<SecurityContext> keys) {
+        JwtDecoder decoder = ownDecoder(keys, issuer, audience);
         // Per request, because the authorities depend on the request's X-Workspace header. The decoder -- and with it
         // the issuer check that refuses a token from any other realm -- is shared.
         return request -> {
@@ -94,37 +79,7 @@ public class SecurityConfig {
             new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, aud -> aud != null && aud.contains(audience)));
     }
 
-    static JwtDecoder lazyDecoder(String issuer, String audience) {
-        return new JwtDecoder() {
-            private volatile JwtDecoder delegate;
-
-            @Override
-            public Jwt decode(String token) {
-                JwtDecoder current = delegate;
-                if (current == null) {
-                    synchronized (this) {
-                        current = delegate;
-                        if (current == null) {
-                            // withIssuerLocation(...).build() installs only the timestamp check: a token signed with
-                            // the provider's key but naming any other issuer would pass. The issuer is checked here
-                            // (2026-11-19, step 0 of the Authentik migration; SecurityConfigDecoderTest).
-                            // The audience too (2026-11-19, Authentik cut-over ticket 01): every application of the same
-                            // Authentik signs with keys this backend trusts, so the token must be meant for the console.
-                            NimbusJwtDecoder built = NimbusJwtDecoder.withIssuerLocation(issuer).build();
-                            built.setJwtValidator(validator(issuer, audience));
-                            current = delegate = built;
-                        }
-                    }
-                }
-                return current.decode(token);
-            }
-        };
-    }
-
-    /**
-     * The workspaces the token holds: Authentik's {@code roles} claim (2026-11-19), the person's workspace groups and
-     * nothing else -- the provider's mapping filters out Authentik's own groups.
-     */
+    /** The workspaces the token holds: its {@code roles} claim, the login's workspaces and nothing else. */
     static List<String> workspaceRoles(Jwt jwt) {
         if (!(jwt.getClaims().get("roles") instanceof Collection<?> roles)) return List.of();
         return roles.stream().filter(String.class::isInstance).map(String.class::cast).toList();
@@ -164,17 +119,6 @@ public class SecurityConfig {
      * {@code @Qualifier} wiring above was designed to avoid -- confirmed via {@code ModularityTests}
      * after this change, not assumed.
      */
-    /**
-     * Reads a sign-in token everywhere except the {@code /internal/} paths (2026-11-19, Authentik cut-over ticket 05).
-     * Authentik calls those with a bearer secret of their own, which each endpoint checks; read as a sign-in token it
-     * failed as a JWT and every call was refused with 401 before reaching the endpoint. Those paths are permitted
-     * below and kept off the public address by Caddy.
-     */
-    static BearerTokenResolver bearerTokenResolver() {
-        DefaultBearerTokenResolver standard = new DefaultBearerTokenResolver();
-        return request -> request.getServletPath().startsWith("/internal/") ? null : standard.resolve(request);
-    }
-
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
@@ -228,15 +172,6 @@ public class SecurityConfig {
                 // it is a differently-authenticated one. Scoped to the exact path, never a
                 // prefix wildcard.
                 .requestMatchers(HttpMethod.POST, MobileMoneyHmacFilter.CALLBACK_PATH).permitAll()
-                // Authentik saying a password changed, so the person is texted (2026-11-06; Authentik since 2026-11-19):
-                // its own bearer secret, checked by PasswordChangedController before anything happens. Literal paths
-                // rather than the controllers' constants, which would make iam depend on omnichannel internals.
-                .requestMatchers(HttpMethod.POST, "/internal/password-changed").permitAll()
-                // Authentik asking for a staff sign-in code to be texted (2026-11-14; Authentik since 2026-11-19): its
-                // own bearer secret, checked by StaffSignInCodeController before anything happens.
-                .requestMatchers(HttpMethod.POST, "/internal/staff-sign-in-code/sms").permitAll()
-                // Could a code be sent now? Asked by Authentik before the code step (2026-11-19); same secret.
-                .requestMatchers(HttpMethod.POST, "/internal/staff-sign-in-code/check").permitAll()
                 // The public quote link (2026-11-02): open to anyone by design, and guarded inside instead -- a
                 // Turnstile-checked visit, a signed visit token for pricing, rate limits, and the deployment's own
                 // insurer as the tenant (omnichannel PublicAccess). Exact paths, never a /public/** prefix, so a
@@ -254,7 +189,6 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/public/applications").permitAll()
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth2 -> oauth2
-                .bearerTokenResolver(bearerTokenResolver())
                 .authenticationManagerResolver(issuerAuthenticationManagerResolver))
             .addFilterBefore(mobileMoneyHmacFilter, BearerTokenAuthenticationFilter.class)
             .addFilterAfter(new WorkspaceFilter(objectMapper), BearerTokenAuthenticationFilter.class)

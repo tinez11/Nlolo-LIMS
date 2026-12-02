@@ -8,7 +8,7 @@ and the code win.
 ## 1. What it is
 
 One single-page app that serves **three consoles**, one per workspace, behind **one sign-in** at `/` (2026-11-06:
-one sign-in for everyone, Authentik since 2026-11-19; one Keycloak realm per console before). A workspace is a group on the
+one sign-in for everyone, our own in the backend since 2026-12-01, Authentik from 2026-11-19; one Keycloak realm per console before). A workspace is a group on the
 account; after sign-in `/` opens the account's only workspace, offers a choice when it holds two (an agent who is
 also a policyholder), or says it has no access yet.
 
@@ -79,7 +79,7 @@ URL /staff/policies/POL-1
   realm's `lifeplatform-spa` client (public, PKCE). `RequireWorkspace` sends an account that lacks a workspace back to
   `/`; the account card offers "Switch to …" when it holds another. Every request carries `X-Workspace` from the URL
   prefix, which the backend turns into exactly one `ROLE_REALM_*`. Tokens live **in memory only**; `sessionStorage`
-  holds just the one-time PKCE verifier. Every page load therefore re-authenticates silently against Authentik's
+  holds just the one-time PKCE verifier. Every page load therefore re-authenticates silently against the sign-in's
   session cookie.
 - **The data router** (`createBrowserRouter`) is what lets `UnsavedGuard` block navigation away from a half-filled form.
 
@@ -162,7 +162,7 @@ of the same name.
 
 - **Vitest** (`npm test`): about 190 test files beside the code they cover -- schemas, gates, stores, components and
   pages, in jsdom, with MSW or stubbed stores. No backend needed.
-- **Playwright** (`npm run test:e2e`): about 60 specs against the real stack and a real Authentik sign-in -- 57
+- **Playwright** (`npm run test:e2e`): about 60 specs against the real stack and the real sign-in -- 57
   `staff-*` and 4 `agents-*`. **The customer portal has no end-to-end spec.** Logins are saved per role under
   `e2e/.auth/` by the `auth*.setup.ts` projects. An axe accessibility baseline lives in `e2e/a11y-baseline.json`.
 

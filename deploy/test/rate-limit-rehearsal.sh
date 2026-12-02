@@ -20,20 +20,19 @@ sed -i 's/\r$//' /tmp/server/*.sh /tmp/server/versions.env
 bash /tmp/server/install-caddy.sh --build-to /tmp/bin
 CADDY=/tmp/bin/caddy
 
-# Stub upstreams: the backend (8080) and Authentik (9000) each answer 200 "ok".
+# Stub upstream: the backend (8080), which serves the API and the sign-in alike, answers 200 "ok".
 "$CADDY" respond --listen 127.0.0.1:8080 --body ok >/dev/null 2>&1 &
-"$CADDY" respond --listen 127.0.0.1:9000 --body ok >/dev/null 2>&1 &
 mkdir -p /opt/platform/current/console
 echo '<div id="root"></div>' > /opt/platform/current/console/index.html
 
 sed 's/\r$//' /repo/deploy/web/Caddyfile > /tmp/Caddyfile
-APP=app.rehearsal.test; AUTH=auth.rehearsal.test
+APP=app.rehearsal.test
 FAILED=0
 fail() { echo "FAIL: $*" >&2; FAILED=1; }
 
 start_caddy() {   # start_caddy <RATE_LIMIT_EXEMPT value>
   if [ -n "${CADDY_PID:-}" ]; then kill "$CADDY_PID"; wait "$CADDY_PID" 2>/dev/null || true; fi
-  APP_DOMAIN=$APP AUTH_DOMAIN=$AUTH ACME_EMAIL=ops@rehearsal.test RATE_LIMIT_EXEMPT="$1" \
+  APP_DOMAIN=$APP ACME_EMAIL=ops@rehearsal.test RATE_LIMIT_EXEMPT="$1" \
     CADDY_GLOBAL_OPTIONS=$'local_certs\n\tskip_install_trust' \
     "$CADDY" run --config /tmp/Caddyfile --adapter caddyfile >/tmp/caddy.log 2>&1 &
   CADDY_PID=$!
@@ -67,14 +66,14 @@ expect_never() {   # expect_never <label> <count> <host> <curl args...>
   done
 }
 
-SIGNIN=(-X POST "https://$AUTH/api/v3/flows/executor/lifeplatform-sign-in/")
+SIGNIN=(-X POST "https://$APP/login")
 
 echo "-- nothing exempt (the release's placeholder)"
 start_caddy 192.0.2.255/32
 expect_never "console files" 700 "$APP" "https://$APP/"
-expect_never "token endpoint" 100 "$AUTH" -X POST "https://$AUTH/application/o/token/"
-expect_limit "signin" 60 "$AUTH" "${SIGNIN[@]}"
-headers=$(curl -sk -D - -o /tmp/body --resolve "$AUTH:443:127.0.0.1" "${SIGNIN[@]}")
+expect_never "token endpoint" 100 "$APP" -X POST "https://$APP/oauth2/token"
+expect_limit "signin" 60 "$APP" "${SIGNIN[@]}"
+headers=$(curl -sk -D - -o /tmp/body --resolve "$APP:443:127.0.0.1" "${SIGNIN[@]}")
 grep -qi '^retry-after:' <<<"$headers" || fail "signin 429 has no Retry-After"
 grep -qi '^content-type: text/plain' <<<"$headers" || fail "signin 429 is not text/plain"
 grep -q 'Too many requests from your network. Wait a minute and try again.' /tmp/body || fail "signin 429 words"
@@ -87,13 +86,13 @@ grep -q '"errorCode":"RATE_LIMITED"' /tmp/body || fail "api 429 body: $(cat /tmp
 
 echo "-- this address exempt, second in a two-entry list (the setting is space-separated)"
 start_caddy "192.0.2.1/32 127.0.0.1/32"
-expect_never "signin, exempt" 100 "$AUTH" "${SIGNIN[@]}"
+expect_never "signin, exempt" 100 "$APP" "${SIGNIN[@]}"
 expect_never "api, exempt" 700 "$APP" "https://$APP/api/policies"
 expect_limit "public, exempt address still limited" 30 "$APP" "https://$APP/api/public/products"
 
 echo "-- RATE_LIMIT_EXEMPT unset: the Caddyfile's own default"
 kill "$CADDY_PID"; wait "$CADDY_PID" 2>/dev/null || true
-APP_DOMAIN=$APP AUTH_DOMAIN=$AUTH ACME_EMAIL=ops@rehearsal.test CADDY_GLOBAL_OPTIONS=$'local_certs\n\tskip_install_trust' \
+APP_DOMAIN=$APP ACME_EMAIL=ops@rehearsal.test CADDY_GLOBAL_OPTIONS=$'local_certs\n\tskip_install_trust' \
   "$CADDY" validate --config /tmp/Caddyfile --adapter caddyfile >/tmp/validate.log 2>&1 \
   || { cat /tmp/validate.log >&2; fail "the Caddyfile does not validate with RATE_LIMIT_EXEMPT unset"; }
 

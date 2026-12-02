@@ -2,8 +2,8 @@
 # Ships a version (2026-10-13, deployment pilot §8; native under systemd since 2026-11-20, ticket 10 of
 # .scratch/authentik-cutover). Runs on the developer's machine:
 #   1. refuses a dirty tree or an existing tag, then tags HEAD -- so a released version names an exact commit
-#   2. builds the backend (a jar) and the console (static files) here: both are the same on any machine. Authentik is
-#      built on the server instead (install-authentik.sh), because what it compiles must match the server's system
+#   2. builds the backend (a jar, the sign-in inside it since 2026-12-01) and the console (static files) here: both
+#      are the same on any machine
 #   3. copies the release and the server scripts over, and runs remote-release.sh there
 #
 # The tag is NOT pushed: it is pushed once the release is known good, which the last line reminds you of.
@@ -28,7 +28,6 @@ git diff --quiet && git diff --cached --quiet || {
 if git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then
   echo "Tag $VERSION already exists -- pick the next version." >&2; exit 1
 fi
-[ -n "${AUTH_DOMAIN:-}" ] || { echo "AUTH_DOMAIN is empty in deploy/release.env" >&2; exit 1; }
 # The reset page checks visitors with it; without it the console would ship Cloudflare's always-pass test key.
 [ -n "${TURNSTILE_SITE_KEY:-}" ] || { echo "TURNSTILE_SITE_KEY is empty in deploy/release.env" >&2; exit 1; }
 
@@ -38,8 +37,8 @@ echo "== building $VERSION"
   cd frontend
   npm ci --silent
   npm run generate:api
-  # Compiled into the console: Authentik's issuer (trailing slash included), the client, the Turnstile site key.
-  VITE_AUTH_ISSUER="https://$AUTH_DOMAIN/application/o/lifeplatform/" \
+  # Compiled into the console: the client and the Turnstile site key. The sign-in's issuer is the console's own
+  # address (2026-12-01), which the console reads from the page it is on, so no address is compiled in.
   VITE_AUTH_CLIENT_ID=lifeplatform-spa \
   VITE_TURNSTILE_SITE_KEY="$TURNSTILE_SITE_KEY" \
   VITE_API_BASE_URL=/api \
@@ -51,7 +50,7 @@ git tag "$VERSION"
 echo "== staging"
 STAGE=deploy/.stage
 R="$STAGE/incoming/$VERSION"
-rm -rf "$STAGE"; mkdir -p "$R/scripts" "$R/server" "$R/authentik/blueprints"
+rm -rf "$STAGE"; mkdir -p "$R/scripts" "$R/server"
 # The release itself, installed on the server as /opt/platform/releases/<version>.
 cp backend/target/lifeplatform.jar "$R/"
 cp -r frontend/dist "$R/console"
@@ -61,10 +60,6 @@ cp -r backend/infra/postgres/init "$R/postgres-init"
 cp -r backend/mock-mobile-money "$R/mock-mobile-money"
 cp -r deploy/server/systemd "$R/server/systemd"
 cp deploy/web/Caddyfile "$R/server/Caddyfile"
-# The production blueprint and the brand's images. Never the dev blueprint: its test users have passwords everyone
-# knows (smoke.sh fails a release if one exists anyway).
-cp deploy/authentik/blueprints/production/*.yaml "$R/authentik/blueprints/"
-cp -r deploy/authentik/branding "$R/authentik/branding"
 # The scripts the operator runs, in ~/platform.
 cp deploy/server/*.sh deploy/server/versions.env "$STAGE/"
 # A Windows checkout's CRLF makes every one of these unrunnable on the server, with "not found" as the only clue.

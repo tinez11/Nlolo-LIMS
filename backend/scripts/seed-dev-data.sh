@@ -6,7 +6,7 @@
 # cession, GL journal entries and four reporting projections. Inserting a policy row directly
 # produces none of that, and the resulting "policy with no invoices" looks like a frontend bug.
 #
-# It is also the only artefact on this platform that proves a REAL Authentik-issued token works
+# It is also the only artefact on this platform that proves a REAL token from the sign-in works
 # against real endpoints -- every test fabricates its own JWT, so a broken claim mapper is
 # invisible to the whole suite. If this script 403s at its first call, the mappers are wrong.
 set -euo pipefail
@@ -513,9 +513,9 @@ JUNIOR_AGENT_JSON=$(api "$STAFF_FINANCE_TOKEN" POST "/agents" \
 JUNIOR_AGENT_ID=$(jsonval "$JUNIOR_AGENT_JSON" agentId)
 echo "juniorAgentId=$JUNIOR_AGENT_ID"
 
-echo "=== Step 4: Write party_id onto the Authentik logins (closes Task 8's open loop) ==="
-# Agents and customers sign in as the person their party_id names. The dev blueprint makes these logins without one,
-# because the parties only exist from Step 2 on. (Its users are `state: created`, so a re-apply leaves this alone.)
+echo "=== Step 4: Write party_id onto the dev logins (closes Task 8's open loop) ==="
+# Agents and customers sign in as the person their party_id names. dev-logins.sql makes these logins without one,
+# because the parties only exist from Step 2 on. (dev-logins.sql leaves an existing login alone, so a re-run keeps this.)
 set_party_id customer.owner "$OWNER_PARTY_ID"
 set_party_id customer.other "$OTHER_PARTY_ID"
 set_party_id agent.senior "$SENIOR_AGENT_PARTY_ID"

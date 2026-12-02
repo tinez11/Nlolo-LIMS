@@ -18,22 +18,23 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * A staff member's sign-in code, texted (2026-11-14, spec 2026-11-14-staff-sign-in-code-design.md). Authentik makes the
- * code and asks for it after the password (2026-11-19, the Authentik cut-over); the platform holds the phone and
- * language on the staff record, the wording -- the editable STAFF_SIGN_IN_CODE template -- and the caps. The code is
- * never logged and never kept: {@code sendSystemSms} records no message-log row.
+ * A staff member's sign-in code, texted (2026-11-14, spec 2026-11-14-staff-sign-in-code-design.md). The sign-in makes the
+ * code and asks for it after the password (the login module's SignInSteps since 2026-12-01; Authentik from
+ * 2026-11-19); the platform holds the phone and language on the staff record, the wording -- the editable
+ * STAFF_SIGN_IN_CODE template -- and the caps. The code is never logged and never kept: {@code sendSystemSms} records
+ * no message-log row.
  *
- * <p>Whether to ask for a code at all is Authentik's flow, under the STAFF_SIGN_IN_CODE switch; production refuses to
+ * <p>Whether to ask for a code at all is the sign-in's, under the STAFF_SIGN_IN_CODE switch; production refuses to
  * start with it off (ProductionSettingsGuard).
  *
  * <p>The caps -- {@link #MAX_PER_HOUR} an hour and one a minute, per person -- are held in memory, as the public quote's
- * are (one backend in the pilot): a restart only forgets recent sends. Keycloak ended the attempt after three wrong
- * codes; Authentik instead slows each retry, and these caps stop a stream of texts.
+ * are (one backend in the pilot): a restart only forgets recent sends. They stop a stream of texts; the code page
+ * itself spends a code after three wrong tries (SignInCodePage).
  */
 @Service
 public class StaffSignInCodes {
 
-    /** What Authentik is told: texted; no phone to text; too many codes lately; or the gateway did not take it. */
+    /** What the sign-in is told: texted; no phone to text; too many codes lately; or the gateway did not take it. */
     public enum Result { SENT, NO_PHONE, TOO_MANY, NOT_SENT }
 
     static final String TEMPLATE = "STAFF_SIGN_IN_CODE";
@@ -59,8 +60,8 @@ public class StaffSignInCodes {
 
     /**
      * In the tenant already set from the request: the staff member's own. {@code loginPhone} is the {@code phone} on
-     * the Authentik login, set when it was made on the server (deploy/server/add-user.sh --phone): the first
-     * administrator has no staff record until their first sign-in, and without it nobody could sign in to give anyone a
+     * the login itself, set when it was made (FIRST_ADMIN_PHONE, or deploy/server/add-user.sh --phone): the
+     * first administrator has no staff record until their first sign-in, and without it nobody could sign in to give anyone a
      * phone. The staff record's phone wins whenever there is one; a login phone that is not a phone number is ignored.
      */
     public Result send(UUID userId, String code, String loginPhone) {
@@ -91,7 +92,7 @@ public class StaffSignInCodes {
 
     /**
      * Why a code could not be sent now -- no phone, or over a cap -- or empty when it could. Asked before the code step
-     * (2026-11-19), because Authentik's code pages do not show a refused send; asking never counts as a send.
+     * (2026-11-19), so the code page can say why no code came; asking never counts as a send.
      */
     public Optional<Result> refusal(UUID userId, String loginPhone) {
         if (staff.phoneOf(userId).orElse(asPhone(loginPhone)) == null) return Optional.of(Result.NO_PHONE);

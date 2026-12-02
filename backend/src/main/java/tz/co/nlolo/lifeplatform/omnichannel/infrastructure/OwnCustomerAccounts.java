@@ -1,7 +1,6 @@
 package tz.co.nlolo.lifeplatform.omnichannel.infrastructure;
 
 import org.springframework.stereotype.Component;
-import tz.co.nlolo.lifeplatform.OwnSignIn;
 import tz.co.nlolo.lifeplatform.login.api.LoginAdministration;
 import tz.co.nlolo.lifeplatform.omnichannel.api.PortalAccessRefusedException;
 import tz.co.nlolo.lifeplatform.omnichannel.application.CustomerAccounts;
@@ -14,7 +13,6 @@ import java.util.UUID;
  * share. The id returned and passed back is the login's id, the token's {@code sub}.
  */
 @Component
-@OwnSignIn.InUse
 class OwnCustomerAccounts implements CustomerAccounts {
 
     private static final String WORKSPACE = "customer";

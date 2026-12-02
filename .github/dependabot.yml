@@ -1,0 +1,19 @@
+# Dependabot (2026-12-01, ticket 12 of .scratch/own-java-login). The sign-in now lives in our own backend, so a
+# vulnerable library in it is ours to notice: GitHub raises an ALERT for every known-vulnerable dependency in the
+# backend's Maven build and the console's npm packages.
+#
+# ALERTS ONLY, no automatic pull requests (the user's choice): open-pull-requests-limit 0 turns version-update PRs off,
+# and "Dependabot security updates" stays off in the repository's settings. The switch that turns the alerts on is in
+# the repository too, not here: Settings > Code security > Dependabot alerts (with the dependency graph).
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Nlolo Hazina -- a unit-linked product, its three funds and one real policy, configured in the dev platform for a demo.
 //
-// Authored 2026-10-23. Like malengo-demo.sh it speaks the REAL REST API with REAL Authentik tokens, each step as the
+// Authored 2026-10-23. Like malengo-demo.sh it speaks the REAL REST API with REAL sign-in tokens, each step as the
 // role that would click it: finance proposes fund prices, the admin (a second person) approves them, an agent opens
 // the case, a senior underwriter assesses, an underwriter decides, staff request the premium on the mock rail.
 //

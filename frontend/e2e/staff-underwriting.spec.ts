@@ -328,7 +328,7 @@ test.describe('staff underwriting', () => {
   });
 
   test('a postponed case is not finished: further evidence re-decides it', async ({ page }) => {
-    // Two sessions and four reloads, each a silent sign-in through Authentik (about 3s idle, against Keycloak's well
+    // Two sessions and four reloads, each a silent sign-in (about 3s idle under Authentik, against Keycloak's well
     // under one): past the one-sign-in budget since ticket 09 of .scratch/authentik-cutover.
     test.slow();
     // POSTPONED is the engine's way of saying "come back with more evidence", and the UI used

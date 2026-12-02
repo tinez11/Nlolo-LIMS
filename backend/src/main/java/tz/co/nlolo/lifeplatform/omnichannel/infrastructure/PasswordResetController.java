@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 
 /**
  * The public /reset page's calls (2026-11-19, Authentik cut-over ticket 07): ask for a code for a phone number, then
- * exchange the right code for Authentik's one-time recovery link. No login: each call carries a visit, started once
+ * exchange the right code for the sign-in's one-time recovery link. No login: each call carries a visit, started once
  * Turnstile passed (POST /public/visits, shared with the quote link), and the tenant is this deployment's configured
  * insurer, never one from the request. Works with the quote link switched off.
  */

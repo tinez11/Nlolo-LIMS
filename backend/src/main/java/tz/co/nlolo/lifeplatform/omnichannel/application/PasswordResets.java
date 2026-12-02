@@ -21,8 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * "Forgot your password?" for agents and customers (2026-11-19, Authentik cut-over ticket 07): the platform's public
  * /reset page. The person types their phone number; a six-digit code is texted to the phone on their client record;
- * they type it on the same page, and the browser is sent to Authentik's one-time recovery link to choose a new
- * password. The link is never texted.
+ * they type it on the same page, and the browser is sent to the sign-in's one-time recovery link to choose a new
+ * password (our own sign-in's /login/reset since 2026-12-01; Authentik's before). The link is never texted.
  *
  * <p>Keycloak's ResetCodes rules, moved here: the code lasts {@link #VALID}, {@link #MAX_TRIES} wrong tries spend it,
  * and a number gets at most {@link #MAX_PER_HOUR} codes an hour, one a minute. Nothing tells a number with a login from

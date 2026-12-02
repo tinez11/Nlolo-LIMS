@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers
 @AutoConfigureMockMvc
 @SpringBootTest(classes = Application.class, properties = {
-    "app.security.issuer=http://localhost:5173", "app.login.issuer=http://localhost:5173",
+    "app.login.issuer=http://localhost:5173",
     "app.staff-sign-in-code.enabled=true"})
 class SignInCodeIntegrationTest {
 

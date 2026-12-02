@@ -12,7 +12,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // Same-package test: SecurityConfig.authoritiesFor is package-private.
-// Authentik (2026-11-19): the workspaces arrive in a plain `roles` claim; job roles never become authorities -- the
+// Since Authentik (2026-11-19), and in our own sign-in: the workspaces arrive in a plain `roles` claim; job roles never become authorities -- the
 // platform's iam tables hold them, and the token's job_roles claim is read once, at a staff member's first sign-in.
 class SecurityConfigTest {
 

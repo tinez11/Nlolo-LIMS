@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Malengo -- the savings plan, configured in the dev platform so it can be shown on screen.
 #
-# Authored 2026-10-15 for a product demo. It speaks the REAL REST API with a REAL Authentik token,
+# Authored 2026-10-15 for a product demo. It speaks the REAL REST API with a REAL sign-in token,
 # the same way seed-dev-data.sh does, so what appears in the console went in the way a person's
 # clicks would -- not by writing rows behind the application's back.
 #

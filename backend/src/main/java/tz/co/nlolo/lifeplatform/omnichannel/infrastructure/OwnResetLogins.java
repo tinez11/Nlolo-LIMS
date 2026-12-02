@@ -1,7 +1,6 @@
 package tz.co.nlolo.lifeplatform.omnichannel.infrastructure;
 
 import org.springframework.stereotype.Component;
-import tz.co.nlolo.lifeplatform.OwnSignIn;
 import tz.co.nlolo.lifeplatform.login.api.LoginAdministration;
 import tz.co.nlolo.lifeplatform.omnichannel.application.ResetLogins;
 
@@ -14,7 +13,6 @@ import java.util.UUID;
  * own: on the console's address, once, for 15 minutes.
  */
 @Component
-@OwnSignIn.InUse
 class OwnResetLogins implements ResetLogins {
 
     private final LoginAdministration logins;

@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @Testcontainers
 @SpringBootTest(classes = Application.class, properties = {
-    "app.security.issuer=http://localhost:5173", "app.login.issuer=http://localhost:5173"})
+    "app.login.issuer=http://localhost:5173"})
 class LoginAdministrationIntegrationTest {
 
     @Container

@@ -80,7 +80,7 @@ class PortalAccessIntegrationTest {
     private static final UUID TENANT = UUID.randomUUID();
     private static final LocalDate TODAY = LocalDate.now(ZoneId.of("Africa/Dar_es_Salaam"));
 
-    /** The sign-in system (Authentik), as the platform asks things of it. */
+    /** The sign-in (the login module), as the platform asks things of it. */
     static class Recording implements CustomerAccounts {
         final List<String> calls = new ArrayList<>();
         @Override public String create(String username, String email, String displayName, UUID tenantId, UUID partyId) {

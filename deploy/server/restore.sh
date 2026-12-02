@@ -5,9 +5,9 @@
 # live. That is the go-live and monthly check, and it is the whole point: a backup nobody has ever restored is a
 # file, not a backup.
 #
-# Without --scratch the live databases and documents are REPLACED. The backend and Authentik stop first, so nothing
-# writes while the data underneath it changes, and start again after. lifeplatform and authentik go back together:
-# one without the other leaves logins that point at records that are not there, or records nobody can sign in to.
+# Without --scratch the live database and documents are REPLACED. The backend stops first, so nothing writes while the
+# data underneath it changes, and starts again after. Logins are in the same database since 2026-12-01 (the login
+# schema, .scratch/own-java-login), so they always go back together with the records they point at.
 #
 # Usage: ./restore.sh <backups/STAMP> [--scratch]
 set -euo pipefail
@@ -16,9 +16,10 @@ cd "$(dirname "$0")"
 
 DIR="${1:?Usage: ./restore.sh <backups/STAMP> [--scratch]}"
 [ -f "$DIR/lifeplatform.dump" ] || { echo "$DIR has no lifeplatform.dump" >&2; exit 1; }
-# A backup made before the Authentik cut-over holds keycloak.dump instead, and cannot bring the sign-in back.
-[ "${2:-}" = "--scratch" ] || [ -f "$DIR/authentik.dump" ] \
-  || { echo "$DIR has no authentik.dump -- it predates Authentik and would restore logins nobody can use" >&2; exit 1; }
+# A backup made before 2026-12-01 kept its logins in a separate keycloak.dump or authentik.dump, and its platform dump
+# has no login schema: restoring it would leave today's logins pointing at that day's records.
+[ "${2:-}" = "--scratch" ] || sudo -u postgres pg_restore -l < "$DIR/lifeplatform.dump" | grep -q " SCHEMA - login " \
+  || { echo "$DIR predates the platform's own sign-in (no login schema) and would restore records without their logins" >&2; exit 1; }
 
 if [ "${2:-}" = "--scratch" ]; then
   psql_ -q -c "DROP DATABASE IF EXISTS restore_check" -c "CREATE DATABASE restore_check"
@@ -36,11 +37,9 @@ echo "This REPLACES the live databases and documents with $DIR."
 read -r -p "Type RESTORE to continue: " answer
 [ "$answer" = "RESTORE" ] || { echo "Cancelled."; exit 1; }
 
-sudo systemctl stop platform-backend authentik-server authentik-worker
-for db in lifeplatform authentik; do
-  echo "restoring $db"
-  sudo -u postgres pg_restore -d "$db" --clean --if-exists < "$DIR/$db.dump"
-done
+sudo systemctl stop platform-backend
+echo "restoring lifeplatform"
+sudo -u postgres pg_restore -d lifeplatform --clean --if-exists < "$DIR/lifeplatform.dump"
 
 if [ -f "$DIR/objects.tar.gz" ]; then
   echo "restoring documents"
@@ -52,5 +51,5 @@ if [ -f "$DIR/objects.tar.gz" ]; then
   sudo systemctl start seaweedfs
 fi
 
-sudo systemctl start authentik-server authentik-worker platform-backend
+sudo systemctl start platform-backend
 echo "Restored $DIR. Run ./smoke.sh once the backend is healthy (./status.sh shows it)."

@@ -18,7 +18,7 @@ DAY_AND_A_QUARTER=108000   # 30 hours: a nightly backup that is late, not merely
 
 check_services() {
   local unit down=()
-  for unit in "$PG_SERVICE" seaweedfs platform-mock-mobile-money authentik-server authentik-worker platform-backend caddy; do
+  for unit in "$PG_SERVICE" seaweedfs platform-mock-mobile-money platform-backend caddy; do
     systemctl is-active --quiet "$unit" || down+=("$unit")
   done
   [ ${#down[@]} = 0 ] || echo "stopped: ${down[*]}"
@@ -38,11 +38,11 @@ check_backend() {
 check_site() {
   local k="" bad=() code
   [ -n "${CADDY_GLOBAL_OPTIONS:-}" ] && k="-k"
-  local r=(--resolve "$APP_DOMAIN:443:127.0.0.1" --resolve "$AUTH_DOMAIN:443:127.0.0.1")
+  local r=(--resolve "$APP_DOMAIN:443:127.0.0.1")
   # shellcheck disable=SC2086
   curl -s -m 15 $k "${r[@]}" "https://$APP_DOMAIN/" | grep -q '<div id="root"' || bad+=("console")
   # shellcheck disable=SC2086
-  code="$(curl -s -m 15 $k "${r[@]}" -o /dev/null -w '%{http_code}' "https://$AUTH_DOMAIN/if/flow/lifeplatform-sign-in/")"
+  code="$(curl -s -m 15 $k "${r[@]}" -o /dev/null -w '%{http_code}' "https://$APP_DOMAIN/login")"
   [ "$code" = 200 ] || bad+=("sign-in page ($code)")
   [ ${#bad[@]} = 0 ] || echo "site not answering: ${bad[*]}"
 }
@@ -73,7 +73,8 @@ check_certificates() {
   # A rehearsal (CADDY_GLOBAL_OPTIONS set, e.g. local_certs) signs with Caddy's own CA, whose certificates last hours,
   # not months: there is no renewal to watch.
   [ -z "${CADDY_GLOBAL_OPTIONS:-}" ] || return 0
-  for d in "$APP_DOMAIN" "$AUTH_DOMAIN"; do
+  # One address since 2026-12-01 (the sign-in moved onto it); a loop still, so a second name is one word to add.
+  for d in $APP_DOMAIN; do
     end="$(echo | openssl s_client -connect 127.0.0.1:443 -servername "$d" 2>/dev/null \
            | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)"
     if [ -z "$end" ]; then bad+=("$d unreadable"); continue; fi

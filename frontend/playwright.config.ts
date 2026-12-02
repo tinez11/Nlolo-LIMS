@@ -24,7 +24,7 @@ export default defineConfig({
   testDir: './e2e',
   // Fails the run at once, with the fix, when the dev token endpoint can't mint a token (e2e/globalSetup.ts).
   globalSetup: './e2e/globalSetup.ts',
-  // Auth is a real redirect chain through an external IdP; give it room. 90 seconds since Authentik (2026-11-23): its
+  // Auth is a real redirect chain through the sign-in; give it room. 90 seconds since Authentik (2026-11-23): its
   // silent sign-in costs about 3 seconds against Keycloak's under one, every page load makes one, and the sign-in setups
   // took 36-66 seconds on the first full run at two workers.
   timeout: 90_000,

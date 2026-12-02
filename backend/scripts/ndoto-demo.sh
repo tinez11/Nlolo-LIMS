@@ -2,7 +2,7 @@
 # Ndoto -- the fixed-term deposit, configured in the dev platform and sold to one client.
 #
 # Authored 2026-10-15 from the product owner's printed rate card ("Kiasi cha Uwekezaji na Faida").
-# It speaks the REAL REST API with a REAL Authentik token, the way seed-dev-data.sh does, so what
+# It speaks the REAL REST API with a REAL sign-in token, the way seed-dev-data.sh does, so what
 # appears in the console got there the way a person's clicks would.
 #
 # THE RATE CARD, exactly as printed:

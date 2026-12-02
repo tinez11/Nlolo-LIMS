@@ -16,15 +16,10 @@ class ProductionSettingsGuardTest {
         s.put("spring.datasource.password", "Zq8-real-db-password");
         s.put("minio.access-key", "platform-docs");
         s.put("minio.secret-key", "Lk2-real-object-store-secret");
-        s.put("app.authentik.api-token", "Ak9-real-authentik-api-token");
-        s.put("app.staff-sign-in-code.webhook-secret", "Sc2-real-sign-in-code-secret");
-        s.put("app.password-changed.webhook-secret", "Pc4-real-password-changed-secret");
         s.put("mobile-money.callback-hmac-secret", "Hm4-real-hmac-secret");
         s.put("communication.sms-gateway.live", "true");
         s.put("communication.sms-gateway.authorization", "Basic cmVhbA==");
         s.put("app.portal.url", "https://portal.example.tz/customers");
-        s.put("app.security.issuer", "https://login.example.tz/application/o/lifeplatform/");
-        s.put("app.authentik.public-url", "https://login.example.tz");
         // The reset page (Authentik cut-over, ticket 10) always needs these, whether or not the quote link is on.
         s.put("app.public-quote.turnstile.enabled", "true");
         s.put("app.public-quote.turnstile.secret", "0x4AAAAAAA-real-turnstile-secret");
@@ -76,37 +71,6 @@ class ProductionSettingsGuardTest {
         assertThat(ProductionSettingsGuard.problems(s::get)).hasSize(1);
     }
 
-    /** 2026-11-19 (Authentik cut-over, ticket 03): the backend's Authentik API token replaces the staff admin secret. */
-    @Test
-    void theDevAuthentikApiTokenOrNoneIsRefused() {
-        Map<String, String> s = realLooking();
-        s.put("app.authentik.api-token", "dev-only-authentik-api-token");
-        assertThat(ProductionSettingsGuard.problems(s::get)).containsExactly(
-            "app.authentik.api-token still holds the dev value");
-        s.remove("app.authentik.api-token");
-        assertThat(ProductionSettingsGuard.problems(s::get)).containsExactly("app.authentik.api-token is not set");
-    }
-
-    /** 2026-11-19 (Authentik cut-over, ticket 05): Authentik's sign-in code calls carry their own bearer secret. */
-    @Test
-    void theDevSignInCodeSecretOrNoneIsRefused() {
-        Map<String, String> s = realLooking();
-        s.put("app.staff-sign-in-code.webhook-secret", "dev-only-sign-in-code-secret");
-        assertThat(ProductionSettingsGuard.problems(s::get)).containsExactly(
-            "app.staff-sign-in-code.webhook-secret still holds the dev value");
-        s.remove("app.staff-sign-in-code.webhook-secret");
-        assertThat(ProductionSettingsGuard.problems(s::get))
-            .containsExactly("app.staff-sign-in-code.webhook-secret is not set");
-    }
-
-    /** 2026-11-19 (Authentik cut-over, ticket 06): the password-changed notices carry their own bearer secret. */
-    @Test
-    void theDevPasswordChangedSecretIsRefused() {
-        Map<String, String> s = realLooking();
-        s.put("app.password-changed.webhook-secret", "dev-only-password-changed-secret");
-        assertThat(ProductionSettingsGuard.problems(s::get)).containsExactly(
-            "app.password-changed.webhook-secret still holds the dev value");
-    }
 
     @Test
     void realLookingSettingsPass() {
@@ -118,12 +82,10 @@ class ProductionSettingsGuardTest {
         Map<String, String> s = realLooking();
         s.put("spring.datasource.password", "devapppassword");
         s.put("minio.secret-key", "minioadmin");
-        s.put("app.authentik.api-token", "dev-only-authentik-api-token");
         s.put("mobile-money.callback-hmac-secret", "dev-only-placeholder-secret");
         assertThat(ProductionSettingsGuard.problems(s::get)).containsExactlyInAnyOrder(
             "spring.datasource.password still holds the dev value",
             "minio.secret-key still holds the dev value",
-            "app.authentik.api-token still holds the dev value",
             "mobile-money.callback-hmac-secret still holds the dev value");
     }
 
@@ -133,13 +95,13 @@ class ProductionSettingsGuardTest {
         s.remove("spring.datasource.password");
         s.remove("app.support-phone");
         s.put("communication.sms-gateway.authorization", "");
-        s.put("app.security.issuer", "http://localhost:9100/application/o/lifeplatform/");
+        s.put("app.login.issuer", "http://localhost:5173");
         s.put("app.portal.url", "http://localhost:5173/customers");
         assertThat(ProductionSettingsGuard.problems(s::get)).containsExactlyInAnyOrder(
             "spring.datasource.password is not set",
             "app.support-phone is not set (SUPPORT_PHONE: the number the password-changed text gives)",
             "communication.sms-gateway.live is true but communication.sms-gateway.authorization is empty",
-            "app.security.issuer must be an https:// address",
+            "app.login.issuer must be an https:// address",
             "app.portal.url must be an https:// address");
     }
 
@@ -170,29 +132,16 @@ class ProductionSettingsGuardTest {
         assertThat(ProductionSettingsGuard.problems(s::get)).hasSize(4);
     }
 
-    /**
-     * Authentik's issuer (ticket 10): https, and with its trailing slash -- a token's iss must match it exactly, so
-     * without the slash every sign-in is refused. The backend's own default is the dev address on localhost.
-     */
-    @Test
-    void anIssuerWithoutItsTrailingSlashOrTheLocalhostDefaultIsRefused() {
-        Map<String, String> s = realLooking();
-        s.put("app.security.issuer", "https://login.example.tz/application/o/lifeplatform");
-        assertThat(ProductionSettingsGuard.problems(s::get)).containsExactly(
-            "app.security.issuer must end with a slash (AUTHENTIK_ISSUER: Authentik's issuer is"
-                + " https://<auth domain>/application/o/lifeplatform/)");
-        s.put("app.security.issuer", "http://localhost:9100/application/o/lifeplatform/");
-        assertThat(ProductionSettingsGuard.problems(s::get))
-            .containsExactly("app.security.issuer must be an https:// address");
-    }
 
-    /** Recovery links are put on Authentik's public address (ticket 07), which a browser must reach over https. */
+    /** Our own sign-in's issuer is the console's address alone: the console uses its origin, and iss must match it. */
     @Test
-    void authentiksPublicAddressMustBeHttps() {
+    void anIssuerWithAPathOrATrailingSlashIsRefused() {
         Map<String, String> s = realLooking();
-        s.put("app.authentik.public-url", "http://localhost:9100");
-        assertThat(ProductionSettingsGuard.problems(s::get))
-            .containsExactly("app.authentik.public-url must be an https:// address");
+        s.put("app.login.issuer", "https://app.example.tz/");
+        assertThat(ProductionSettingsGuard.problems(s::get)).containsExactly(
+            "app.login.issuer must be the console's address alone, like https://app.example.tz (LOGIN_ISSUER)");
+        s.put("app.login.issuer", "https://app.example.tz/login");
+        assertThat(ProductionSettingsGuard.problems(s::get)).hasSize(1);
     }
 
     @Test

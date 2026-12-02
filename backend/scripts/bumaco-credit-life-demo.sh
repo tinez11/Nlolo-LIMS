@@ -2,7 +2,7 @@
 # BUMACO -- the credit-life scheme, recreated in the dev platform and left EMPTY, ready for the
 # lender's enrolment file to be uploaded on screen.
 #
-# Authored 2026-10-15. It speaks the REAL REST API with a REAL Authentik token, the way
+# Authored 2026-10-15. It speaks the REAL REST API with a REAL sign-in token, the way
 # seed-dev-data.sh does, so what appears in the console got there the way a person's clicks would.
 #
 # WHAT THE DOCS ALREADY SETTLED ABOUT THIS LENDER

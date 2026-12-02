@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * What the platform imports at a staff member's first sign-in (2026-11-19, the Authentik migration): the login's
- * job_roles claim -- Authentik never turns job roles into authorities -- and, for the tests that sign requests with
+ * job_roles claim -- the sign-in never turns job roles into authorities -- and, for the tests that sign requests with
  * ROLE_<job> authorities directly, those too.
  */
 class AccessExpressionsIdentityTest {

@@ -26,7 +26,7 @@ import { PasswordResetPage, PublicQuoteApp } from '@/lazyPages';
 /**
  * Workspace-scoped routes, built from the screen manifest in `@/screens`.
  *
- * One sign-in for everyone since 2026-11-06 (universal login; Authentik since 2026-11-19), so one OIDC provider is mounted once, above the
+ * One sign-in for everyone since 2026-11-06 (universal login; our own sign-in since 2026-12-01), so one OIDC provider is mounted once, above the
  * router. "/" is the sign-in for everyone; the `/staff`, `/agents`, `/customers` prefixes name the WORKSPACE a page is
  * in, which the console sends the backend as `X-Workspace`. Each workspace's pages are lazily loaded, so a customer
  * still never downloads the finance bundle.
@@ -50,7 +50,7 @@ const router = createBrowserRouter(
         {/* One sign-in for everyone (2026-11-06): "/" signs in, then opens the account's workspace or offers a choice. */}
         <Route path="/" element={<RequireAuth><WorkspaceHome /></RequireAuth>} />
 
-        {/* "Forgot your password?" (2026-11-19, the Authentik cut-over): Authentik's sign-in page sends agents and
+        {/* "Forgot your password?" (2026-11-19): the sign-in page sends agents and
             customers here. Public: no sign-in, behind Turnstile -- see PasswordResetPage. */}
         <Route path="/reset" element={<Suspense fallback={<LoadingBlock />}><PasswordResetPage /></Suspense>} />
 

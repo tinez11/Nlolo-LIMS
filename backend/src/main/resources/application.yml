@@ -90,39 +90,25 @@ spring:
       connection-timeout: ${SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT_MS:10000}
 
 app:
-  # A texted code after the password on every staff sign-in (2026-11-14). Authentik asks for it (2026-11-19): the same
-  # STAFF_SIGN_IN_CODE switch is passed to Authentik, whose blueprint reads it. Off in dev and the test suites. The
-  # backend keeps the setting only so production refuses to start with it off (ProductionSettingsGuard).
+  # A texted code after the password on every staff sign-in (2026-11-14; asked by our own sign-in since 2026-12-01,
+  # SignInSteps). Off in dev and the test suites; production refuses to start with it off (ProductionSettingsGuard).
   staff-sign-in-code:
     enabled: ${STAFF_SIGN_IN_CODE:false}
-    # The bearer secret Authentik's SMS stage sends with each code; Authentik holds the same value.
-    webhook-secret: ${SIGN_IN_CODE_WEBHOOK_SECRET:dev-only-sign-in-code-secret}
-  # "Your password was changed" (2026-11-06): the bearer secret Authentik's notification sends (2026-11-19).
-  password-changed:
-    webhook-secret: ${PASSWORD_CHANGED_WEBHOOK_SECRET:dev-only-password-changed-secret}
   # Staff permissions (2026-10-26): "platform" reads the iam tables, where administrators manage roles; "token" reads
   # the job roles on the token through their built-in definitions -- only for tests with no iam schema.
   access:
     source: ${APP_ACCESS_SOURCE:platform}
-  # Authentik's users API (2026-11-19, the Authentik cut-over), as the lifeplatform-backend service account: it may add
-  # logins, and change only those it created. The token is non-expiring; the blueprint gives the account the same key.
-  authentik:
-    base-url: ${AUTHENTIK_BASE_URL:http://localhost:9100}
-    api-token: ${AUTHENTIK_API_TOKEN:dev-only-authentik-api-token}
-    # Authentik's address as a browser reaches it: recovery links are handed to the browser on it (2026-11-19).
-    public-url: ${AUTHENTIK_PUBLIC_URL:http://localhost:9100}
-  # Staff logins (2026-10-26): administrators add, close and reset staff logins from the Users screen, in Authentik
-  # (2026-11-19).
+  # Staff logins (2026-10-26): administrators add, close and reset staff logins from the Users screen, in our own
+  # sign-in (2026-12-01).
   staff-admin:
     # The sign-in address a new staff member's texted password names.
     console-url: ${STAFF_CONSOLE_URL:http://localhost:5173/staff}
-  # Agent logins (2026-10-28): staff give an agent a login from the agent's page, in Authentik (2026-11-19) through
-  # app.authentik above.
+  # Agent logins (2026-10-28): staff give an agent a login from the agent's page, in our own sign-in (2026-12-01).
   agent-logins:
     # The sign-in address a new agent's texted password names.
     console-url: ${AGENT_CONSOLE_URL:http://localhost:5173/agents}
-  # Customer portal (2026-10-08): staff invite a client, and the platform creates the client's login in Authentik
-  # (2026-11-19) through app.authentik above.
+  # Customer portal (2026-10-08): staff invite a client, and the platform creates the client's login in our own sign-in
+  # (2026-12-01).
   portal:
     url: ${PORTAL_URL:http://localhost:5173/customers}
     # A new client's login is texted when their first premium starts their cover (2026-11-08, the user).
@@ -167,15 +153,6 @@ app:
       phone: ${FIRST_ADMIN_PHONE:}
       home-branch: ${FIRST_ADMIN_HOME_BRANCH:DSM}
       tenant-id: ${PLATFORM_TENANT_ID:${PUBLIC_QUOTE_TENANT_ID:11111111-1111-1111-1111-111111111111}}
-  security:
-    # One realm for everyone (2026-11-06, universal login); the workspace comes from the X-Workspace header.
-    # Our own sign-in (2026-12-01): set AUTHENTIK_ISSUER to app.login.issuer and tokens are checked with this
-    # backend's own keys, in process. Authentik's issuer stays the default until the cut-over (ticket 11).
-    # Authentik (2026-11-19): the provider's own issuer, trailing slash included -- tokens must match it exactly.
-    issuer: ${AUTHENTIK_ISSUER:${app.login.issuer}}
-    # The console's client id, which Authentik puts in every token's aud: a token from any other application of the
-    # same Authentik is refused.
-    audience: ${AUTHENTIK_AUDIENCE:lifeplatform-spa}
 
 minio:
   endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
@@ -283,7 +260,7 @@ management:
   # WHY A SEPARATE PORT, not just a permitAll() rule on 8080: infra/docker-compose.yml publishes
   # "8080:8080" to the host, so anything reachable on 8080 is reachable from outside the Docker
   # network. Prometheus scrapes with no credentials (observability/prometheus.yml declares none),
-  # and this app authenticates via Authentik-issued JWTs, which a scraper cannot practically obtain
+  # and this app authenticates via its own sign-in's JWTs, which a scraper cannot practically obtain
   # or refresh. A dedicated scrape credential IS technically a third option -- Prometheus supports
   # basic_auth/authorization in a scrape config -- but it means provisioning and rotating a
   # credential whose only purpose is to reach an endpoint that does not need to leave the network
@@ -342,7 +319,7 @@ management:
       exposure:
         # Deliberately an explicit allow-list, never "*". The blast radius of the management port
         # being reachable from any container on the Docker network is bounded by exactly this
-        # line: /actuator/env would disclose SPRING_DATASOURCE_PASSWORD and every Authentik/MinIO
+        # line: /actuator/env would disclose SPRING_DATASOURCE_PASSWORD and every login-key/MinIO
         # credential in the compose environment, /actuator/heapdump would disclose live JWTs and
         # decrypted row data, and /actuator/loggers is remotely writable. Adding an entry here is
         # a security decision, not a convenience one.
