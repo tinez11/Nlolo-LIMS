@@ -32,3 +32,41 @@ _Avoid_: OTP, 2FA code
 **Password reset**:
 An agent or customer choosing a new password after proving they hold their phone, by typing a code texted to it. Staff cannot do this for themselves.
 _Avoid_: recovery, forgot password
+
+### Education formula cover
+
+**Education formula plan**:
+An education plan priced by the actuary's formula from assumptions on the product version, not from a rate table. Every option is the customer's own choice at sale.
+_Avoid_: BUMACO product, formula product, rate-card education plan
+
+**Education target**:
+The education money the customer asks for, before inflation protection. It is the case's and the policy's sum assured.
+_Avoid_: sum insured, cover amount
+
+**Budget mode**:
+Quoting from the premium the customer can pay; the formula works out the education target that premium buys.
+_Avoid_: reverse quote
+
+**Immediate benefit**:
+The share of the education target (75% on the test figures) paid at once on the plan's one insured event: death, or permanent disability or critical illness where chosen.
+_Avoid_: death benefit (on this plan), partial payout
+
+**Education continuation**:
+What happens after the plan's one claim is paid: premiums stop, any unpaid premiums from before it are waived, the other covers end, and the education money is still paid at the end of the term. The policy stays in force.
+_Avoid_: waiver of premium, paid-up
+
+**Education fund**:
+The education money paid at the end of the term: the education target grown by any inflation protection.
+_Avoid_: maturity value, cash value
+
+**Education instalments**:
+The education fund paid as a fixed amount on set dates from the maturity date (an annuity certain), with interest on the part not yet paid out built into the amount. Each is an ordinary maturity payout.
+_Avoid_: annuity (unqualified), maturity instalment kind
+
+**In payment**:
+An education plan that has matured but still has instalments to pay. Reports keep it as money still owed until the last instalment is paid.
+_Avoid_: matured (when instalments remain)
+
+**Commission basis**:
+Whether an education plan is priced as an agent's sale or a direct sale. It is the agent issuance would pay: the agent of record, else the agent who registered the client. Quotation, case and policy always use the same one.
+_Avoid_: sales channel (the IFRS 17 reporting field), channel
