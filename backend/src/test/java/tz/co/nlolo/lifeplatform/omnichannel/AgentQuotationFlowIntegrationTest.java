@@ -376,12 +376,12 @@ class AgentQuotationFlowIntegrationTest {
         assertThat(asTenant(TENANT, () -> underwritingApi.educationQuote(caseId)).orElseThrow().premium())
             .isEqualByComparingTo(budget.path("quoted").path("quote").path("premium").decimalValue());
 
-        // The paper says so, in words, rather than printing the rate table's quotation.
+        // The paper (Step 5): the education quotation itself, never the rate table's.
         mvc.perform(post("/quotations/pdf").with(agent("agent-a")).contentType(MediaType.APPLICATION_JSON)
                 .content(quote.apply("{\"mode\":\"TARGET\",\"amount\":100000000,\"ptd\":false,\"ci\":false,"
                     + "\"payout\":\"LUMP_SUM\"}")))
-            .andExpect(status().isUnprocessableEntity())
-            .andExpect(content().string(org.hamcrest.Matchers.containsString("The education quotation document is coming")));
+            .andExpect(status().isOk())
+            .andExpect(content().contentType(MediaType.APPLICATION_PDF));
     }
 
     /** Only what reached the underwriter remains: the end-of-day sweep removes the rest and keeps the submitted. */

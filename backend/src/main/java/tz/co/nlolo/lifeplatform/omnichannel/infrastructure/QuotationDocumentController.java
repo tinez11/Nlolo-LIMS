@@ -118,7 +118,7 @@ public class QuotationDocumentController {
             .header(HttpHeaders.CONTENT_DISPOSITION,
                 "attachment; filename=\"quotation-" + body.productVersionId().toString().substring(0, 8) + ".pdf\"")
             .contentType(MediaType.APPLICATION_PDF)
-            .body(branded(quotations.quotation(body.toRequest(preparer(jwt)))));
+            .body(branded(quotations.quotation(body.toRequest(preparer(jwt)), AgentParty.of(jwt))));
     }
 
     /**

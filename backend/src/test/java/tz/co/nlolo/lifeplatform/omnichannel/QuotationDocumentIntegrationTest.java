@@ -76,7 +76,8 @@ class QuotationDocumentIntegrationTest {
     static void applyMigrations() throws Exception {
         // Funeral's list already carries the annuity and the deposit migrations, rate tables included.
         MigrationTestSupport.applyMigration(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(),
-            FuneralTestMigrations.ALL);
+            java.util.stream.Stream.concat(java.util.stream.Stream.of(FuneralTestMigrations.ALL),
+                java.util.stream.Stream.of("db-migrations/product/V36__education_terms.sql")).toArray(String[]::new));
     }
 
     private static final UUID TENANT = UUID.randomUUID();
@@ -203,6 +204,53 @@ class QuotationDocumentIntegrationTest {
             new BigDecimal("10000000.00"), "TZS", "SINGLE", null, null, null, null, List.of())))
             .isInstanceOf(CustomerRequestRefusedException.class)
             .hasMessageContaining("not available");
+    }
+
+    // ---- Education formula cover, Step 5 (2026-12-17) -----------------------------------------------------------------
+
+    private QuotationDocuments.Request educationQuotation(UUID[] product,
+                                                         tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice choice) {
+        return new QuotationDocuments.Request(product[0], product[1], null, null, "TZS", "MONTHLY", 60, null, null, null,
+            List.of(), new QuotationDocuments.Prospect("Mzazi Elimu", "+255713000301", LocalDate.now().minusYears(30)
+                .minusDays(30), null, null, null),
+            new QuotationDocuments.Preparer("Agent Quoting", "+255713000302"), null, choice);
+    }
+
+    /**
+     * The actuary's Customer Quotation sheet, in this document's layout: what each payment is made of, what is paid at
+     * once (one benefit, whichever event comes first), and the education money as instalments with their interest.
+     * Never the actuary's present values or margin.
+     */
+    @Test
+    void anEducationQuotationPrintsWhatIsPaidInWhatProtectsTheFamilyAndHowTheMoneyIsPaid() {
+        UUID[] product = asTenant(TENANT, () -> tz.co.nlolo.lifeplatform.underwriting.EducationTestFixtures.publish(
+            productApi, tz.co.nlolo.lifeplatform.product.api.EducationBasis.bumacoSample()));
+        String text = text(educationQuotation(product, new tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice(
+            tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Mode.TARGET, new BigDecimal("100000000"), false, true,
+            null, tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Payout.INSTALMENTS, 4,
+            tz.co.nlolo.lifeplatform.product.api.PayoutFrequency.ANNUAL)));
+
+        assertThat(text).contains("Education quotation").contains("Mzazi Elimu")
+            .contains("education savings").contains("life protection").contains("critical illness protection")
+            .doesNotContain("permanent disability protection");
+        assertThat(text).contains("Paid at once on death or critical illness").contains("75,000,000.00");
+        assertThat(text).contains("4 yearly instalments").contains("27,591,412.77").contains("with interest")
+            .contains("7% a year");
+        assertThat(text).contains("Only one such payment is made").contains("pricing breakdown");
+        assertThat(text).doesNotContainIgnoringCase("margin").doesNotContain("PV");
+    }
+
+    /** A lump sum with inflation protection: the money at the end of the term is the grown fund, the payment fixed. */
+    @Test
+    void anEducationQuotationWithInflationShowsTheGrownFundAsALumpSum() {
+        UUID[] product = asTenant(TENANT, () -> tz.co.nlolo.lifeplatform.underwriting.EducationTestFixtures.publish(
+            productApi, tz.co.nlolo.lifeplatform.product.api.EducationBasis.bumacoSample()));
+        String text = text(educationQuotation(product, new tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice(
+            tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Mode.TARGET, new BigDecimal("100000000"), false, false,
+            new BigDecimal("3"), tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Payout.LUMP_SUM, null, null)));
+
+        assertThat(text).contains("Education money at the end of the term").contains("115,927,407.43")
+            .contains("inflation protection of 3% a year").doesNotContain("instalments");
     }
 
     // ---- Group funeral schemes (2026-10-19) ----------------------------------------------------------------------

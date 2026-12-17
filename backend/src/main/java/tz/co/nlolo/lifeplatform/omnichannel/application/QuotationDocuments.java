@@ -187,6 +187,15 @@ public class QuotationDocuments {
 
     @Transactional(readOnly = true)
     public CustomerDocument quotation(Request in) {
+        return quotation(in, null);
+    }
+
+    /**
+     * As {@link #quotation(Request)}, priced on the commission basis the quoting agent's own party gives (null: none) --
+     * an education plan's, so the paper is priced as the saved quotation and the case are (education formula, Step 5).
+     */
+    @Transactional(readOnly = true)
+    public CustomerDocument quotation(Request in, UUID quotingAgentPartyId) {
         ProductSummaryView product = productApi.getProduct(in.productId());
         if ((in.applicantPartyId() == null) == (in.prospect() == null)) {
             throw new CustomerRequestRefusedException("A quotation is for a registered applicant or for a prospect: name one");
@@ -199,8 +208,7 @@ public class QuotationDocuments {
 
         // Before the portfolio: an education plan is filed END, which would fall to the rate table's quotation.
         if (isEducation(in.productVersionId())) {
-            throw new CustomerRequestRefusedException(
-                "The education quotation document is coming; quote it on screen for now");
+            return education(in, product, applicant, currency, asOf, quotingAgentPartyId);
         }
         if (portfolio == PortfolioCode.FUN) return funeral(in, product, applicant, currency, asOf);
         if (SAVINGS.contains(portfolio)) return savings(in, product, applicant, currency, asOf);
@@ -404,6 +412,89 @@ public class QuotationDocuments {
 
         return new CustomerDocument(ISSUER, "Premium quotation", header(applicant, product, extra), columns, rows,
             totals, signOff(applicant, notes), false);
+    }
+
+    /**
+     * An education plan's quotation (education formula cover, Step 5): the actuary's "Customer Quotation" sheet in this
+     * document's own layout -- what each payment is made of, what is paid at once if the parent dies or (where chosen)
+     * is disabled or critically ill, and how the education money is paid. Priced by the same rules and commission basis
+     * as the saved quotation and the case; the actuary's present values and margin are never printed.
+     */
+    private CustomerDocument education(Request in, ProductSummaryView product, Proposer applicant, String currency,
+                                       LocalDate asOf, UUID quotingAgentPartyId) {
+        EducationQuote quote = educationQuote(in, applicant, asOf, quotingAgentPartyId);
+        EducationChoice choice = in.education().normalised();
+        LocalDate maturity = asOf.plusMonths(in.policyTermMonths());
+
+        List<Field> extra = new ArrayList<>();
+        extra.add(new Field("Age at entry", String.valueOf(java.time.Period.between(applicant.dateOfBirth(), asOf).getYears())));
+        extra.add(new Field("Policy term", term(in.policyTermMonths())));
+        extra.add(new Field("Paid", frequency(in.frequency())));
+        extra.add(new Field("Cover from", DMY.format(asOf)));
+
+        List<Column> columns = List.of(new Column("Item", Kind.TEXT, 3.4f), new Column("Amount (" + currency + ")", Kind.MONEY, 1.4f));
+        List<List<Object>> rows = new ArrayList<>();
+        // What each payment is made of -- the sheet's "What you pay".
+        rows.add(java.util.Arrays.asList("Each payment: education savings", quote.savingsComponent()));
+        rows.add(java.util.Arrays.asList("Each payment: life protection", quote.deathComponent()));
+        if (choice.ptd()) rows.add(java.util.Arrays.asList("Each payment: permanent disability protection", quote.ptdComponent()));
+        if (choice.ci()) rows.add(java.util.Arrays.asList("Each payment: critical illness protection", quote.ciComponent()));
+        rows.add(java.util.Arrays.asList("Each payment: other costs", quote.otherCosts()));
+        // What is paid at once -- one benefit, whichever event comes first.
+        String events = choice.ptd() && choice.ci() ? "death, permanent disability or critical illness"
+            : choice.ptd() ? "death or permanent disability" : choice.ci() ? "death or critical illness" : "death";
+        rows.add(java.util.Arrays.asList("Paid at once on " + events + ", and premiums stop", quote.immediateBenefit()));
+        // How the education money is paid -- the sheet's "How you receive your education money".
+        boolean instalments = quote.instalmentAmount() != null && quote.instalmentCount() > 0;
+        if (instalments) {
+            rows.add(java.util.Arrays.asList("Education money: " + quote.instalmentCount() + " "
+                + instalmentWord(choice.instalmentFrequency()) + " instalments from " + DMY.format(maturity) + ", each",
+                quote.instalmentAmount()));
+            rows.add(java.util.Arrays.asList("Education money in all, with interest", quote.totalMaturityPayments()));
+        } else {
+            rows.add(java.util.Arrays.asList("Education money at the end of the term, on " + DMY.format(maturity),
+                quote.maturityFund()));
+        }
+
+        List<Field> totals = new ArrayList<>();
+        totals.add(new Field("Premium", money(quote.premium(), currency) + " " + frequency(in.frequency())));
+        totals.add(new Field("Annual equivalent", money(quote.annualPremium(), currency)));
+        totals.add(new Field("Paid in over " + term(in.policyTermMonths()), money(quote.totalContributions(), currency)));
+        totals.add(new Field("Education money at maturity", money(quote.maturityFund(), currency)));
+
+        List<String> notes = new ArrayList<>();
+        notes.add("If " + applicant.name() + " dies" + (choice.ptd() || choice.ci() ? " or a chosen cover applies" : "")
+            + ", the amount above is paid at once and premiums stop. Only one such payment is made. The education money"
+            + " is still paid at the end of the term, to the beneficiary named on the policy if " + applicant.name()
+            + " has died.");
+        BigDecimal inflation = choice.inflationPercent() == null ? BigDecimal.ZERO : choice.inflationPercent();
+        if (inflation.signum() > 0) {
+            notes.add("With inflation protection of " + inflation.stripTrailingZeros().toPlainString() + "% a year, the"
+                + " education money grows to " + money(quote.maturityFund(), currency) + " while the payment stays the"
+                + " same to the last.");
+        }
+        if (instalments) {
+            BigDecimal rate = productApi.resolveEducationBasis(in.productVersionId()).annuityCreditingRatePercent();
+            notes.add("The instalments include interest of " + rate.stripTrailingZeros().toPlainString() + "% a year on"
+                + " the part not yet paid out (" + money(quote.additionalInterest(), currency) + " in all).");
+        }
+        notes.add("The parts of each payment are a pricing breakdown, not a separate savings account.");
+        if (applicant.prospect()) {
+            notes.addAll(prospectNotes(productApi.resolvePayoutPlan(in.productVersionId()).terms()));
+        }
+        return new CustomerDocument(ISSUER, "Education quotation", header(applicant, product, extra), columns, rows,
+            totals, signOff(applicant, notes), false);
+    }
+
+    /** How often an instalment is paid, as a word for the line: yearly, half-yearly, quarterly, monthly. */
+    private static String instalmentWord(tz.co.nlolo.lifeplatform.product.api.PayoutFrequency frequency) {
+        if (frequency == null) return "";
+        return switch (frequency) {
+            case ANNUAL -> "yearly";
+            case SEMI_ANNUAL -> "half-yearly";
+            case QUARTERLY -> "quarterly";
+            case MONTHLY -> "monthly";
+        };
     }
 
     /**
