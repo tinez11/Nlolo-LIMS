@@ -1237,17 +1237,28 @@ public class BillingApiImpl implements BillingApi {
      * instalment due after that date is waived AND its outstanding receivable reversed, on
      * billing.PremiumInvoiceReduced for the whole outstanding amount. A plain waive would leave the
      * receivable in the ledger: finaccounting has no rule for billing.InvoiceWaived.
+     *
+     * <p>{@code waiveArrears} (an education plan's paid claim, Step 3; user 2026-12-17): unsettled instalments due on
+     * or before {@code after} are waived as well, so nothing unpaid can hold or lapse a plan whose education money is
+     * still owed. Paid instalments are never touched.
      */
     @Transactional
-    void endBillingAfter(UUID tenantId, String policyNumber, LocalDate after, String reason) {
+    void endBillingAfter(UUID tenantId, String policyNumber, LocalDate after, String reason, boolean waiveArrears) {
         terminateScheduleForExpiry(tenantId, policyNumber);
         for (PremiumInvoice invoice : premiumInvoiceRepository.findByPolicyNumberAndTenantIdOrderByDueDate(policyNumber, tenantId)) {
-            if (!invoice.getDueDate().isAfter(after) || !UNSETTLED.contains(invoice.getStatus())) {
+            if ((!waiveArrears && !invoice.getDueDate().isAfter(after)) || !UNSETTLED.contains(invoice.getStatus())) {
                 continue;
             }
             BigDecimal outstanding = invoice.balanceDue(creditedAgainst(invoice));
             invoice.waive(reason);
             premiumInvoiceRepository.save(invoice);
+            // A waived instalment owes nothing, so its arrears case closes, as a hand waiver's does: left open, it kept
+            // escalating -- reminders, then a lapse recommendation -- over money nobody owes (Step 3 review).
+            arrearsCaseRepository.findByInvoiceIdAndTenantIdAndResolvedAtIsNull(invoice.getInvoiceId(), tenantId)
+                .ifPresent(arrears -> {
+                    arrears.resolve();
+                    arrearsCaseRepository.save(arrears);
+                });
             if (outstanding.signum() > 0) {
                 eventPublisher.publishEvent(DomainEventEnvelope.of("billing.PremiumInvoiceReduced", tenantId,
                     Map.of("restatementId", UUID.randomUUID().toString(), "invoiceId", invoice.getInvoiceId(),

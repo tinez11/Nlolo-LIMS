@@ -32,6 +32,9 @@ public class PolicyEducationTerms {
     @Column(name = "formula_premium", nullable = false) private BigDecimal formulaPremium;
     @Column(name = "recorded_by", nullable = false) private String recordedBy;
     @Column(name = "recorded_at", nullable = false) private Instant recordedAt = Instant.now();
+    /** The one claim this plan paid (Step 3, policy V47): null until then. */
+    @Column(name = "event_date") private java.time.LocalDate eventDate;
+    @Column(name = "event_claim_id") private UUID eventClaimId;
 
     protected PolicyEducationTerms() {}
 
@@ -59,6 +62,20 @@ public class PolicyEducationTerms {
     public PolicyEducationTermsView toView() {
         return new PolicyEducationTermsView(policyNumber, mode, amount, ptd, ci, inflationPercent, payout,
             instalmentYears, instalmentFrequency, channel, originalSumAssured, maturityFund, immediateBenefit,
-            instalmentAmount, instalmentCount, formulaPremium);
+            instalmentAmount, instalmentCount, formulaPremium, eventDate, eventClaimId);
     }
+
+    /**
+     * The one event this plan pays (Step 3). Idempotent for the same claim: false when it was already recorded.
+     * A different claim is the caller's to refuse.
+     */
+    public boolean recordEvent(UUID claimId, java.time.LocalDate date) {
+        if (claimId.equals(eventClaimId)) return false;
+        this.eventClaimId = claimId;
+        this.eventDate = date;
+        return true;
+    }
+
+    public UUID getEventClaimId() { return eventClaimId; }
+    public java.time.LocalDate getEventDate() { return eventDate; }
 }

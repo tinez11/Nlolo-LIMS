@@ -2189,6 +2189,14 @@ public class PolicyApiImpl implements PolicyApi {
                 throw new InvalidPolicyStateException("Policy " + policyNumber
                     + " is not a group scheme, so a claim on it cannot name a member");
             }
+            // An education plan pays one event (Step 3): once paid, its own claim still reads the cover it was paid on,
+            // and any other is refused by name.
+            if (productApi.resolveEducationBasis(policy.getProductVersionId()).education()) {
+                Optional<Coverage> paid = educationTerms.coverAfterEvent(policyNumber, asOf, benefitType);
+                if (paid.isPresent()) {
+                    return new ClaimableCoverView(paid.get().getSumAssuredAmount(), paid.get().getSumAssuredCurrency(), null);
+                }
+            }
             // The coverage for THIS benefit, not the policy's single sum assured. Returning the
             // latter is how a critical-illness claim came to be valued at the full death benefit.
             return coverageRepository.findByPolicyNumberAndActiveTrue(policyNumber).stream()
@@ -2326,6 +2334,20 @@ public class PolicyApiImpl implements PolicyApi {
                     Map.of("policyNumber", policyNumber, "after", dateOfEvent.toString(),
                            "reason", "The main member died on " + dateOfEvent + "; the family is covered free to the next premium date")));
                 default -> { /* a dependant ended, a takeover waits, or a redelivery */ }
+            }
+            policyRepository.save(policy);
+            return;
+        }
+        // AN EDUCATION PLAN IS NOT DISCHARGED BY ITS CLAIM (education formula cover, Step 3). The claim paid 75% of the
+        // target; premiums stop -- with any still unpaid from before the event waived (user, 2026-12-17) -- the other
+        // covers end (one event is ever paid), and the policy runs on so the education money is still paid at maturity.
+        // Closing it here would cancel that maturity.
+        if (productApi.resolveEducationBasis(policy.getProductVersionId()).education()) {
+            if (educationTerms.dischargeForEvent(policyNumber, claimId, dateOfEvent)) {
+                eventPublisher.publishEvent(DomainEventEnvelope.of("policy.PremiumsEnded", tenantId,
+                    Map.of("policyNumber", policyNumber, "after", dateOfEvent.toString(), "waiveArrears", true,
+                           "reason", "The education plan's claim was paid for an event on " + dateOfEvent
+                               + "; premiums stop and the education money is still paid at the end of the term")));
             }
             policyRepository.save(policy);
             return;

@@ -65,7 +65,9 @@ public class PolicyEventListener {
             // Family funeral cover: a life added or ended, or the anniversary, changed the premium.
             case "policy.PremiumRestated" -> withTenant(envelope, this::handlePremiumRestated);
             case "policy.PremiumsEnded" -> withTenant(envelope, p -> billingApiImpl.endBillingAfter(TenantContext.get(),
-                (String) p.get("policyNumber"), LocalDate.parse((String) p.get("after")), (String) p.get("reason")));
+                (String) p.get("policyNumber"), LocalDate.parse((String) p.get("after")), (String) p.get("reason"),
+                // An education plan's claim (Step 3) waives the arrears too; absent -- a funeral plan -- it does not.
+                Boolean.TRUE.equals(p.get("waiveArrears"))));
             default -> { /* not billing-relevant */ }
         }
     }

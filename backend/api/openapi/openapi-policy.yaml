@@ -1981,6 +1981,11 @@ components:
         instalmentAmount: { type: [number, "null"] }
         instalmentCount: { type: integer }
         formulaPremium: { type: number }
+        eventDate:
+          type: [string, "null"]
+          format: date
+          description: The date of the event the plan's one claim was paid for (Step 3); null until then
+        eventClaimId: { type: [string, "null"], format: uuid }
     CoveredLifeView:
       type: object
       additionalProperties: false

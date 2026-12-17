@@ -44,6 +44,49 @@ class EducationTerms {
         coverages.deleteAll(unchosen);
     }
 
+    /**
+     * The plan's one insured event was paid (Step 3): record it and end every event cover -- death, disability and
+     * critical illness -- since only one is ever paid. True when premiums now stop; false on a redelivery of the same
+     * claim. A different claim is refused: the plan has already paid.
+     */
+    boolean dischargeForEvent(String policyNumber, UUID claimId, java.time.LocalDate dateOfEvent) {
+        PolicyEducationTerms row = terms.findById(policyNumber).orElseThrow(() -> new InvalidPolicyStateException(
+            "Education policy " + policyNumber + " has no education terms, so its claim cannot be recorded"));
+        if (row.getEventClaimId() != null && !row.getEventClaimId().equals(claimId)) {
+            throw new InvalidPolicyStateException("Education policy " + policyNumber + " already paid its one claim ("
+                + row.getEventClaimId() + ", for an event on " + row.getEventDate() + "); claim " + claimId
+                + " cannot be paid as well");
+        }
+        if (!row.recordEvent(claimId, dateOfEvent)) return false;
+        terms.save(row);
+        for (Coverage cover : coverages.findByPolicyNumberAndActiveTrue(policyNumber)) {
+            cover.end();
+            coverages.save(cover);
+        }
+        return true;
+    }
+
+    /**
+     * What a claim on a plan that has paid its event may read (Step 3): the paid claim itself -- dated the event --
+     * still reads the cover it was paid on, ended or not, so its own pages keep their amount; any other is refused by
+     * name. Empty when no event is recorded, and the ordinary rule applies.
+     */
+    Optional<Coverage> coverAfterEvent(String policyNumber, java.time.LocalDate asOf, String benefitType) {
+        Optional<PolicyEducationTerms> paid = terms.findById(policyNumber).filter(t -> t.getEventClaimId() != null);
+        if (paid.isEmpty()) return Optional.empty();
+        java.time.LocalDate eventDate = paid.get().getEventDate();
+        if (!eventDate.equals(asOf)) {
+            throw new InvalidPolicyStateException("This education plan already paid its one claim, for an event on "
+                + eventDate + ": it pays once, and the education money is still paid at the end of the term");
+        }
+        return coverages.findByPolicyNumberAndBenefitType(policyNumber, benefitType).stream().findFirst();
+    }
+
+    /** Whether this plan has paid its one event -- a lapse no longer applies to it. */
+    boolean eventPaid(String policyNumber) {
+        return terms.findById(policyNumber).map(t -> t.getEventClaimId() != null).orElse(false);
+    }
+
     Optional<PolicyEducationTermsView> read(String policyNumber) {
         return terms.findById(policyNumber).map(PolicyEducationTerms::toView);
     }

@@ -54,6 +54,7 @@ import static tz.co.nlolo.lifeplatform.annuity.AnnuityTestFixtures.asTenant;
 @Testcontainers
 @SpringBootTest(classes = Application.class)
 @Import(FuneralTestFixtures.class)
+@org.springframework.test.context.event.RecordApplicationEvents
 class EducationIssuanceIntegrationTest {
 
     @Container
@@ -72,7 +73,8 @@ class EducationIssuanceIntegrationTest {
             Stream.concat(Stream.of(FuneralTestMigrations.ALL), Stream.of(
                 "db-migrations/product/V36__education_terms.sql",
                 "db-migrations/underwriting/V25__education_choice.sql",
-                "db-migrations/policy/V46__education_terms.sql")).toArray(String[]::new));
+                "db-migrations/policy/V46__education_terms.sql",
+                "db-migrations/policy/V47__education_event.sql")).toArray(String[]::new));
     }
 
     private static final BigDecimal TARGET = new BigDecimal("100000000");
@@ -83,6 +85,70 @@ class EducationIssuanceIntegrationTest {
     @Autowired private PolicyApi policyApi;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private BenefitPayoutApi benefitPayoutApi;
+    @Autowired private org.springframework.test.context.event.ApplicationEvents events;
+
+    /**
+     * Step 3: the first settled event claim pays, premiums stop -- unpaid ones from before the event waived (user,
+     * 2026-12-17) -- the plan runs on, the paid claim still reads its own cover, and a second event is refused.
+     */
+    @Test
+    void theFirstClaimLeavesThePlanInForceWaivesWhatIsOwedAndIsTheOnlyOne() {
+        UUID tenant = UUID.randomUUID();
+        Sold sold = sell(tenant, DecisionOutcome.ACCEPT, null);       // death + critical illness, lump sum
+        asTenant(tenant, () -> { policyApi.activateOnFirstPremium(sold.policyNumber()); return null; });
+        long unpaidBefore = jdbc.queryForObject("SELECT count(*) FROM billing.premium_invoice WHERE policy_number = ?"
+            + " AND status IN ('DUE','IN_GRACE','OVERDUE','PARTIALLY_PAID')", Long.class, sold.policyNumber());
+        UUID claimId = UUID.randomUUID();
+        LocalDate died = LocalDate.now();
+
+        asTenant(tenant, () -> { policyApi.dischargeForSettledClaim(sold.policyNumber(), null, null, died, claimId,
+            "claims:" + claimId); return null; });
+
+        PolicyView policy = asTenant(tenant, () -> policyApi.getPolicy(sold.policyNumber()));
+        assertThat(policy.status()).isEqualTo(tz.co.nlolo.lifeplatform.policy.api.PolicyStatus.ACTIVE);
+        PolicyEducationTermsView terms = asTenant(tenant, () -> policyApi.educationTerms(sold.policyNumber())).orElseThrow();
+        assertThat(terms.eventDate()).isEqualTo(died);
+        assertThat(terms.eventClaimId()).isEqualTo(claimId);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM policy.coverage WHERE policy_number = ? AND active",
+            Long.class, sold.policyNumber())).isZero();                      // death and critical illness both ended
+        assertThat(events.stream(tz.co.nlolo.lifeplatform.DomainEventEnvelope.class)
+                .filter(e -> e.eventType().equals("policy.PremiumsEnded")))
+            .singleElement()
+            .satisfies(e -> {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> payload = (Map<String, Object>) e.payload();
+                assertThat(payload).containsEntry("after", died.toString()).containsEntry("waiveArrears", true);
+            });
+        // Billing heard it: nothing is left owed, the arrears included -- and no arrears case is left open.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM billing.premium_invoice WHERE policy_number = ?"
+            + " AND status IN ('DUE','IN_GRACE','OVERDUE','PARTIALLY_PAID')", Long.class, sold.policyNumber())).isZero();
+        // Billing raises the year ahead; every one is waived -- the first premium too, raised at issue and never paid,
+        // an arrear due on or before the event that only waiveArrears reaches.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM billing.premium_invoice WHERE policy_number = ?"
+            + " AND status = 'WAIVED'", Long.class, sold.policyNumber())).isEqualTo(unpaidBefore);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM billing.premium_invoice WHERE policy_number = ?"
+            + " AND status = 'WAIVED' AND due_date <= ?", Long.class, sold.policyNumber(), died))
+            .as("an arrear due on or before the event").isPositive();
+
+        // The paid claim still reads the cover it was paid on; a second event is refused by name.
+        assertThat(asTenant(tenant, () -> policyApi.claimableCover(sold.policyNumber(), null, null, died, "DEATH"))
+            .amount()).isEqualByComparingTo("75000000");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> asTenant(tenant, () -> policyApi.claimableCover(
+                sold.policyNumber(), null, null, died.plusDays(1), "CRITICAL_ILLNESS")))
+            .isInstanceOf(tz.co.nlolo.lifeplatform.policy.api.InvalidPolicyStateException.class)
+            .hasMessageContaining("already paid its one claim");
+
+        // A redelivered settlement changes nothing; a different claim is refused.
+        asTenant(tenant, () -> { policyApi.dischargeForSettledClaim(sold.policyNumber(), null, null, died, claimId,
+            "claims:" + claimId); return null; });
+        assertThat(events.stream(tz.co.nlolo.lifeplatform.DomainEventEnvelope.class)
+            .filter(e -> e.eventType().equals("policy.PremiumsEnded")).count()).isEqualTo(1);
+        UUID another = UUID.randomUUID();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> asTenant(tenant, () -> {
+                policyApi.dischargeForSettledClaim(sold.policyNumber(), null, null, died, another, "claims:" + another);
+                return null; }))
+            .hasMessageContaining("already paid its one claim");
+    }
 
     /** A 100,000,000 target over five years, monthly, with critical illness and no disability, as a lump sum. */
     private static EducationChoice withCriticalIllness() {

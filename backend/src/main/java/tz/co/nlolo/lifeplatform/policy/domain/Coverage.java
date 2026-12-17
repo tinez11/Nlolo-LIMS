@@ -61,6 +61,11 @@ public class Coverage {
         this.sumAssuredAmount = amount;
     }
 
+    /** Ends this cover (education formula cover, Step 3: a plan pays one event, so the others end with it). */
+    public void end() {
+        this.active = false;
+    }
+
     public UUID getCoverageId() { return coverageId; }
     public String getPolicyNumber() { return policyNumber; }
     public String getBenefitType() { return benefitType; }
