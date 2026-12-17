@@ -103,4 +103,7 @@ public record PublishVersionRequest(
     @jakarta.validation.constraints.DecimalMin("0") @jakarta.validation.constraints.DecimalMax("100")
     java.math.BigDecimal maxLoanToValuePercent,
     // V35, optional: what the product is, as of this version. Absent keeps the product's current description.
-    @jakarta.validation.constraints.Size(max = 2000) String description) {}
+    @jakarta.validation.constraints.Size(max = 2000) String description,
+    // BUMACO education cover (2026-12-17), optional: present only on an EDUCATION_SAVINGS version priced by the
+    // education formula; absent on every other version.
+    @Valid EducationRequest education) {}

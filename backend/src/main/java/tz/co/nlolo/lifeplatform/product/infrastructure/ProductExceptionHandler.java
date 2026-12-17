@@ -98,6 +98,16 @@ public class ProductExceptionHandler {
         return problem(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage(), "FUNERAL_QUOTE_REFUSED");
     }
 
+    @ExceptionHandler(NotAnEducationFormulaProductException.class)
+    public ProblemDetail handleNotAnEducationFormulaProduct(NotAnEducationFormulaProductException ex) {
+        return problem(HttpStatus.NOT_FOUND, ex.getMessage(), "NOT_AN_EDUCATION_FORMULA_PRODUCT");
+    }
+
+    @ExceptionHandler(tz.co.nlolo.lifeplatform.product.api.EducationQuoteRefusedException.class)
+    public ProblemDetail handleEducationQuoteRefused(tz.co.nlolo.lifeplatform.product.api.EducationQuoteRefusedException ex) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage(), "EDUCATION_QUOTE_REFUSED");
+    }
+
     @ExceptionHandler(DuplicateProductCodeException.class)
     public ProblemDetail handleDuplicateProductCode(DuplicateProductCodeException ex) {
         return problem(HttpStatus.CONFLICT, ex.getMessage(), "DUPLICATE_PRODUCT_CODE");

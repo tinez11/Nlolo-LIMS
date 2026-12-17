@@ -472,6 +472,13 @@ public interface ProductApi {
     EducationBasis resolveEducationBasis(UUID productVersionId);
 
     /**
+     * Price one customer's choices on an education-formula version: the only computation, so every quote, document
+     * and (from Step 2) issuance agree. Refused with {@link EducationQuoteRefusedException}, in words a person can act
+     * on, for a version not priced by the formula or a choice it does not sell.
+     */
+    EducationQuote quoteEducation(UUID productVersionId, EducationQuoteInput input, int ageAtEntry);
+
+    /**
      * A UNIT_LINKED version's terms; {@link UnitLinkedPlan#none()} for every other version. Asks the product's
      * category before reading any unit-linked table, so callers on other policies touch none.
      */

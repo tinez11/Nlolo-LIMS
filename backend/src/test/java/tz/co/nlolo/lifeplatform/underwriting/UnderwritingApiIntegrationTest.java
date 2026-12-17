@@ -81,6 +81,7 @@ class UnderwritingApiIntegrationTest {
             "db-migrations/product/V33__term_account_rate_band.sql",
             "db-migrations/product/V34__version_account_charges.sql",
             "db-migrations/product/V35__product_description.sql",
+            "db-migrations/product/V36__education_terms.sql",
             "db-migrations/benefitpayout/V1__create_benefitpayout_schema.sql",
             "db-migrations/benefitpayout/V2__annuity_streams.sql",
             "db-migrations/benefitpayout/V3__withholding.sql",
@@ -128,6 +129,36 @@ class UnderwritingApiIntegrationTest {
     private ProductApi productApi;
     @Autowired
     private JdbcTemplate jdbc;
+
+    /**
+     * BUMACO education cover (2026-12-17): an education-formula product is quotable but not proposable until Step 2,
+     * when the case carries the customer's choices and issuance prices by the formula. Until then issuance would price
+     * it at the flat reference rate and cover every rider, so the case is refused at opening.
+     */
+    @Test
+    void aCaseOnAnEducationFormulaProductIsRefusedUntilItsCalculatorIsReady() {
+        var applicant = partyApi.registerIndividual("Edu Parent", LocalDate.of(1990, 1, 1), "+255712345679", null, "test");
+        var product = productApi.createProduct("UW-EDU-" + UUID.randomUUID().toString().substring(0, 8), "Elimu Cover",
+            ProductCategory.EDUCATION_SAVINGS, "TZS", "actuary");
+        BigDecimal p75 = new BigDecimal("75");
+        productApi.publishVersion(product.productId(), IfrsMeasurementModel.GMM, LocalDate.now(), null, List.of(),
+            List.of(new ProductApi.BenefitInput(BenefitType.DEATH, BenefitCalculationMethod.PERCENTAGE_OF_SUM_ASSURED, p75, null),
+                    new ProductApi.BenefitInput(BenefitType.DISABILITY, BenefitCalculationMethod.PERCENTAGE_OF_SUM_ASSURED, p75, null),
+                    new ProductApi.BenefitInput(BenefitType.CRITICAL_ILLNESS, BenefitCalculationMethod.PERCENTAGE_OF_SUM_ASSURED, p75, null)),
+            null, List.of(), new EligibilityBounds(20, 55, 60, 240, null, null), FrequencyLoading.none(), ANY_FILING,
+            CashValuePlan.none(),
+            PayoutPlan.authored(new PayoutTerms(15, null, null, null), List.of(new PayoutRowInput(PayoutKind.MATURITY,
+                null, null, PayoutAmountBasis.PERCENT_OF_SA, new BigDecimal("100"), null))),
+            AccumulationPlan.none(), DepositPlan.none(), BonusPlan.none(), AnnuityPlan.none(), FuneralPlan.none(),
+            UnitLinkedPlan.none(), Ifrs17Terms.DEFAULT, EducationBasis.bumacoSample(), "actuary");
+        UUID versionId = productApi.getActiveSnapshot(product.productId(), LocalDate.now()).productVersionId();
+
+        UnderwritingValidationException refused = assertThrows(UnderwritingValidationException.class, () ->
+            underwritingApi.openCase(applicant.partyId(), product.productId(), versionId, new BigDecimal("100000000"),
+                "TZS", null, "agent1"));
+        assertEquals("This education product is priced by its formula and can be proposed once the education"
+            + " calculator is ready", refused.getMessage());
+    }
 
     private UUID openTestCase(BigDecimal sumAssured) {
         var applicant = partyApi.registerIndividual("Test Applicant", LocalDate.of(1990, 1, 1), "+255712345678", null, "test");

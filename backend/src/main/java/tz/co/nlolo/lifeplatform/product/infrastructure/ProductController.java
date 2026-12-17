@@ -159,6 +159,8 @@ public class ProductController {
             // IFRS 17 I2: both optional -- remaining contracts, and the register's model.
             new Ifrs17Terms(request.expectedProfitabilityBucket(), request.measurementModelOverride(),
                 request.survivalInvestmentComponentPercent()),
+            request.education() != null ? request.education().toBasis()
+                : tz.co.nlolo.lifeplatform.product.api.EducationBasis.none(),
             jwt.getSubject());
         // The description this version was published with: the product's from now on, and the version's own history.
         productApi.describeNewestVersion(productId, request.description());
@@ -421,6 +423,37 @@ public class ProductController {
         }
         return ResponseEntity.ok(productApi.quoteGroupFuneral(versionId,
             request.toInput(java.time.LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")))));
+    }
+
+    /**
+     * An education-formula version's assumptions (BUMACO education cover, 2026-12-17), for the publish review and the
+     * quote calculator. 404 NOT_AN_EDUCATION_FORMULA_PRODUCT for any other version.
+     */
+    @GetMapping("/products/{productId}/versions/{versionId}/education")
+    @PreAuthorize("hasRole('REALM_AGENTS') or @access.can('products.view')")
+    public ResponseEntity<tz.co.nlolo.lifeplatform.product.api.EducationBasis> getEducationTerms(
+            @PathVariable UUID productId, @PathVariable UUID versionId) {
+        tz.co.nlolo.lifeplatform.product.api.EducationBasis basis = productApi.resolveEducationBasis(versionId);
+        if (!basis.education()) {
+            throw new NotAnEducationFormulaProductException(versionId);
+        }
+        return ResponseEntity.ok(basis);
+    }
+
+    /**
+     * Price one customer's choices on an education-formula version. Read-only, so agents and any staff member may
+     * quote, as the funeral quote. 422 EDUCATION_QUOTE_REFUSED says what the plan will not price.
+     */
+    @PostMapping("/products/{productId}/versions/{versionId}/education-quote")
+    @PreAuthorize("hasRole('REALM_AGENTS') or @access.can('products.view')")
+    public ResponseEntity<tz.co.nlolo.lifeplatform.product.api.EducationQuote> quoteEducation(
+            @PathVariable UUID productId, @PathVariable UUID versionId,
+            @Valid @RequestBody EducationQuoteRequest request) {
+        if (!productApi.resolveEducationBasis(versionId).education()) {
+            throw new NotAnEducationFormulaProductException(versionId);
+        }
+        return ResponseEntity.ok(productApi.quoteEducation(versionId, request.toInput(),
+            request.ageAtEntry(java.time.LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")))));
     }
 
     @PostMapping("/products/{productId}/versions/{versionId}/funeral-quote")

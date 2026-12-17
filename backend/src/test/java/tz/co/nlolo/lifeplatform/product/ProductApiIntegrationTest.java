@@ -294,6 +294,24 @@ class ProductApiIntegrationTest {
     }
 
     @Test
+    void theFormulaVersionQuotesTheWorkbookSample() {
+        UUID productId = productApi.createProduct("EDU-F-03", "Elimu Cover", ProductCategory.EDUCATION_SAVINGS, "TZS",
+            "actuary@nlolo.co.tz").productId();
+        UUID versionId = publishEducation(productId, EducationBasis.bumacoSample(), List.of());
+        EducationQuoteInput sample = new EducationQuoteInput(EducationQuoteInput.Mode.TARGET, new BigDecimal("100000000"),
+            5, PremiumFrequency.MONTHLY, EducationQuoteInput.Channel.AGENT, false, false, null,
+            EducationQuoteInput.Payout.INSTALMENTS, 4, PayoutFrequency.ANNUAL);
+
+        EducationQuote quote = productApi.quoteEducation(versionId, sample, 30);
+
+        assertThat(quote.premium()).isEqualByComparingTo("1496276.53");
+        assertThat(quote.instalmentAmount()).isEqualByComparingTo("27591412.77");
+        // The version's own bounds (20-55) are what refuse, read from the stored version.
+        assertThatThrownBy(() -> productApi.quoteEducation(versionId, sample, 19))
+            .isInstanceOf(EducationQuoteRefusedException.class).hasMessageContaining("20 to 55");
+    }
+
+    @Test
     void resolveEducationBasisOnAnOrdinaryVersionIsNone() {
         UUID productId = productApi.createProduct("TERM-EDU-NONE", "Term", ProductCategory.TERM_LIFE, "TZS", "actuary").productId();
         assertThat(productApi.resolveEducationBasis(publishTerm(productId, LocalDate.now(), "actuary")).education()).isFalse();

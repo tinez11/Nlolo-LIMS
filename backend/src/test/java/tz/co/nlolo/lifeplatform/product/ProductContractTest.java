@@ -88,6 +88,7 @@ class ProductContractTest {
             "db-migrations/product/V33__term_account_rate_band.sql",
             "db-migrations/product/V34__version_account_charges.sql",
             "db-migrations/product/V35__product_description.sql",
+            "db-migrations/product/V36__education_terms.sql",
             "db-migrations/benefitpayout/V1__create_benefitpayout_schema.sql",
             "db-migrations/benefitpayout/V2__annuity_streams.sql",
             "db-migrations/benefitpayout/V3__withholding.sql",
@@ -1448,6 +1449,115 @@ class ProductContractTest {
                     .jwt(builder -> builder.claim("tenant_id", tenantId.toString()))))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.errorCode").value("NOT_A_FUNERAL_PRODUCT"))
+            .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH));
+    }
+
+    // ---- BUMACO education cover (2026-12-17): an education-formula version over the wire ----
+
+    static final String EDUCATION_VERSION = """
+        {"ifrsMeasurementModel":"GMM","effectiveDate":"2026-01-01",
+         "payoutTerms":{"freeLookDays":15},"tiraFiling":{"reference":"TIRA/CONTRACT/EDU","approvalDate":"2026-01-15"},
+         "eligibility":{"minEntryAge":20,"maxEntryAge":55,"minTermMonths":60,"maxTermMonths":240},
+         "ratingTable":[],
+         "benefitSchedule":[{"benefitType":"DEATH","calculationMethod":"PERCENTAGE_OF_SUM_ASSURED","percent":75},
+                            {"benefitType":"DISABILITY","calculationMethod":"PERCENTAGE_OF_SUM_ASSURED","percent":75},
+                            {"benefitType":"CRITICAL_ILLNESS","calculationMethod":"PERCENTAGE_OF_SUM_ASSURED","percent":75}],
+         "payoutSchedule":[{"kind":"MATURITY","amountBasis":"PERCENT_OF_SA","amountValue":100}],
+         "education":{"discountRatePercent":9,"profitMarginPercent":5,"initialExpense":25000,"monthlyAdminExpense":3000,
+           "expenseInflationPercent":5,"collectionExpensePercent":1,"deathProbabilityPercent":0.89,
+           "ptdProbabilityPercent":0.2,"ciProbabilityPercent":0.3,"immediateBenefitPercent":75,
+           "savingsCommissionFirstYearPercent":2,"savingsCommissionRenewalPercent":0.5,
+           "protectionCommissionFirstYearPercent":15,"protectionCommissionRenewalPercent":5,
+           "capitalAllowancePercent":0.1,"annuityCreditingRatePercent":7,
+           "offersPtd":true,"offersCi":true,"offersInflation":true,"offersInstalments":true}}
+        """;
+
+    private UUID publishedEducation(UUID tenantId, String code) throws Exception {
+        UUID productId = createProductOfCategory(tenantId, code, "EDUCATION_SAVINGS");
+        mockMvc.perform(post("/products/" + productId + "/versions")
+                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_REALM_STAFF"), new SimpleGrantedAuthority("ROLE_ADMIN"))
+                    .jwt(builder -> builder.claim("tenant_id", tenantId.toString())))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(EDUCATION_VERSION))
+            .andExpect(status().isCreated())
+            .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH));
+        return productId;
+    }
+
+    @Test
+    void anAgentQuotesTheWorkbookSampleToSpec() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID productId = publishedEducation(tenantId, "EDU-CONTRACT-01");
+        UUID versionId = activeVersion(tenantId, productId);
+        mockMvc.perform(post("/products/" + productId + "/versions/" + versionId + "/education-quote")
+                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_REALM_AGENTS"))
+                    .jwt(builder -> builder.claim("tenant_id", tenantId.toString())))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"dateOfBirth":"1996-01-01","asOf":"2026-12-17","mode":"TARGET","amount":100000000,"termYears":5,
+                     "frequency":"MONTHLY","channel":"AGENT","ptd":false,"ci":false,
+                     "payout":"INSTALMENTS","instalmentYears":4,"instalmentFrequency":"ANNUAL"}"""))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.premium").value(1496276.53))
+            .andExpect(jsonPath("$.instalmentAmount").value(27591412.77))
+            .andExpect(jsonPath("$.instalmentCount").value(4))
+            .andExpect(jsonPath("$.immediateBenefit").value(75000000.0))
+            .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH));
+    }
+
+    @Test
+    void anAgeThePlanDoesNotTakeIsA422InTheQuotersWords() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID productId = publishedEducation(tenantId, "EDU-CONTRACT-02");
+        UUID versionId = activeVersion(tenantId, productId);
+        mockMvc.perform(post("/products/" + productId + "/versions/" + versionId + "/education-quote")
+                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_REALM_STAFF"))
+                    .jwt(builder -> builder.claim("tenant_id", tenantId.toString())))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"dateOfBirth":"2008-01-01","asOf":"2026-12-17","mode":"TARGET","amount":100000000,"termYears":5,
+                     "frequency":"MONTHLY","channel":"AGENT","ptd":false,"ci":false,"payout":"LUMP_SUM"}"""))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.errorCode").value("EDUCATION_QUOTE_REFUSED"))
+            .andExpect(jsonPath("$.detail").value("This plan takes parents aged 20 to 55 at the start; this parent would be 18"))
+            .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH));
+    }
+
+    @Test
+    void theEducationTermsReadBackToSpec() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID productId = publishedEducation(tenantId, "EDU-CONTRACT-03");
+        UUID versionId = activeVersion(tenantId, productId);
+        mockMvc.perform(get("/products/" + productId + "/versions/" + versionId + "/education")
+                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_REALM_AGENTS"))
+                    .jwt(builder -> builder.claim("tenant_id", tenantId.toString()))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.discountRatePercent").value(9.0))
+            .andExpect(jsonPath("$.immediateBenefitPercent").value(75.0))
+            .andExpect(jsonPath("$.offersInstalments").value(true))
+            .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH));
+    }
+
+    @Test
+    void anEducationQuoteOnAnOrdinaryVersionIsA404WithItsOwnCode() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID productId = createProductOfCategory(tenantId, "EDU-CONTRACT-04", "ENDOWMENT");
+        mockMvc.perform(post("/products/" + productId + "/versions")
+                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_REALM_STAFF"), new SimpleGrantedAuthority("ROLE_ADMIN"))
+                    .jwt(builder -> builder.claim("tenant_id", tenantId.toString())))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(withProfitsVersion("[{\"kind\":\"MATURITY\",\"amountBasis\":\"PERCENT_OF_SA\",\"amountValue\":100}]")))
+            .andExpect(status().isCreated());
+        UUID versionId = activeVersion(tenantId, productId);
+        mockMvc.perform(post("/products/" + productId + "/versions/" + versionId + "/education-quote")
+                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_REALM_STAFF"))
+                    .jwt(builder -> builder.claim("tenant_id", tenantId.toString())))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"dateOfBirth":"1996-01-01","mode":"TARGET","amount":100000000,"termYears":5,
+                     "frequency":"MONTHLY","channel":"AGENT","ptd":false,"ci":false,"payout":"LUMP_SUM"}"""))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.errorCode").value("NOT_AN_EDUCATION_FORMULA_PRODUCT"))
             .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH));
     }
 

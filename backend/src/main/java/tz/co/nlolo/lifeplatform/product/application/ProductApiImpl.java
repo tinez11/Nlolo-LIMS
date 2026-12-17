@@ -1284,6 +1284,16 @@ public class ProductApiImpl implements ProductApi {
         return education ? educationTermsStore.read(productVersionId) : EducationBasis.none();
     }
 
+    /** A refusal is an answer (quoteFuneral's reason): it must not mark the caller's transaction rollback-only. */
+    @Override
+    @Transactional(readOnly = true, noRollbackFor = EducationQuoteRefusedException.class)
+    public EducationQuote quoteEducation(UUID productVersionId, EducationQuoteInput input, int ageAtEntry) {
+        EducationBasis basis = resolveEducationBasis(productVersionId);
+        EligibilityBounds bounds = productVersionRepository.findById(productVersionId)
+            .map(ProductVersion::getEligibilityBounds).orElse(EligibilityBounds.none());
+        return EducationPricer.quote(basis, bounds, input, ageAtEntry);
+    }
+
     /** A refusal is an answer (priceAnnuity's reason): it must not mark the caller's transaction rollback-only. */
     @Override
     @Transactional(readOnly = true, noRollbackFor = FuneralQuoteRefusedException.class)

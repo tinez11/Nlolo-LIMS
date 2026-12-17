@@ -628,6 +628,68 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: 'openapi-common.yaml#/components/schemas/ProblemDetails' }
+  /products/{productId}/versions/{versionId}/education:
+    get:
+      summary: An education-formula version's assumptions
+      description: >-
+        BUMACO education cover (2026-12-17). The actuary's figures the version prices by. 404
+        NOT_AN_EDUCATION_FORMULA_PRODUCT for any other version. Agents sell this product, so they may read it.
+      security:
+        - agentsAuth: [agent]
+        - staffAuth: []
+      parameters:
+        - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The education terms
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EducationTerms' }
+        '401': { $ref: 'openapi-common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'openapi-common.yaml#/components/responses/Forbidden' }
+        '404':
+          description: Not an education-formula version
+          content:
+            application/problem+json:
+              schema: { $ref: 'openapi-common.yaml#/components/schemas/ProblemDetails' }
+  /products/{productId}/versions/{versionId}/education-quote:
+    post:
+      summary: Price one customer's choices on an education-formula version
+      description: >-
+        Target or budget, term, frequency, sale channel, disability and critical illness cover, inflation protection,
+        and a lump sum or instalments -- each chosen per customer. Read-only. 422 EDUCATION_QUOTE_REFUSED says what
+        the plan will not price (an age, a term, a cover it does not offer). 404 NOT_AN_EDUCATION_FORMULA_PRODUCT for
+        any other version.
+      security:
+        - agentsAuth: [agent]
+        - staffAuth: []
+      parameters:
+        - { name: productId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EducationQuoteRequest' }
+      responses:
+        '200':
+          description: The quote
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EducationQuote' }
+        '401': { $ref: 'openapi-common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'openapi-common.yaml#/components/responses/Forbidden' }
+        '404':
+          description: Not an education-formula version
+          content:
+            application/problem+json:
+              schema: { $ref: 'openapi-common.yaml#/components/schemas/ProblemDetails' }
+        '422':
+          description: A choice the plan does not price
+          content:
+            application/problem+json:
+              schema: { $ref: 'openapi-common.yaml#/components/schemas/ProblemDetails' }
   /products/{productId}/versions/{versionId}/unit-linked:
     get:
       summary: A unit-linked version's funds, allocation, fee, mortality, death and lapse rules
@@ -934,6 +996,14 @@ components:
             version as its history. Omitted keeps the product's current description; blank clears it.
           type: [string, "null"]
           maxLength: 2000
+        education:
+          description: >-
+            BUMACO education cover (2026-12-17). Present only on an EDUCATION_SAVINGS version priced by the education
+            formula, where it is the whole price: such a version carries no rate table, rating factors, loadings, cash
+            values, account, deposit or bonuses; its benefits are DEATH (and DISABILITY / CRITICAL_ILLNESS when offered)
+            at the immediate-benefit percent, and its payout plan one MATURITY row at 100%. Every rate is a percent.
+            Omitted on every other version.
+          $ref: '#/components/schemas/EducationTerms'
         effectiveDate: { type: string, format: date }
         retirementDate: { type: [string, "null"], format: date }
         eligibility: { $ref: '#/components/schemas/EligibilityBounds' }
@@ -1880,6 +1950,82 @@ components:
         totalYearlyPremium: { type: number }
         instalment: { type: number, description: "The yearly total loaded for the frequency, divided once, rounded once" }
         mainMemberBenefit: { type: number, description: "The policy's sum assured" }
+    EducationTerms:
+      description: >-
+        An education-formula version's assumptions (the actuary's workbook, Assumptions tab). Every rate is a percent
+        (9 = 9%).
+      type: object
+      required: [discountRatePercent, profitMarginPercent, initialExpense, monthlyAdminExpense, expenseInflationPercent,
+        collectionExpensePercent, deathProbabilityPercent, ptdProbabilityPercent, ciProbabilityPercent,
+        immediateBenefitPercent, savingsCommissionFirstYearPercent, savingsCommissionRenewalPercent,
+        protectionCommissionFirstYearPercent, protectionCommissionRenewalPercent, capitalAllowancePercent,
+        annuityCreditingRatePercent, offersPtd, offersCi, offersInflation, offersInstalments]
+      properties:
+        education: { type: boolean, description: "Always true when read back; ignored on publish" }
+        discountRatePercent: { type: number }
+        profitMarginPercent: { type: number }
+        initialExpense: { type: number, description: "Set-up cost, once, at the start" }
+        monthlyAdminExpense: { type: number }
+        expenseInflationPercent: { type: number }
+        collectionExpensePercent: { type: number, description: "Share of each premium" }
+        deathProbabilityPercent: { type: number, description: "Yearly chance a parent dies" }
+        ptdProbabilityPercent: { type: number }
+        ciProbabilityPercent: { type: number }
+        immediateBenefitPercent: { type: number, description: "Paid on the first insured event, as a share of the original target" }
+        savingsCommissionFirstYearPercent: { type: number }
+        savingsCommissionRenewalPercent: { type: number }
+        protectionCommissionFirstYearPercent: { type: number }
+        protectionCommissionRenewalPercent: { type: number }
+        capitalAllowancePercent: { type: number }
+        annuityCreditingRatePercent: { type: number, description: "Interest credited to the unpaid balance of instalments" }
+        offersPtd: { type: boolean }
+        offersCi: { type: boolean }
+        offersInflation: { type: boolean }
+        offersInstalments: { type: boolean }
+    EducationQuoteRequest:
+      type: object
+      required: [dateOfBirth, mode, amount, termYears, frequency, channel, payout]
+      properties:
+        dateOfBirth: { type: string, format: date, description: "The parent's" }
+        asOf: { type: [string, "null"], format: date, description: "Defaults to today's civil date" }
+        mode: { type: string, enum: [TARGET, BUDGET], description: "TARGET: amount is the education target; BUDGET: amount is the premium per payment" }
+        amount: { type: number }
+        termYears: { type: integer }
+        frequency: { type: string, enum: [MONTHLY, QUARTERLY, ANNUALLY] }
+        channel: { type: string, enum: [AGENT, DIRECT], description: "DIRECT pays no commission" }
+        ptd: { type: boolean }
+        ci: { type: boolean }
+        inflationPercent: { type: [number, "null"], description: "Omitted or 0: no inflation protection" }
+        payout: { type: string, enum: [LUMP_SUM, INSTALMENTS] }
+        instalmentYears: { type: [integer, "null"] }
+        instalmentFrequency: { type: [string, "null"], enum: [ANNUAL, SEMI_ANNUAL, QUARTERLY, MONTHLY, null] }
+    EducationQuote:
+      description: >-
+        An education-formula quote; money rounded once to cents. The five premium parts are a cost allocation and
+        always add up to the premium (otherCosts is the balancing part).
+      type: object
+      additionalProperties: false
+      required: [premium, annualPremium, totalContributions, savingsComponent, deathComponent, ptdComponent,
+        ciComponent, otherCosts, originalSumAssured, maturityFund, immediateBenefit, instalmentAmount,
+        instalmentCount, totalMaturityPayments, additionalInterest, pvProfit, pvProfitMarginPercent]
+      properties:
+        premium: { type: number, description: "Per payment" }
+        annualPremium: { type: number }
+        totalContributions: { type: number }
+        savingsComponent: { type: number }
+        deathComponent: { type: number }
+        ptdComponent: { type: number }
+        ciComponent: { type: number }
+        otherCosts: { type: number }
+        originalSumAssured: { type: number, description: "The education target before inflation protection" }
+        maturityFund: { type: number, description: "The target grown by inflation protection" }
+        immediateBenefit: { type: number }
+        instalmentAmount: { type: [number, "null"], description: "Null on a lump sum" }
+        instalmentCount: { type: integer }
+        totalMaturityPayments: { type: number }
+        additionalInterest: { type: number }
+        pvProfit: { type: number }
+        pvProfitMarginPercent: { type: number }
     VersionRatingView:
       description: The rating basis for one version, for actuarial and product review.
       type: object
