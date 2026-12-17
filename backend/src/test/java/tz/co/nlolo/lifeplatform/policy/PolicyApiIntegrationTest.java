@@ -1151,6 +1151,39 @@ class PolicyApiIntegrationTest {
         assertThat(view.branchCode()).isEqualTo("ARU");
     }
 
+    /**
+     * A case that names no agent, for a client an agent registered, is that agent's sale -- the agent issuance pays.
+     * An agent's saved quotation opens its proposal naming no agent, and was filed DIRECT while the policy paid the
+     * agent (2026-12-17).
+     */
+    @Test
+    void aCaseForAnAgentsClientIsTheAgentsSaleWhenNoAgentIsNamed() {
+        UUID tenantId = UUID.randomUUID();
+        Fixture fixture = buildFixture(tenantId, "IFRS-SALE-04");
+        TenantContext.set(tenantId);
+        PartyView agentParty = partyApi.registerIndividual("Broker Who Registered", LocalDate.of(1985, 1, 1),
+            "+255713990041", null, "test-staff");
+        partyApi.submitKycEvidence(agentParty.partyId(), KycStatus.VERIFIED, "doc-sale-04", "kyc-officer");
+        distributionApi.onboardAgent(new DistributionApi.OnboardAgentRequest(
+            agentParty.partyId(), "LIC-SALE-04", LocalDate.now().plusYears(1), null,
+            tz.co.nlolo.lifeplatform.distribution.api.SalesChannel.BROKER, "ARU"), "test-staff");
+        TenantContext.set(tenantId);
+        UUID client = partyApi.registerIndividual(new IndividualRegistration("Client Of The Broker",
+            LocalDate.of(1990, 3, 1), "+255713990042", null, tz.co.nlolo.lifeplatform.party.api.Sex.MALE, null,
+            null, null, null, null, null, null),
+            "broker-login", agentParty.partyId()).partyId();
+
+        UnderwritingCaseView opened = underwritingApi.openCase(client, fixture.productId(), fixture.productVersionId(),
+            new BigDecimal("1000000"), "TZS", null, ProposalDetails.selfInsured(), "broker-login");
+        assertThat(opened.salesChannel()).isEqualTo("BROKER");
+        assertThat(opened.branchCode()).isEqualTo("ARU");
+
+        // Staff's own client, with no agent anywhere, is still direct.
+        UnderwritingCaseView direct = underwritingApi.openCase(fixture.applicantId(), fixture.productId(),
+            fixture.productVersionId(), new BigDecimal("1000000"), "TZS", null, ProposalDetails.selfInsured(), "staff");
+        assertThat(direct.salesChannel()).isEqualTo("DIRECT");
+    }
+
     @Test
     void theCasesSaleWinsAndIsFixedOnceThePolicyIsIssued() throws Exception {
         UUID tenantId = UUID.randomUUID();

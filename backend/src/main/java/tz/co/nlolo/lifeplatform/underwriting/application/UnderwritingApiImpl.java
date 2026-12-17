@@ -310,7 +310,11 @@ public class UnderwritingApiImpl implements UnderwritingApi {
         if (memberEvidence) {
             underwritingCase.recordEvidenceFor(evidenceForPolicyNumber, evidenceForMemberId);
         }
-        defaultSale(underwritingCase, agentOfRecordId, category);
+        // The sale's channel follows the agent issuance will pay (PolicyApiImpl.agentOfRecordFor): the named agent of
+        // record, else the agent who registered the client. An agent's saved quotation opens its case naming no agent,
+        // and was filed DIRECT while its policy paid the agent -- an agency sale reported as direct (IFRS 17 I2).
+        defaultSale(underwritingCase, agentOfRecordId != null || memberEvidence ? agentOfRecordId
+            : registeringAgentOf(applicantPartyId), category);
         underwritingCaseRepository.save(underwritingCase);
 
         for (BeneficiaryNomination nomination : details.beneficiaries()) {
@@ -1503,6 +1507,12 @@ public class UnderwritingApiImpl implements UnderwritingApi {
      * a credit-life product is the lender's (BANCASSURANCE) and anything else DIRECT, with no branch until somebody
      * names one (the controller fills the opening staff member's).
      */
+    /** The agent who registered this client, if an agent did; null when staff or the client themselves did. */
+    private UUID registeringAgentOf(UUID partyId) {
+        UUID registeredBy = partyApi.getPartyDetail(partyId).registeredByPartyId();
+        return registeredBy == null ? null : distributionApi.agentIdForParty(registeredBy).orElse(null);
+    }
+
     private void defaultSale(UnderwritingCase underwritingCase, UUID agentOfRecordId, ProductCategory category) {
         if (agentOfRecordId != null) {
             var agent = distributionApi.getAgent(agentOfRecordId);
