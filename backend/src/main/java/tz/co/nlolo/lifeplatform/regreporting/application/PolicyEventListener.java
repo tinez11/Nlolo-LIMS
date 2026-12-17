@@ -85,7 +85,7 @@ public class PolicyEventListener {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT,
-        condition = "{'policy.GroupMemberAdded', 'policy.GroupMemberEvidenceGranted', 'policy.GroupMemberExited', 'policy.GroupSchemeFreeCoverLimitAmended', 'policy.PolicyActivated', 'policy.PolicyCancelledFreeLook', 'policy.PolicyLapsed', 'policy.PolicyMatured', 'policy.PolicyReinstated', 'policy.PolicySurrendered'}.contains(#p0.eventType())")
+        condition = "{'policy.GroupMemberAdded', 'policy.GroupMemberEvidenceGranted', 'policy.GroupMemberExited', 'policy.GroupSchemeFreeCoverLimitAmended', 'policy.PolicyActivated', 'policy.PolicyCancelledFreeLook', 'policy.PolicyLapsed', 'policy.PolicyMatured', 'policy.PolicyReinstated', 'policy.PolicySurrendered', 'policy.EducationPayoutsEnded'}.contains(#p0.eventType())")
     public void onDomainEvent(DomainEventEnvelope<?> envelope) {
         switch (envelope.eventType()) {
             // PolicyActivated, not PolicyIssued. PolicyIssued now means "the contract record
@@ -99,6 +99,8 @@ public class PolicyEventListener {
             case "policy.PolicyActivated" -> withTenant(envelope, this::handlePolicyActivated);
             case "policy.PolicyLapsed" -> withTenant(envelope, this::handlePolicyLapsed);
             case "policy.PolicyMatured" -> withTenant(envelope, this::handlePolicyMatured);
+            // An education plan paid in instalments (Step 4) is finished after its last instalment, not at maturity.
+            case "policy.EducationPayoutsEnded" -> withTenant(envelope, this::handleEducationPayoutsEnded);
             case "policy.PolicySurrendered" -> withTenant(envelope, this::handlePolicySurrendered);
             case "policy.PolicyReinstated" -> withTenant(envelope, this::handlePolicyReinstated);
             // The ONE event here that reverses rather than terminates -- see its handler.
@@ -182,9 +184,21 @@ public class PolicyEventListener {
     }
 
     private void handlePolicyMatured(Map<String, Object> payload) {
+        // Still in payment (Step 4, user 3b): an education plan paying its instalments stays in force for the returns
+        // until policy.EducationPayoutsEnded, when it is counted as matured.
+        if (Boolean.TRUE.equals(payload.get("inPayment"))) {
+            return;
+        }
         String policyNumber = (String) payload.get("policyNumber");
         String period = ProjectionSupport.quarterOfInstant((String) payload.get("maturedAt"));
         applyTerminationMovement(policyNumber, period, "policy.PolicyMatured", PolicyMovement::applyMatured);
+    }
+
+    /** The last instalment of an education plan was paid (Step 4): it leaves the in-force count as matured, now. */
+    private void handleEducationPayoutsEnded(Map<String, Object> payload) {
+        String policyNumber = (String) payload.get("policyNumber");
+        String period = ProjectionSupport.quarterOfInstant((String) payload.get("endedAt"));
+        applyTerminationMovement(policyNumber, period, "policy.EducationPayoutsEnded", PolicyMovement::applyMatured);
     }
 
     /**

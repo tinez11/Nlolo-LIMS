@@ -253,4 +253,27 @@ class FreeLookMovementTest {
         assertThat(movement(tenantId, quarterOf(LocalDate.now()), new UUID(0L, 0L)))
             .as("no sentinel movement -- there is nothing to reverse").isEmpty();
     }
+
+    /**
+     * Education formula cover, Step 4 (user 3b): a plan that matures into its instalments is still in payment, so the
+     * return counts nothing as matured then; it matures in the quarter its last instalment is paid.
+     */
+    @Test
+    void anEducationPlanInItsInstalmentsMaturesWhenTheLastIsPaid() {
+        UUID tenantId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        String policyNumber = newPolicyNumber();
+        LocalDate issueDate = LocalDate.now();
+        activate(tenantId, productId, policyNumber, issueDate);
+
+        publish(tenantId, "policy.PolicyMatured", Map.of("policyNumber", policyNumber,
+            "maturedAt", java.time.Instant.now().toString(), "inPayment", true, "payoutsRemaining", 4,
+            "instalmentFrequency", "ANNUAL", "instalmentAmount", Map.of("amount", "27591412.77", "currencyCode", "TZS")));
+        assertThat(movement(tenantId, quarterOf(issueDate), productId).orElseThrow().getPoliciesMatured())
+            .as("still paying its instalments: not matured for the return").isZero();
+
+        publish(tenantId, "policy.EducationPayoutsEnded", Map.of("policyNumber", policyNumber,
+            "endedAt", java.time.Instant.now().toString()));
+        assertThat(movement(tenantId, quarterOf(issueDate), productId).orElseThrow().getPoliciesMatured()).isEqualTo(1);
+    }
 }

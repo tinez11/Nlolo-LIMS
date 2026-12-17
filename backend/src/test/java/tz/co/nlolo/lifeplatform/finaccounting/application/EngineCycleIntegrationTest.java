@@ -405,6 +405,38 @@ class EngineCycleIntegrationTest {
         assertThat(snapshots.inForce(tenant)).extracting(EnginePolicySnapshots.Snapshot::status).containsExactly("REINSTATED");
     }
 
+    /**
+     * Education formula cover, Step 4 (user 3b): a plan matured into its instalments stays in force for the engine as
+     * IN_PAYMENT -- no premium, what is still owed as its sum assured -- restated as each instalment is paid, and leaves
+     * only after the last.
+     */
+    @Test
+    void anEducationPlanInItsInstalmentYearsStaysInForceAsInPayment() {
+        UUID tenant = UUID.randomUUID();
+        publish(tenant, "policy.PolicyActivated", Map.of("policyNumber", "POL-EDU-SNAP", "issueDate", "2026-03-01",
+            "premiumFrequency", "MONTHLY", "sumAssured", money("100000000.00"), "premium", money("1500000.00")));
+        publish(tenant, "policy.PolicyMatured", Map.of("policyNumber", "POL-EDU-SNAP", "maturedAt", "2031-03-01T00:00:00Z",
+            "inPayment", true, "payoutsRemaining", 4, "instalmentFrequency", "ANNUAL",
+            "instalmentAmount", money("27591412.77")));
+        TenantContext.set(tenant);
+        assertThat(snapshots.inForce(tenant)).singleElement().satisfies(s -> {
+            assertThat(s.status()).isEqualTo("IN_PAYMENT");
+            assertThat(s.premium()).isEqualByComparingTo("0");
+            assertThat(s.sumAssured()).isEqualByComparingTo("110365651.08");   // 4 x 27,591,412.77
+            assertThat(s.frequency()).isEqualTo("ANNUAL");
+        });
+
+        publish(tenant, "policy.EducationInstalmentPaid", Map.of("policyNumber", "POL-EDU-SNAP", "remaining", 3,
+            "paidAt", "2031-03-02", "instalmentAmount", money("27591412.77")));
+        TenantContext.set(tenant);
+        assertThat(snapshots.inForce(tenant)).singleElement()
+            .satisfies(s -> assertThat(s.sumAssured()).isEqualByComparingTo("82774238.31"));   // 3 left
+
+        publish(tenant, "policy.EducationPayoutsEnded", Map.of("policyNumber", "POL-EDU-SNAP", "endedAt", "2034-03-02T00:00:00Z"));
+        TenantContext.set(tenant);
+        assertThat(snapshots.inForce(tenant)).isEmpty();
+    }
+
     @Test
     void aBordereauARecoveryAndAStatementAreMappedToTheirTreatysGroup() {
         UUID tenant = UUID.randomUUID();
