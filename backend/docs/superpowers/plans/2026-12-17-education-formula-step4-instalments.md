@@ -179,7 +179,19 @@ The MATURITY-rows decision held in every consumer checked (ledger and payment ke
 
 **Task order:** T1 schedule + payable after maturity → T2 policy V48 + events + REST → T3 benefitpayout countdown, death flag, PayoutPaid payload → T4 reports (finaccounting, regreporting) → T5 SMS → T6 console → T7 live run → T8 close.
 
+## As built (2026-12-17)
+
+- c8cec3d9 T1: N MATURITY rows from the maturity date (`PayoutFrequency.monthsApart`); MATURED is payable for an education instalment plan's maturity rows. Red check: without the rule the 2nd instalment was CANCELLED.
+- 975fcfd2 T2+T3: policy V48; `PolicyMatured` carries inPayment / payoutsRemaining / instalment amount and frequency; `recordEducationPayoutsRemaining` → `EducationInstalmentPaid`, then `EducationPayoutsEnded`; `recordEducationParentDeath` (`POST /policies/{n}/education-parent-death`; refused before maturity) → `EducationParentDied` → unpaid rows `paysBeneficiary`; `PayoutPaid` carries `paysBeneficiary` + `payeeRef`.
+- f3cd9569 T4: IFRS 17 snapshot `IN_PAYMENT` (premium 0, sum assured = instalment × remaining, restated, MATURED after the last); regulator returns mature it in the quarter the last instalment is paid.
+- 377c6f21 T5: `NotificationApi.notifyNumber`; a beneficiary payout's BENEFIT_PAID SMS goes to its payee number.
+- fef29540 T6: Education plan card — instalments still to pay, parent's death, "Record the parent's death". **vite.config root cause:** the React `codeSplitting` group added in Step 2 bundled React twice (two `__COMPILER_RUNTIME={`); removed, `strictExecutionOrder` alone; one copy; every screen renders.
+- T7 live run (`scripts/bumaco-education-claim-demo.sh`, POL-AC8577B1): plan with CI and 4 yearly instalments sold, first premium through the mock rail with second-person confirmation, death claim registered, assessed and settled at 75,000,000 → claim SETTLED, policy ACTIVE, claim recorded, 0 unpaid invoices, 4 instalments scheduled, all for the beneficiary, none cancelled. All 7 checks pass.
+- Tests run (affected only, per the user): EducationIssuanceIntegrationTest 9, EngineCycleIntegrationTest 9, FreeLookMovementTest 5, ProjectionEndToEndTest 2, NotificationApiIntegrationTest 17, PayoutLifecycle 8, BenefitPayoutApi 2, BenefitPayoutContract 10, PayoutDrain 4, PolicyContract 61, PolicyClaimClosure 14, ClaimSettlementEndToEnd 13, RLS coverage, ModularityTests — all pass. Vitest policies + payouts 292.
+
 ## Known limits (raise in the hand-over)
+
+Superseded by the user's decisions: the reports (3b) and a death in the instalment years (2a) are now handled. What remains:
 
 - After maturity the policy is MATURED while instalments are still owed: IFRS 17 projections, regulatory reports and reinsurance treat it as ended (the instalments are a liability they do not show). The annuity-certain interest (instalments sum above the fund) posts as maturity payouts with no separate interest line.
 - A parent who dies DURING the instalment years: no claim is possible on a matured policy, so the remaining instalments are not flagged for the beneficiary automatically — the reviewer changes the payee by hand.
