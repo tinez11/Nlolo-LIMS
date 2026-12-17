@@ -5,6 +5,14 @@ import { ISO_DATE_PATTERN } from '@/lib/patterns';
 import { annuityFieldsShape, blankAnnuityFields, toAnnuityRequest, validateAnnuity } from './annuitySchema';
 import { blankFuneralFields, funeralFieldsShape, toFuneralRequest, validateFuneral } from './funeralSchema';
 import { blankUnitLinkedFields, toUnitLinkedRequest, unitLinkedFieldsShape, validateUnitLinked } from './unitLinkedSchema';
+import {
+  EDUCATION_FORMULA,
+  blankEducationFields,
+  educationBenefitRows,
+  educationFieldsShape,
+  toEducationRequest,
+  validateEducation,
+} from './educationSchema';
 import { isDeferred, validateVesting } from './vestingSchema';
 
 /**
@@ -512,7 +520,9 @@ function validatePayoutPlan(category: ProductCategory, v: PayoutFields, ctx: z.R
   if (v.payoutRows.length === 0) {
     // A product with no rows is an ordinary term or whole-life version; only the two SCHEDULED
     // categories must carry one, and that is checked below.
-    if (!SCHEDULED_CATEGORIES.includes(category) || v.valueBasis === 'DEPOSIT' || v.valueBasis === 'TERM_ACCOUNT') {
+    // An education-formula version's maturity is not authored here: the request carries its one fixed row.
+    if (!SCHEDULED_CATEGORIES.includes(category) || v.valueBasis === 'DEPOSIT' || v.valueBasis === 'TERM_ACCOUNT'
+        || v.valueBasis === EDUCATION_FORMULA) {
       checkPayoutTermBounds(v, issue);
       return;
     }
@@ -1149,7 +1159,10 @@ export function publishVersionFormSchema(category: ProductCategory) {
     ...funeralFieldsShape,
     // A UNIT_LINKED version's funds, allocation, fee, mortality, death and lapse rules (product step 6); see unitLinkedSchema.
     ...unitLinkedFieldsShape,
+    // An education-formula version's assumptions (BUMACO education cover, 2026-12-17); see educationSchema.
+    ...educationFieldsShape,
   }).superRefine((values, ctx) => {
+    const educationFormula = values.valueBasis === EDUCATION_FORMULA;
     // The publish rule (ProductApiImpl, 2026-10-28): a version that stops selling the day it starts was never on sale.
     if (values.retirementDate && values.effectiveDate && values.retirementDate <= values.effectiveDate) {
       ctx.addIssue({
@@ -1158,7 +1171,8 @@ export function publishVersionFormSchema(category: ProductCategory) {
         message: '"Stop selling on" must be after the effective date. Leave it blank to keep selling.',
       });
     }
-    if (LENDING_CATEGORIES.includes(category)) {
+    // An education-formula version has no surrender value to lend against: it lends nothing, sent as 0, not asked.
+    if (LENDING_CATEGORIES.includes(category) && !educationFormula) {
       const v = values.maxLoanPercent;
       if (v === '') {
         ctx.addIssue({ code: 'custom', path: ['maxLoanPercent'], message: 'Enter the maximum loan, 0 for no loans' });
@@ -1175,6 +1189,7 @@ export function publishVersionFormSchema(category: ProductCategory) {
     validateBonus(category, values, ctx);
     validateAnnuity(category, values, ctx);
     validateVesting(category, values, ctx);
+    validateEducation(values, ctx);
 
     /*
       The two modes, mirroring ProductApiImpl.publishVersion exactly.
@@ -1267,8 +1282,9 @@ export function publishVersionFormSchema(category: ProductCategory) {
           }
         }
       }
-    } else if (category !== 'FUNERAL' && category !== 'UNIT_LINKED' && category !== 'CREDIT_LIFE'
+    } else if (category !== 'FUNERAL' && category !== 'UNIT_LINKED' && category !== 'CREDIT_LIFE' && !educationFormula
         && (!covered.has('AGE') || !covered.has('SUM_ASSURED_BAND'))) {
+      // An education-formula version is priced by its assumptions alone, so it carries no rating table either.
       // A FUNERAL version is priced by its premium table alone (plan R1), so it carries no rating table; a
       // UNIT_LINKED version's cost of insurance is its mortality table (product step 6), so it carries none either.
       ctx.addIssue({
@@ -1345,6 +1361,7 @@ export function blankPublishVersionForm(): PublishVersionFormInput {
     ...blankAnnuityFields(),
     ...blankFuneralFields(),
     ...blankUnitLinkedFields(),
+    ...blankEducationFields(),
   };
 }
 
@@ -1397,6 +1414,35 @@ export function blankFundRow(): PublishVersionFormInput['fundDefinitions'][numbe
 }
 
 export function toApiRequest(values: PublishVersionFormValues, category?: ProductCategory): ProductVersionSpec {
+  const request = toGeneralRequest(values, category);
+  if (values.valueBasis !== EDUCATION_FORMULA) return request;
+  /*
+    An education-formula version (BUMACO education cover, 2026-12-17) is priced by its assumptions alone. The server
+    refuses anything the formula never reads, so a value left behind by another kind the person tried first -- a
+    with-profits tick, a cash-value row, a loading -- is dropped here rather than refused at the end. Its benefits and
+    its one maturity row follow from the assumptions; it lends nothing, having no surrender value.
+  */
+  const {
+    baseRates: _baseRates,
+    cashValue: _cashValue,
+    bonus: _bonus,
+    accumulation: _accumulation,
+    deposit: _deposit,
+    frequencyLoading: _frequencyLoading,
+    ...kept
+  } = request;
+  return {
+    ...kept,
+    education: toEducationRequest(values),
+    ratingTable: [],
+    benefitSchedule: educationBenefitRows(values),
+    payoutTerms: { ...request.payoutTerms, deathBenefitPremiumPercent: null },
+    payoutSchedule: [{ kind: 'MATURITY', amountBasis: 'PERCENT_OF_SA', amountValue: 100 }],
+    maxLoanToValuePercent: 0,
+  };
+}
+
+function toGeneralRequest(values: PublishVersionFormValues, category?: ProductCategory): ProductVersionSpec {
   return {
     // Product step 5. Sent only on an ANNUITY product, where it is required; refused on any other.
     ...(category === 'ANNUITY' && { annuity: toAnnuityRequest(values) }),

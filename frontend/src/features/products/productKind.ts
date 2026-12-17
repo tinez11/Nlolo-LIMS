@@ -9,7 +9,7 @@ import { ACCOUNT_CATEGORIES, CASH_VALUE_CATEGORIES, SCHEDULED_CATEGORIES, WITH_P
  * deposit has. A savings category's value basis is what separates a cash-value endowment from a savings account, a
  * deposit or a term account; every other category is one kind.
  */
-export type ValueBasis = 'SCALE' | 'ACCOUNT' | 'DEPOSIT' | 'TERM_ACCOUNT';
+export type ValueBasis = 'SCALE' | 'ACCOUNT' | 'DEPOSIT' | 'TERM_ACCOUNT' | 'EDUCATION_FORMULA';
 
 export type ProductKind =
   | 'PROTECTION'
@@ -20,7 +20,8 @@ export type ProductKind =
   | 'FUNERAL'
   | 'ANNUITY'
   | 'UNIT_LINKED'
-  | 'CREDIT_LIFE';
+  | 'CREDIT_LIFE'
+  | 'EDUCATION_FORMULA';
 
 export const KIND_LABEL: Record<ProductKind, string> = {
   PROTECTION: 'Life cover',
@@ -32,6 +33,7 @@ export const KIND_LABEL: Record<ProductKind, string> = {
   ANNUITY: 'Annuity',
   UNIT_LINKED: 'Unit-linked plan',
   CREDIT_LIFE: 'Credit life',
+  EDUCATION_FORMULA: 'Education formula',
 };
 
 /** One line each, for the kind chooser. */
@@ -45,6 +47,7 @@ export const KIND_SUMMARY: Record<ProductKind, string> = {
   ANNUITY: 'Buys an income.',
   UNIT_LINKED: 'Premiums buy units in funds.',
   CREDIT_LIFE: "A lender's borrowers, priced by its yearly agreement.",
+  EDUCATION_FORMULA: "Priced from the actuary's assumptions; cover and payout chosen per customer.",
 };
 
 /** The savings categories may be any of these four; the choice is the version's value basis. */
@@ -54,6 +57,17 @@ export const SAVINGS_KINDS: readonly { basis: ValueBasis; kind: ProductKind }[] 
   { basis: 'DEPOSIT', kind: 'DEPOSIT' },
   { basis: 'TERM_ACCOUNT', kind: 'TERM_ACCOUNT' },
 ];
+
+/**
+ * The kinds the chooser offers for a category. An education product may also be priced by the education formula
+ * (BUMACO education cover, 2026-12-17); `EDUCATION_FORMULA` is the form's own word for it and never reaches the server,
+ * which is sent an `education` block instead.
+ */
+export function savingsKindsFor(category: ProductCategory): readonly { basis: ValueBasis; kind: ProductKind }[] {
+  return category === 'EDUCATION_SAVINGS'
+    ? [...SAVINGS_KINDS, { basis: 'EDUCATION_FORMULA', kind: 'EDUCATION_FORMULA' }]
+    : SAVINGS_KINDS;
+}
 
 /** Whether the version form must ask what the product is: only a savings category can be more than one kind. */
 export function asksForKind(category: ProductCategory): boolean {
@@ -84,7 +98,7 @@ export function kindOf(category: ProductCategory, valueBasis: string): ProductKi
       return 'CREDIT_LIFE';
     default:
       if (!asksForKind(category)) return 'PROTECTION';
-      return SAVINGS_KINDS.find((k) => k.basis === valueBasis)?.kind ?? 'CASH_VALUE';
+      return savingsKindsFor(category).find((k) => k.basis === valueBasis)?.kind ?? 'CASH_VALUE';
   }
 }
 
@@ -129,6 +143,8 @@ export function paysSections(category: ProductCategory, kind: ProductKind) {
   return {
     cashValue: kind === 'CASH_VALUE' && CASH_VALUE_CATEGORIES.includes(category),
     withProfits: kind === 'CASH_VALUE' && WITH_PROFITS_CATEGORIES.includes(category),
-    payouts: SCHEDULED_CATEGORIES.includes(category) && kind !== 'DEPOSIT' && kind !== 'TERM_ACCOUNT',
+    // An education-formula version's maturity is fixed (one row at 100%): shown, not chosen.
+    payouts: SCHEDULED_CATEGORIES.includes(category) && kind !== 'DEPOSIT' && kind !== 'TERM_ACCOUNT'
+      && kind !== 'EDUCATION_FORMULA',
   };
 }

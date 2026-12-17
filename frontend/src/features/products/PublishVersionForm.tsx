@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, CircleHelp, Plus, X } from 'lucide-react';
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Check, Plus, X } from 'lucide-react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { useForm, useFieldArray, useWatch, Controller, type Control, type FieldErrors } from 'react-hook-form';
 import {
   BENEFIT_CALCULATION_METHODS,
@@ -17,7 +17,6 @@ import { cn } from '@/lib/cn';
 import { revealIfHidden } from '@/lib/reveal';
 import { DatePicker } from '@/components/DatePicker';
 import { Button } from '@/components/ui/button';
-import { Tip } from '@/components/ui/tooltip';
 import { FormField, RequiredNote } from '@/components/FormField';
 import { selectPublishing, useProductStore } from '@/store/productStore';
 import {
@@ -51,16 +50,19 @@ import { blankFuneralFields } from './funeralSchema';
 import { FuneralTermsSection } from './FuneralTermsSection';
 import { blankUnitLinkedFields } from './unitLinkedSchema';
 import { UnitLinkedTermsSection } from './UnitLinkedTermsSection';
+import { EducationPays, EducationTermsSection } from './EducationTermsSection';
+import { blankEducationFields } from './educationSchema';
+import { Section } from './StepSection';
 import { BaseRateGrid } from './BaseRateGrid';
 import { VersionChargePicker } from './VersionChargePicker';
 import {
   KIND_LABEL,
   KIND_SUMMARY,
-  SAVINGS_KINDS,
   defaultValueBasis,
   isRatedKind,
   kindOf,
   paysSections,
+  savingsKindsFor,
   stepsFor,
   type ProductKind,
   type StepId,
@@ -247,6 +249,7 @@ export function PublishVersionForm({
       ...blankAnnuityFields(),
       ...blankFuneralFields(),
       ...blankUnitLinkedFields(),
+      ...blankEducationFields(),
     },
   });
   const bonusSurrenderRows = useFieldArray({ control, name: 'bonusSurrenderRows' });
@@ -280,6 +283,7 @@ export function PublishVersionForm({
   const benefitRows = useWatch({ control, name: 'benefitSchedule' });
 
   const kind: ProductKind = kindOf(category, valueBasis);
+  const educationFormula = kind === 'EDUCATION_FORMULA';
   const rated = isRatedKind(kind);
   const hasAccount = keepsAccount(valueBasis) && (ACCOUNT_CATEGORIES.includes(category) || deferredAnnuity);
   const pays = paysSections(category, kind);
@@ -291,11 +295,15 @@ export function PublishVersionForm({
   */
   useEffect(() => {
     if (rated || category === 'FUNERAL' || category === 'UNIT_LINKED') return;
-    setValue('ratingTable', category === 'CREDIT_LIFE' ? [] : neutralRatingRows());
+    // Credit life and an education-formula version carry no rating rows at all; the other unrated kinds a neutral pair.
+    setValue('ratingTable', category === 'CREDIT_LIFE' || kind === 'EDUCATION_FORMULA' ? [] : neutralRatingRows());
+    // The formula's benefits are built from its assumptions at publish; a row typed for another kind, now hidden,
+    // must not hold the publish back with an error the person cannot see.
+    if (kind === 'EDUCATION_FORMULA') setValue('benefitSchedule', [blankBenefitRow()]);
     setValue('baseRates', []);
     setValue('monthlyLoadingPercent', '');
     setValue('quarterlyLoadingPercent', '');
-  }, [rated, category, setValue]);
+  }, [rated, category, kind, setValue]);
 
   /*
     Priced, age is a key of the rate table and an AGE multiplier is refused as double-counting; unpriced, an AGE factor
@@ -478,7 +486,7 @@ export function PublishVersionForm({
     return (
       <Section title="What kind of product is this?">
         <div role="radiogroup" aria-label="Product type" className="grid gap-2 sm:grid-cols-2">
-          {SAVINGS_KINDS.map(({ basis, kind: k }) => (
+          {savingsKindsFor(category).map(({ basis, kind: k }) => (
             <label
               key={basis}
               className={cn(
@@ -579,7 +587,7 @@ export function PublishVersionForm({
   }
 
   function renderEligibility() {
-    const amount = kind === 'DEPOSIT' ? 'deposit' : 'sum assured';
+    const amount = kind === 'DEPOSIT' ? 'deposit' : educationFormula ? 'education target' : 'sum assured';
     return (
       <Section
         title="Who can buy"
@@ -592,16 +600,19 @@ export function PublishVersionForm({
       >
         <div className="grid grid-cols-2 gap-3">
           {/* A priced version must say whom it sells to; a term account, for how long. */}
-          <FormField required={priced || category === 'ANNUITY'} label="Minimum entry age" error={errors.minEntryAge?.message}>
+          <FormField required={priced || category === 'ANNUITY' || educationFormula} label="Minimum entry age" error={errors.minEntryAge?.message}>
             <Input inputMode="numeric" {...register('minEntryAge')} />
           </FormField>
-          <FormField required={priced || category === 'ANNUITY'} label="Maximum entry age" error={errors.maxEntryAge?.message}>
+          <FormField required={priced || category === 'ANNUITY' || educationFormula} label="Maximum entry age" error={errors.maxEntryAge?.message}>
             <Input inputMode="numeric" {...register('maxEntryAge')} />
           </FormField>
-          <FormField required={valueBasis === 'TERM_ACCOUNT'} label="Minimum term (months)" error={errors.minTermMonths?.message}>
+          {/* The education formula prices whole years only, up to 20: 60 = 5 years. */}
+          <FormField required={valueBasis === 'TERM_ACCOUNT' || educationFormula} label="Minimum term (months)"
+            hint={educationFormula ? 'Whole years: 60 is 5 years.' : undefined} error={errors.minTermMonths?.message}>
             <Input inputMode="numeric" {...register('minTermMonths')} />
           </FormField>
-          <FormField required={valueBasis === 'TERM_ACCOUNT'} label="Maximum term (months)" error={errors.maxTermMonths?.message}>
+          <FormField required={valueBasis === 'TERM_ACCOUNT' || educationFormula} label="Maximum term (months)"
+            hint={educationFormula ? 'Up to 240, which is 20 years.' : undefined} error={errors.maxTermMonths?.message}>
             <Input inputMode="numeric" {...register('maxTermMonths')} />
           </FormField>
           {kind !== 'CREDIT_LIFE' && (
@@ -644,6 +655,9 @@ export function PublishVersionForm({
         )}
         {category === 'UNIT_LINKED' && (
           <UnitLinkedTermsSection register={register} control={control} errors={errors} currency={undefined} />
+        )}
+        {kind === 'EDUCATION_FORMULA' && (
+          <EducationTermsSection register={register} control={control} errors={errors} />
         )}
         {/* Only a premium table is loaded for paying by instalment: the rated kinds and a funeral plan (FuneralQuoter). */}
         {(rated || category === 'FUNERAL') && (
@@ -882,6 +896,11 @@ export function PublishVersionForm({
           </p>
         </Section>
       );
+    }
+    // An education-formula version pays what its assumptions price, and the server refuses any other shape: shown,
+    // not chosen -- as credit life shows its benefits. The rows are built from the Pricing step when published.
+    if (educationFormula) {
+      return <EducationPays control={control} register={register} errors={errors} />;
     }
     return (
       <>
@@ -1286,27 +1305,6 @@ export function PublishVersionForm({
   }
 }
 
-/** A titled part of a step: a heading, at most one line under it, and the full rule behind a "?" when there is one. */
-function Section({ title, hint, tip, children }: { title: string; hint?: string | undefined; tip?: string; children: ReactNode }) {
-  return (
-    <section className="space-y-3">
-      <div>
-        <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-          {title}
-          {tip && (
-            <Tip content={tip}>
-              <button type="button" aria-label={`About ${title.toLowerCase()}`} className="rounded-full text-muted-foreground hover:text-foreground">
-                <CircleHelp className="size-3.5" aria-hidden />
-              </button>
-            </Tip>
-          )}
-        </h3>
-        {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 /** What is about to be published, read back in the words it was entered in. Only the parts the kind has. */
 function ReviewSummary({ control, kind, category }: { control: Control<PublishVersionFormInput>; kind: ProductKind; category: ProductCategory }) {
@@ -1323,8 +1321,12 @@ function ReviewSummary({ control, kind, category }: { control: Control<PublishVe
     ['Terms', range(v.minTermMonths, v.maxTermMonths, ' months')],
     kind === 'CREDIT_LIFE'
       ? ['Priced by', "Each lender's yearly agreement"]
-      : [kind === 'DEPOSIT' ? 'Deposits' : 'Sum assured', range(v.minSumAssured, v.maxSumAssured)],
+      : [kind === 'DEPOSIT' ? 'Deposits' : kind === 'EDUCATION_FORMULA' ? 'Education target' : 'Sum assured',
+        range(v.minSumAssured, v.maxSumAssured)],
   ];
+  if (kind === 'EDUCATION_FORMULA') {
+    rows.push(['Priced by', `The education formula: ${v.eduDiscountRate || '?'}% interest, ${v.eduProfitMargin || '?'}% margin`]);
+  }
   if (isRatedKind(kind)) {
     rows.push(['Base rates', priced.length ? `${Math.ceil(priced.length / 2)} age band${priced.length > 2 ? 's' : ''}` : 'None — cannot be quoted']);
   }
@@ -1336,11 +1338,13 @@ function ReviewSummary({ control, kind, category }: { control: Control<PublishVe
   if (kind === 'TERM_ACCOUNT') rows.push(['Rate band', range(v.minRatePercent, v.maxRatePercent, '% a year')]);
   rows.push(['Benefits', kind === 'CREDIT_LIFE'
     ? 'Death and disability: the balance still owed'
-    : `${(v.benefitSchedule ?? []).length}`]);
+    : kind === 'EDUCATION_FORMULA'
+      ? `${['Death', ...(v.eduOffersPtd ? ['disability'] : []), ...(v.eduOffersCi ? ['critical illness'] : [])].join(', ')}: ${v.eduImmediateBenefit || '?'}% of the target`
+      : `${(v.benefitSchedule ?? []).length}`]);
   if ((FREE_LOOK_CATEGORIES.includes(category) || SCHEDULED_CATEGORIES.includes(category)) && v.freeLookDays) {
     rows.push(['Free-look', `${v.freeLookDays} days`]);
   }
-  if (LENDING_CATEGORIES.includes(category) && v.maxLoanPercent !== '') {
+  if (LENDING_CATEGORIES.includes(category) && kind !== 'EDUCATION_FORMULA' && v.maxLoanPercent !== '') {
     rows.push(['Maximum loan', Number(v.maxLoanPercent) === 0 ? 'No loans' : `${v.maxLoanPercent}% of the value`]);
   }
   if ((v.accountChargeIds ?? []).length) rows.push(['Charges', `${(v.accountChargeIds ?? []).length} from Account charges`]);
