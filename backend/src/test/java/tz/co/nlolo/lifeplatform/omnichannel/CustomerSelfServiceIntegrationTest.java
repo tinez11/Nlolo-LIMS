@@ -68,7 +68,8 @@ class CustomerSelfServiceIntegrationTest {
     @BeforeAll
     static void applyMigrations() throws Exception {
         MigrationTestSupport.applyMigration(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(),
-            FuneralTestMigrations.ALL);
+            java.util.stream.Stream.concat(java.util.stream.Stream.of(FuneralTestMigrations.ALL),
+                java.util.stream.Stream.of("db-migrations/product/V36__education_terms.sql")).toArray(String[]::new));
     }
 
     private static final UUID TENANT = UUID.randomUUID();
@@ -89,6 +90,33 @@ class CustomerSelfServiceIntegrationTest {
     private static MockHttpServletRequestBuilder customer(MockHttpServletRequestBuilder request, UUID partyId) {
         return request.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_REALM_CUSTOMERS"))
             .jwt(b -> b.claim("tenant_id", TENANT.toString()).claim("party_id", partyId.toString())));
+    }
+
+    /**
+     * Education formula cover, Step 2: the portal does not collect an education plan's options yet (Step 2c), and a
+     * case opened without them could never be accepted -- so asking for one online is refused in words, and nothing is
+     * opened.
+     */
+    @Test
+    void anEducationPlanIsRefusedOnlineUntilThePortalCollectsItsOptions() throws Exception {
+        UUID productId = asTenant(() -> {
+            UUID[] product = tz.co.nlolo.lifeplatform.underwriting.EducationTestFixtures.publish(productApi,
+                tz.co.nlolo.lifeplatform.product.api.EducationBasis.bumacoSample());
+            productApi.describeOnline(product[0], true, "Save for school fees", List.of());
+            return product[0];
+        });
+        UUID me = funerals.person(TENANT, 35, Sex.FEMALE);
+
+        mockMvc.perform(customer(post("/customer/applications"), me)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"productId\":\"" + productId + "\",\"amount\":100000000,\"termMonths\":60,"
+                    + "\"frequency\":\"MONTHLY\","
+                    + "\"beneficiaries\":[{\"name\":\"Asha Juma\",\"relationship\":\"Daughter\",\"sharePercent\":100}]}"))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(jsonPath("$.detail").value(
+                "This education plan is sold through an agent or our office for now. Ask us and we will contact you."));
+        assertThat(asTenant(() -> underwritingApi.listCases(null, me, null,
+            org.springframework.data.domain.PageRequest.of(0, 5)).getContent())).isEmpty();
     }
 
     /** A deposit filed as an endowment is a deposit: priced from its grid, never as cover, and asked for once. */
