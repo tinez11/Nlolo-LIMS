@@ -182,6 +182,7 @@ POST	/policies/{policyNumber}/reinstate	policies	Reinstated a lapsed policy
 POST	/policies/{policyNumber}/paid-up	policies	Made a savings policy paid-up
 POST	/policies/{policyNumber}/surrender	policies	Requested a customer surrender
 POST	/surrender-requests/{surrenderRequestId}/approve	policies	Approved a surrender
+POST	/policies/{policyNumber}/education-parent-death	policies	Recorded a parent's death after an education plan matured
 POST	/policies/{policyNumber}/covered-lives	policies	Added a life to an in-force funeral policy
 POST	/policies/{policyNumber}/covered-lives/{coveredLifeId}/promotion	policies	Promoted a name-only covered life to a registered party at claim
 POST	/policies/{policyNumber}/takeover	policies	Spouse took over a funeral policy
@@ -219,6 +220,7 @@ POST	/products/{productId}/versions	products	Published a new product version
 POST	/products/{productId}/premium-quote	unrecorded	Priced a product for one applicant
 POST	/products/{productId}/versions/{versionId}/group-funeral-quote	unrecorded	Priced a group funeral scheme and check every family against the plan
 POST	/products/{productId}/versions/{versionId}/funeral-quote	unrecorded	Priced a family on one funeral plan
+POST	/products/{productId}/versions/{versionId}/education-quote	unrecorded	Priced an education plan for one customer
 PUT	/products/{productId}/versions/{versionId}/exclusion-periods	products	Set or clear a version's policy-term exclusion windows
 POST	/regulatory-returns	settings	Generated a return for a period
 POST	/reinsurance-statements/{id}/settlements	products	Recorded a settlement of an approved statement
@@ -245,6 +247,7 @@ PUT	/underwriting/cases/{caseId}/annuity-choice	policies	Recorded or changed an 
 PUT	/underwriting/cases/{caseId}/deferred-annuity-choice	policies	Recorded or changed a deferred annuity case's retirement age
 PUT	/underwriting/cases/{caseId}/funeral-application	policies	Recorded or replaced a funeral case's plan and dependants
 PUT	/underwriting/cases/{caseId}/unit-linked-choice	policies	Recorded or replaced a unit-linked case's choice
+PUT	/underwriting/cases/{caseId}/education-choice	policies	Recorded or changed an education case's choices
 POST	/underwriting/cases/{caseId}/group-schedule	policies	Replaced a group funeral proposal's members and families from a CSV file
 POST	/underwriting/group-schedule/reading	unrecorded	Checked a group funeral schedule file
 PUT	/underwriting/cases/{caseId}/sale	policies	Recorded the channel the sale came through and the branch it belongs to
