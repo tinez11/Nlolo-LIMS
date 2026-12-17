@@ -130,6 +130,22 @@ public class NotificationApiImpl implements NotificationApi {
 
     @Override
     @Transactional
+    public void notifyNumber(UUID eventId, UUID holderPartyId, String phoneNumber, String policyNumber,
+                             String templateKey, Map<String, String> values) {
+        if (processedEventRepository.existsById(eventId)) {
+            log.debug("Event {} already notified; sending nothing", eventId);
+            return;
+        }
+        // Worded in the holder's language (the beneficiary's is not known here) and kept under the holder, so the
+        // policy's message history shows it; sent to the number given, never the holder's own.
+        String language = partyApi.getPartyDetail(holderPartyId).preferredLanguage();
+        sendOne(eventId, TenantContext.get(), holderPartyId, policyNumber, templateKey, values,
+            new Reachable(NotificationChannel.SMS, phoneNumber), language);
+        processedEventRepository.save(new ProcessedEvent(eventId));
+    }
+
+    @Override
+    @Transactional
     public String sendUnloggedSms(UUID partyId, String phoneNumber, String templateKey, String body,
                                    String loggedBody) {
         NotificationDispatch dispatch = new NotificationDispatch(TenantContext.get(), partyId, templateKey,
