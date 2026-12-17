@@ -179,12 +179,27 @@ public class BenefitPayoutApiImpl implements BenefitPayoutApi {
         // AN EDUCATION PLAN MATURES AT ITS FUND (education formula cover, Step 2): the target grown by inflation
         // protection, as the formula priced it and the policy keeps it -- read, never recomputed. Asked of the product
         // first: this runs on every issue, and only an education policy has terms to read. Its version has exactly one
-        // MATURITY row at 100% (the publish rule), so the fund is that row's amount. A choice of instalments still
-        // schedules the one maturity at the fund until the instalments are built (Step 4).
-        java.util.Optional<BigDecimal> educationFund = productApi.resolveEducationBasis(productVersionId).education()
-            ? policyApi.educationTerms(policyNumber).map(tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView::maturityFund)
-            : java.util.Optional.empty();
+        // MATURITY row at 100% (the publish rule), so the fund is that row's amount.
+        //
+        // IN INSTALMENTS (Step 4, user 2026-12-17): the fund is paid as the fixed instalments the formula priced -- the
+        // first on the maturity date, then every 12/f months, N in all -- each an ordinary MATURITY row, so the ledger,
+        // withholding, claims and the death rule treat it as the maturity it is. Dated from the maturity date each time
+        // (k x months from one base, never stepped), as billing counts.
+        java.util.Optional<tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView> education =
+            productApi.resolveEducationBasis(productVersionId).education()
+                ? policyApi.educationTerms(policyNumber) : java.util.Optional.empty();
+        java.util.Optional<BigDecimal> educationFund =
+            education.map(tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView::maturityFund);
         for (ScheduleExpander.Planned p : ScheduleExpander.expand(plan, start, policy.maturityDate(), policy.sumAssuredAmount())) {
+            if (p.kind() == PayoutKind.MATURITY && education.filter(t -> "INSTALMENTS".equals(t.payout())).isPresent()) {
+                tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView terms = education.get();
+                int months = tz.co.nlolo.lifeplatform.product.api.PayoutFrequency.valueOf(terms.instalmentFrequency()).monthsApart();
+                for (int k = 0; k < terms.instalmentCount(); k++) {
+                    instalments.save(new PayoutInstalment(tenantId, policyNumber, p.kind(), p.rowOrder(), null,
+                        p.dueDate().plusMonths((long) k * months), terms.instalmentAmount(), policy.sumAssuredCurrency()));
+                }
+                continue;
+            }
             BigDecimal amount = p.kind() == PayoutKind.MATURITY ? educationFund.orElse(p.amount()) : p.amount();
             instalments.save(new PayoutInstalment(tenantId, policyNumber, p.kind(), p.rowOrder(),
                 streamByRow.get(p.rowOrder()), p.dueDate(), amount, policy.sumAssuredCurrency()));
@@ -234,7 +249,7 @@ public class BenefitPayoutApiImpl implements BenefitPayoutApi {
             // the drain cancels it then.
             return;
         }
-        if (!PAYABLE.contains(policyStatus)) {
+        if (!PAYABLE.contains(policyStatus) && !isEducationInstalment(policy, i)) {
             // Lapsed, surrendered, cancelled: nothing is owed and nothing will be.
             i.cancel("Policy is " + policyStatus + " on the due date");
             instalments.save(i);
@@ -297,6 +312,16 @@ public class BenefitPayoutApiImpl implements BenefitPayoutApi {
             .get(i.getRowOrder()).amountValue();
         BigDecimal collected = tally != null ? tally.getPremiumsCollected() : BigDecimal.ZERO;
         return PayoutArithmetic.percentOf(collected, percent);
+    }
+
+    /**
+     * An education plan paid in instalments (Step 4) matures on its first instalment and pays the rest on the MATURED
+     * policy: those rows are still owed. Asked of the product first, as every education read is.
+     */
+    private boolean isEducationInstalment(PolicyView policy, PayoutInstalment i) {
+        return policy.status() == PolicyStatus.MATURED && i.kind() == PayoutKind.MATURITY
+            && productApi.resolveEducationBasis(policy.productVersionId()).education()
+            && policyApi.educationTerms(i.getPolicyNumber()).map(t -> "INSTALMENTS".equals(t.payout())).orElse(false);
     }
 
     /**

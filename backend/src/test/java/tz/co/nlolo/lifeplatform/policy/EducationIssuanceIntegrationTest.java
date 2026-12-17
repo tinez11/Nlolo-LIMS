@@ -93,6 +93,57 @@ class EducationIssuanceIntegrationTest {
             .filter(i -> i.kind() == PayoutKind.MATURITY).findFirst().orElseThrow();
     }
 
+    /** 100,000,000 over five years, monthly, no riders, paid as four yearly instalments (Step 4). */
+    private static EducationChoice fourYearlyInstalments() {
+        return new EducationChoice(EducationQuoteInput.Mode.TARGET, TARGET, false, false, null,
+            EducationQuoteInput.Payout.INSTALMENTS, 4, tz.co.nlolo.lifeplatform.product.api.PayoutFrequency.ANNUAL);
+    }
+
+    private List<PayoutInstalmentView> sortedMaturities(UUID tenant, String policyNumber) {
+        return asTenant(tenant, () -> benefitPayoutApi.listForPolicy(policyNumber)).stream()
+            .filter(i -> i.kind() == PayoutKind.MATURITY)
+            .sorted(java.util.Comparator.comparing(PayoutInstalmentView::dueDate)).toList();
+    }
+
+    /** Step 4: instalments -- the first on the maturity date, then every year, at the priced amount. */
+    @Test
+    void instalmentsAreScheduledFromTheMaturityDate() {
+        UUID tenant = UUID.randomUUID();
+        Sold sold = sell(tenant, DecisionOutcome.ACCEPT, null, fourYearlyInstalments());
+        LocalDate matures = asTenant(tenant, () -> policyApi.getPolicy(sold.policyNumber())).maturityDate();
+
+        List<PayoutInstalmentView> maturities = sortedMaturities(tenant, sold.policyNumber());
+        assertThat(maturities).extracting(PayoutInstalmentView::dueDate)
+            .containsExactly(matures, matures.plusYears(1), matures.plusYears(2), matures.plusYears(3));
+        assertThat(sold.formula().instalmentCount()).isEqualTo(4);
+        assertThat(maturities).allSatisfy(m -> assertThat(m.originalAmount())
+            .isEqualByComparingTo(sold.formula().instalmentAmount()));
+    }
+
+    /** Step 4: the first instalment matures the policy; the next still falls due on the MATURED policy. */
+    @Test
+    void aLaterInstalmentFallsDueOnTheMaturedPolicy() {
+        UUID tenant = UUID.randomUUID();
+        Sold sold = sell(tenant, DecisionOutcome.ACCEPT, null, fourYearlyInstalments());
+        asTenant(tenant, () -> { policyApi.activateOnFirstPremium(sold.policyNumber()); return null; });
+        List<PayoutInstalmentView> m = sortedMaturities(tenant, sold.policyNumber());
+        // The drain dates them; the test brings the first two forward (distinct days: one row per row and date).
+        jdbc.update("UPDATE benefitpayout.payout_instalment SET due_date = CURRENT_DATE - 1 WHERE instalment_id = ?",
+            m.get(0).instalmentId());
+        jdbc.update("UPDATE benefitpayout.payout_instalment SET due_date = CURRENT_DATE WHERE instalment_id = ?",
+            m.get(1).instalmentId());
+        // Premiums are owed to the maturity; settle them for the test so nothing is held for arrears.
+        asTenant(tenant, () -> { payouts.endPremiumsAfter(sold.policyNumber(), LocalDate.now(), true); return null; });
+
+        asTenant(tenant, () -> { payouts.fallDue(m.get(0).instalmentId()); return null; });
+        assertThat(asTenant(tenant, () -> policyApi.getPolicy(sold.policyNumber())).status())
+            .isEqualTo(tz.co.nlolo.lifeplatform.policy.api.PolicyStatus.MATURED);
+        asTenant(tenant, () -> { payouts.fallDue(m.get(1).instalmentId()); return null; });
+
+        assertThat(sortedMaturities(tenant, sold.policyNumber()).get(1).status())
+            .isEqualTo(tz.co.nlolo.lifeplatform.benefitpayout.api.InstalmentStatus.DUE);
+    }
+
     /** Step 3: a death on an education plan cancels nothing it still owes -- the maturity stays, for the beneficiary. */
     @Test
     void aDeathKeepsTheMaturityForTheBeneficiary() {
