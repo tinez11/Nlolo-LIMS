@@ -24,6 +24,7 @@ public class ProductApiImpl implements ProductApi {
     private final RatingFactorRepository ratingFactorRepository;
     private final BenefitScheduleEntryRepository benefitScheduleEntryRepository;
     private final UnitLinkedTermsStore unitLinkedTermsStore;
+    private final EducationTermsStore educationTermsStore;
     private final org.springframework.beans.factory.ObjectProvider<FundDirectory> fundDirectory;
     private final BaseRateRepository baseRateRepository;
     private final CashValueEntryRepository cashValueEntryRepository;
@@ -62,7 +63,9 @@ public class ProductApiImpl implements ProductApi {
                            VersionVestingTermsRepository versionVestingTermsRepository,
                            FuneralTermsStore funeralTermsStore, UnitLinkedTermsStore unitLinkedTermsStore,
                            org.springframework.beans.factory.ObjectProvider<FundDirectory> fundDirectory,
-                           VersionAccountChargeRepository versionAccountChargeRepository, AccountChargeApi accountChargeApi) {
+                           VersionAccountChargeRepository versionAccountChargeRepository, AccountChargeApi accountChargeApi,
+                           EducationTermsStore educationTermsStore) {
+        this.educationTermsStore = educationTermsStore;
         this.versionAccountChargeRepository = versionAccountChargeRepository;
         this.accountChargeApi = accountChargeApi;
         this.unitLinkedTermsStore = unitLinkedTermsStore;
@@ -356,6 +359,20 @@ public class ProductApiImpl implements ProductApi {
                                 AccumulationPlan accumulationPlan, DepositPlan depositPlan, BonusPlan bonusPlan,
                                 AnnuityPlan annuityPlan, FuneralPlan funeralPlan, UnitLinkedPlan unitLinkedPlan,
                                 Ifrs17Terms ifrs17, String publishedBy) {
+        publishVersion(productId, ifrsMeasurementModel, effectiveDate, retirementDate, ratingTable, benefitSchedule,
+            fundDefinitions, baseRates, bounds, frequencyLoading, tiraFiling, cashValue, payoutPlan, accumulationPlan,
+            depositPlan, bonusPlan, annuityPlan, funeralPlan, unitLinkedPlan, ifrs17, EducationBasis.none(), publishedBy);
+    }
+
+    @Override
+    @Transactional
+    public void publishVersion(UUID productId, IfrsMeasurementModel ifrsMeasurementModel, LocalDate effectiveDate, LocalDate retirementDate,
+                                List<RatingFactorInput> ratingTable, List<BenefitInput> benefitSchedule, List<FundInput> fundDefinitions,
+                                List<BaseRateInput> baseRates, EligibilityBounds bounds, FrequencyLoading frequencyLoading,
+                                TiraFiling tiraFiling, CashValuePlan cashValue, PayoutPlan payoutPlan,
+                                AccumulationPlan accumulationPlan, DepositPlan depositPlan, BonusPlan bonusPlan,
+                                AnnuityPlan annuityPlan, FuneralPlan funeralPlan, UnitLinkedPlan unitLinkedPlan,
+                                Ifrs17Terms ifrs17, EducationBasis educationBasis, String publishedBy) {
         // First, so the message is about the filing rather than about a rating table the caller
         // may not have reached yet. TiraFiling validates its own contents; what it cannot do is
         // object to its own absence.
@@ -422,6 +439,12 @@ public class ProductApiImpl implements ProductApi {
         UnitLinkedPlanValidator.validate(ProductCategory.valueOf(product.getCategory()), unitLinked,
             product.getDefaultCurrency(), bounds != null ? bounds.minEntryAge() : null, fundDirectory.getIfAvailable(),
             priced || (unitLinkedCategory && !ratingTable.isEmpty()));
+        // An education-formula version (BUMACO education cover, 2026-12-17) is priced by its assumptions alone, so it
+        // carries no rating table either; validated before the rating rules for the same reason as funeral.
+        EducationBasis education = educationBasis != null ? educationBasis : EducationBasis.none();
+        EducationBasisValidator.validate(ProductCategory.valueOf(product.getCategory()), education, baseRates,
+            ratingTable, frequencyLoading, cashValue, accumulationPlan, depositPlan, bonusPlan, benefitSchedule,
+            payoutPlan, bounds);
 
         // A CREDIT_LIFE version is not rated either (2026-10-30): every loan is priced by its lender's yearly
         // agreement, or the scheme's own rate before the first, so a rate table here would be a price nothing reads.
@@ -462,7 +485,7 @@ public class ProductApiImpl implements ProductApi {
             rejectOverlappingAgeBands(baseRates);
             rejectPricedVersionWithoutEntryAgeBounds(bounds);
             rejectUncoveredEntryAges(baseRates, bounds);
-        } else if (!funeralCategory && !unitLinkedCategory && !creditLifeCategory
+        } else if (!funeralCategory && !unitLinkedCategory && !creditLifeCategory && !education.education()
                 && !coveredFactorTypes.containsAll(List.of(FactorType.AGE, FactorType.SUM_ASSURED_BAND))) {
             // Unpriced version: unchanged from M2. Age is rated by multiplier alone.
             throw new InvalidProductVersionException("Rating table must cover at least AGE and SUM_ASSURED_BAND factor types");
@@ -546,6 +569,7 @@ public class ProductApiImpl implements ProductApi {
         persistAnnuityPlan(tenantId, version.getProductVersionId(), annuity);
         funeralTermsStore.persist(tenantId, version.getProductVersionId(), funeral);
         unitLinkedTermsStore.persist(tenantId, version.getProductVersionId(), unitLinked);
+        educationTermsStore.persist(tenantId, version.getProductVersionId(), education);
 
         for (RatingFactorInput input : ratingTable) {
             ratingFactorRepository.save(new RatingFactor(tenantId, version.getProductVersionId(),
@@ -1242,6 +1266,22 @@ public class ProductApiImpl implements ProductApi {
         boolean unitLinked = productDefinitionRepository.findById(version.get().getProductId())
             .map(p -> ProductCategory.UNIT_LINKED.name().equals(p.getCategory())).orElse(false);
         return unitLinked ? unitLinkedTermsStore.read(productVersionId) : UnitLinkedPlan.none();
+    }
+
+    /** Product first, education table second -- resolveUnitLinkedPlan's gate, so no other version ever reads V36. */
+    @Override
+    @Transactional(readOnly = true)
+    public EducationBasis resolveEducationBasis(UUID productVersionId) {
+        if (productVersionId == null) {
+            return EducationBasis.none();
+        }
+        Optional<ProductVersion> version = productVersionRepository.findById(productVersionId);
+        if (version.isEmpty()) {
+            return EducationBasis.none();
+        }
+        boolean education = productDefinitionRepository.findById(version.get().getProductId())
+            .map(p -> ProductCategory.EDUCATION_SAVINGS.name().equals(p.getCategory())).orElse(false);
+        return education ? educationTermsStore.read(productVersionId) : EducationBasis.none();
     }
 
     /** A refusal is an answer (priceAnnuity's reason): it must not mark the caller's transaction rollback-only. */
