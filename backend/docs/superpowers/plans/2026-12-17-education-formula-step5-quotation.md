@@ -38,5 +38,28 @@ Columns: `Item` (TEXT) and `Amount (TZS)` (MONEY), as the premium document's tab
 - [ ] `QuotationPreview`: the EDUCATION branch renders `DownloadQuotationButton` (as the other bases do, with `quotationRequest('EDUCATION', …)` including `education`) instead of the "coming" note; `QuotationCalculatorPage.test.tsx`'s education test expects the download and downloads with `education` in the request.
 - [ ] Vitest underwriting; tsc; eslint; build + preview check (one React copy). Commit.
 
+## Plan review (2026-12-17) and as built
+
+The review found no blockers. Folded in:
+- One "Paid at once on death or critical illness, and premiums stop" row, in the screen's own words, instead of three rows that read like three payments.
+- The protection note says what Step 3 does.
+- The instalment line in plain words, with a yearly/half-yearly/quarterly/monthly label and the first date (the maturity date).
+- The rate printed without trailing zeros.
+- `Arrays.asList` for rows.
+- The download offered on the agents' calculator only (`forCustomer`). The staff form prices from the agent and life named on it, which the paper may not.
+
+As built:
+- **d7047793:** `QuotationDocuments.education(...)`, `quotation(Request, UUID)`, and `AgentParty` shared by both controllers. QuotationDocumentIntegrationTest 10, AgentQuotationFlowIntegrationTest 9 (the PDF is now 200 application/pdf), ModularityTests: all pass.
+- **Console:** the calculator's education quote offers "Download the quotation as PDF", asked for with the options and never the sum assured. Underwriting vitest 180 pass. The build has one React copy.
+- **Live:** `POST /quotations/pdf` on the dev backend returned 200 application/pdf (19.5 KB). Its text reads in order:
+  - the header;
+  - the four parts of each payment, which add up to the premium exactly (1,506,907.02);
+  - "Paid at once on death or critical illness" 75,000,000.00;
+  - "4 yearly instalments from 17/12/2031, each 27,591,412.77", and in all with interest 110,365,651.08;
+  - the totals;
+  - the one-claim note, the 7% interest note, the pricing-breakdown note, and the existing terms and signature block.
+
+  No present value or margin appears.
+
 ### Task 3: live check and close
 - [ ] Download the education PDF from the dev backend (curl with a staff token, prospect body) and read its text; screenshot the calculator at 150%. As-built notes; memory.

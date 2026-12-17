@@ -209,9 +209,14 @@ describe('QuotationCalculatorPage', { timeout: 20_000 }, () => {
     expect(asked[0]).toBe('prod-end');
     expect(asked[2]).toMatchObject({ dateOfBirth: '1996-01-01', mode: 'TARGET', amount: 100000000, termYears: 5,
       frequency: 'MONTHLY', payout: 'LUMP_SUM', ptd: false, ci: false });
-    // The paper is not offered for an education plan yet; the screen says so.
-    expect(screen.queryByRole('button', { name: 'Download the quotation as PDF' })).not.toBeInTheDocument();
-    expect(screen.getByText(/quotation document for an education plan is coming/)).toBeInTheDocument();
+    // The paper (Step 5): asked for with the options, never a figure from the screen.
+    await userEvent.click(screen.getByRole('button', { name: 'Download the quotation as PDF' }));
+    await waitFor(() => expect(downloadQuotation).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(downloadQuotation).mock.calls[0]![0]).toMatchObject({
+      productVersionId: 'ver-end', frequency: 'MONTHLY', policyTermMonths: 60, prospect: { fullName: 'Mzazi Elimu' },
+      education: { mode: 'TARGET', amount: 100000000, payout: 'LUMP_SUM' },
+    });
+    expect(vi.mocked(downloadQuotation).mock.calls[0]![0]).not.toHaveProperty('sumAssured');
 
     await userEvent.click(screen.getByRole('button', { name: 'Proceed to onboarding' }));
     expect(within(screen.getByRole('group', { name: 'Has the customer agreed to this quotation?' }))

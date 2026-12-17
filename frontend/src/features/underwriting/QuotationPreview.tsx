@@ -275,6 +275,30 @@ export function QuotationPreview({
         <EducationQuotation inputs={education} report={report} onQuote={onEducationQuote} />
       )}
 
+      {/* The education quotation document (Step 5), on the agents' calculator only: the staff form prices from the
+          agent and life named on it, which the paper -- priced as the saved quotation and the case are -- may not. */}
+      {basis === 'EDUCATION' && education && forCustomer &&
+        (() => {
+          const request = quotationRequest('EDUCATION', {
+            inputs,
+            premiumPayingTermMonths,
+            commencementDate,
+            productVersionId,
+            applicantPartyId,
+            prospect,
+            education: education.choice,
+          });
+          return (
+            <DownloadQuotationButton
+              download={request && quoteState === 'quoted' ? () => downloadQuotation(request) : null}
+              fileName={`education-quotation-${productVersionId.slice(0, 8)}.pdf`}
+              {...(!applicantPartyId && prospect
+                ? { description: 'The figures above, for the prospect to take away and study.' }
+                : {})}
+            />
+          );
+        })()}
+
       {basis === 'PREMIUM' && (
         <PremiumQuotation
           inputs={inputs}
@@ -744,9 +768,6 @@ function EducationQuotation({ inputs, report, onQuote }: {
         <Row label={`Paid at once on ${covers}, and premiums stop`} value={tzs(quote.immediateBenefit)} />
         <Row label="Paid in over the whole term" value={tzs(quote.totalContributions)} />
       </div>
-      <p className="px-4 pb-4 text-xs text-muted-foreground">
-        The quotation document for an education plan is coming. Share these figures on screen for now.
-      </p>
     </>
   );
 }
