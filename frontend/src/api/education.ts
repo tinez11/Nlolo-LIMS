@@ -54,6 +54,14 @@ export function getCaseEducationQuote(caseId: string): Promise<EducationQuoteVie
   return orNull(() => get<EducationQuoteView>(`/underwriting/cases/${enc(caseId)}/education-quote`));
 }
 
+/**
+ * The parent died during the instalment years, after the plan matured (Step 4): every unpaid instalment goes to the
+ * beneficiary. Staff only.
+ */
+export function recordEducationParentDeath(policyNumber: string, dateOfDeath: string): Promise<PolicyEducationTermsView> {
+  return post<PolicyEducationTermsView>(`/policies/${enc(policyNumber)}/education-parent-death`, { dateOfDeath });
+}
+
 /** A policy's education terms; null for every policy that is not an education plan. */
 export function getPolicyEducationTerms(policyNumber: string): Promise<PolicyEducationTermsView | null> {
   return orNull(() => get<PolicyEducationTermsView>(`/policies/${enc(policyNumber)}/education-terms`));

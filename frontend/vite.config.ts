@@ -37,15 +37,12 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       output: {
-        // The built console rendered NOTHING twice on 2026-12-17 ("Cannot read properties of null (reading
-        // 'useMemo')", at the sign-in provider): rolldown evaluated React's CommonJS modules in an order that left the
-        // renderer without React's dispatcher -- the code was correct; the build's execution order was not. It moved
-        // with unrelated imports (the education screens, then the payout page), so it can come back with any change.
-        // React in a chunk of its own, and strictExecutionOrder so modules run in import order whatever the chunking.
-        // After any change to imports, load the BUILT preview (vite build + vite preview), not just the dev server.
-        codeSplitting: {
-          groups: [{ name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
-        },
+        // The built console rendered NOTHING on 2026-12-17 ("Cannot read properties of null (reading 'useMemo')", at
+        // the sign-in provider): the renderer and the app were holding two different React instances. Do NOT add a
+        // codeSplitting group for React: one was tried, and it bundled React's CommonJS module TWICE (two
+        // `__COMPILER_RUNTIME={` in one chunk -- check with grep after a build). strictExecutionOrder keeps modules
+        // running in import order whatever the chunking. After any change to imports, load the BUILT preview
+        // (vite build + vite preview), not just the dev server.
         strictExecutionOrder: true,
       },
     },

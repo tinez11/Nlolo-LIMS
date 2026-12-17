@@ -356,7 +356,8 @@ export function PolicyDetailPage({ realm = 'staff' }: { realm?: Realm } = {}) {
     // An education plan (2026-12-17): what the customer chose and what the formula fixed at issue. The panel reads its
     // own terms and draws nothing for an endowment that is not an education-formula plan.
     if (policy?.productCategory === 'EDUCATION_SAVINGS') {
-      overview.push(<EducationTermsPanel key="education" policyNumber={policyNumber} />);
+      overview.push(<EducationTermsPanel key="education" policyNumber={policyNumber} matured={policy.status === 'MATURED'}
+        canRecordDeath={isStaff && can('policies.service')} />);
     }
     if (policy?.status === 'NOT_TAKEN_UP') {
       overview.push(

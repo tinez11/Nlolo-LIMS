@@ -1,10 +1,17 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getPolicyEducationTerms } from '@/api/education';
+import { getPolicyEducationTerms, recordEducationParentDeath } from '@/api/education';
 import { renderScreen } from '@/test/renderScreen';
 import { EducationTermsPanel } from './EducationTermsPanel';
 
 vi.mock('@/api/education');
+// The segmented date control is tested on its own; a plain input stands in for it here.
+vi.mock('@/components/DatePicker', () => ({
+  DatePicker: ({ onChange }: { onChange: (v: string) => void }) => (
+    <input aria-label="date" onChange={(e) => onChange(e.target.value)} />
+  ),
+}));
 
 const TERMS = {
   policyNumber: 'POL-EDU1', mode: 'TARGET', amount: 100000000, ptd: false, ci: true, inflationPercent: 3,
@@ -41,6 +48,37 @@ describe('EducationTermsPanel', () => {
     expect(screen.getByText(/TZS 75,000,000.00, for an event on/)).toBeInTheDocument();
     expect(screen.getByText(/The education money is still paid at the end of the term/)).toBeInTheDocument();
     expect(screen.queryByText('Paid at once on a claim')).not.toBeInTheDocument();
+  });
+
+  it('in the instalment years: counts what is still to pay, and staff record the parent\'s death', async () => {
+    vi.mocked(getPolicyEducationTerms).mockResolvedValue({ ...TERMS, payoutsRemaining: 3 } as never);
+    vi.mocked(recordEducationParentDeath).mockResolvedValue({
+      ...TERMS, payoutsRemaining: 3, parentDiedOn: '2032-04-10',
+    } as never);
+    renderScreen(<EducationTermsPanel policyNumber="POL-EDU1" matured canRecordDeath />);
+
+    expect(await screen.findByText('3 of 4 still to pay')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: "Record the parent's death" }));
+    const confirm = screen.getByRole('group', { name: "Record the parent's death?" });
+    expect(within(confirm).getByRole('button', { name: 'Record the death' })).toBeDisabled();
+    await userEvent.type(screen.getAllByLabelText('date')[0]!, '2032-04-10');
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Record the death' }));
+
+    await waitFor(() => expect(recordEducationParentDeath).toHaveBeenCalledWith('POL-EDU1', '2032-04-10'));
+    expect(await screen.findByText('Parent died')).toBeInTheDocument();
+    expect(screen.getByText('Every unpaid instalment goes to the beneficiary named on the policy.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Record the parent's death" })).not.toBeInTheDocument();
+  });
+
+  it('offers no death record before maturity, or to someone who may not service policies', async () => {
+    vi.mocked(getPolicyEducationTerms).mockResolvedValue({ ...TERMS, payoutsRemaining: null } as never);
+    const { unmount } = renderScreen(<EducationTermsPanel policyNumber="POL-EDU1" canRecordDeath />);
+    expect(await screen.findByText('Education plan')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Record the parent's death" })).not.toBeInTheDocument();
+    unmount();
+    renderScreen(<EducationTermsPanel policyNumber="POL-EDU1" matured />);
+    expect(await screen.findByText('Education plan')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Record the parent's death" })).not.toBeInTheDocument();
   });
 
   it('draws nothing for a policy that is not an education plan', async () => {
