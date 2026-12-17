@@ -565,8 +565,10 @@ public class PolicyApiImpl implements PolicyApi {
     @Override
     @Transactional(readOnly = true)
     public java.util.Optional<tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView> educationTerms(String policyNumber) {
-        findPolicyOrThrow(policyNumber, TenantContext.get());
-        return educationTerms.read(policyNumber);
+        Policy policy = findPolicyOrThrow(policyNumber, TenantContext.get());
+        // Asked of the product first, so every other policy is answered without touching the education table.
+        return productApi.resolveEducationBasis(policy.getProductVersionId()).education()
+            ? educationTerms.read(policyNumber) : java.util.Optional.empty();
     }
 
     @Override

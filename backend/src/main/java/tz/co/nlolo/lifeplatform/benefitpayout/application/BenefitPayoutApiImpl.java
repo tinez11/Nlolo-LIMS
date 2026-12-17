@@ -176,9 +176,18 @@ public class BenefitPayoutApiImpl implements BenefitPayoutApi {
                 streamByRow.put(order, stream.getStreamId());
             }
         }
+        // AN EDUCATION PLAN MATURES AT ITS FUND (education formula cover, Step 2): the target grown by inflation
+        // protection, as the formula priced it and the policy keeps it -- read, never recomputed. Asked of the product
+        // first: this runs on every issue, and only an education policy has terms to read. Its version has exactly one
+        // MATURITY row at 100% (the publish rule), so the fund is that row's amount. A choice of instalments still
+        // schedules the one maturity at the fund until the instalments are built (Step 4).
+        java.util.Optional<BigDecimal> educationFund = productApi.resolveEducationBasis(productVersionId).education()
+            ? policyApi.educationTerms(policyNumber).map(tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView::maturityFund)
+            : java.util.Optional.empty();
         for (ScheduleExpander.Planned p : ScheduleExpander.expand(plan, start, policy.maturityDate(), policy.sumAssuredAmount())) {
+            BigDecimal amount = p.kind() == PayoutKind.MATURITY ? educationFund.orElse(p.amount()) : p.amount();
             instalments.save(new PayoutInstalment(tenantId, policyNumber, p.kind(), p.rowOrder(),
-                streamByRow.get(p.rowOrder()), p.dueDate(), p.amount(), policy.sumAssuredCurrency()));
+                streamByRow.get(p.rowOrder()), p.dueDate(), amount, policy.sumAssuredCurrency()));
         }
     }
 

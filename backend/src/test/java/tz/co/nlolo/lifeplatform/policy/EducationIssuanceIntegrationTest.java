@@ -14,6 +14,9 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tz.co.nlolo.lifeplatform.Application;
 import tz.co.nlolo.lifeplatform.MigrationTestSupport;
+import tz.co.nlolo.lifeplatform.benefitpayout.api.BenefitPayoutApi;
+import tz.co.nlolo.lifeplatform.benefitpayout.api.PayoutInstalmentView;
+import tz.co.nlolo.lifeplatform.product.api.PayoutKind;
 import tz.co.nlolo.lifeplatform.funeral.FuneralTestFixtures;
 import tz.co.nlolo.lifeplatform.funeral.FuneralTestMigrations;
 import tz.co.nlolo.lifeplatform.party.api.Sex;
@@ -79,6 +82,7 @@ class EducationIssuanceIntegrationTest {
     @Autowired private UnderwritingApi underwritingApi;
     @Autowired private PolicyApi policyApi;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private BenefitPayoutApi benefitPayoutApi;
 
     /** A 100,000,000 target over five years, monthly, with critical illness and no disability, as a lump sum. */
     private static EducationChoice withCriticalIllness() {
@@ -90,12 +94,16 @@ class EducationIssuanceIntegrationTest {
 
     /** Opened by staff for a client nobody's agent registered (direct), the choice recorded, then decided. */
     private Sold sell(UUID tenant, DecisionOutcome outcome, BigDecimal loading) {
+        return sell(tenant, outcome, loading, withCriticalIllness());
+    }
+
+    private Sold sell(UUID tenant, DecisionOutcome outcome, BigDecimal loading, EducationChoice choice) {
         UUID[] product = asTenant(tenant, () -> EducationTestFixtures.publish(productApi, EducationBasis.bumacoSample()));
         UUID parent = people.person(tenant, 30, Sex.FEMALE);
         UUID caseId = asTenant(tenant, () -> underwritingApi.openCase(parent, product[0], product[1], TARGET, "TZS", null,
             new ProposalDetails(null, null, "Test", LocalDate.now(), 60, null, "MONTHLY", List.of(), null),
             "staff-opener").caseId());
-        asTenant(tenant, () -> underwritingApi.recordEducationChoice(caseId, withCriticalIllness(), "staff-opener"));
+        asTenant(tenant, () -> underwritingApi.recordEducationChoice(caseId, choice, "staff-opener"));
         EducationQuote formula = asTenant(tenant, () -> underwritingApi.educationQuote(caseId)).orElseThrow();
         people.decide(tenant, caseId, outcome, loading);
         String policyNumber = asTenant(tenant, () -> policyApi.searchPolicies(parent, null, null, null, null,
@@ -155,5 +163,30 @@ class EducationIssuanceIntegrationTest {
             sold.formula().premium().multiply(new BigDecimal("1.5")).setScale(2, RoundingMode.HALF_UP));
         PolicyEducationTermsView terms = asTenant(tenant, () -> policyApi.educationTerms(sold.policyNumber())).orElseThrow();
         assertThat(terms.formulaPremium()).isEqualByComparingTo(sold.formula().premium());
+    }
+
+    /**
+     * Task 4: the maturity pays the education fund the formula priced -- with 3% inflation protection over five years,
+     * the target grown to the fund -- read from the policy's terms, not the sum assured.
+     */
+    @Test
+    void theMaturityPaysTheInflationProtectedFund() {
+        UUID tenant = UUID.randomUUID();
+        Sold sold = sell(tenant, DecisionOutcome.ACCEPT, null, new EducationChoice(EducationQuoteInput.Mode.TARGET,
+            TARGET, false, false, new BigDecimal("3"), EducationQuoteInput.Payout.LUMP_SUM, null, null));
+
+        PolicyEducationTermsView terms = asTenant(tenant, () -> policyApi.educationTerms(sold.policyNumber())).orElseThrow();
+        // 100,000,000 x 1.03^5 = 115,927,407.43
+        assertThat(terms.maturityFund()).isEqualByComparingTo(sold.formula().maturityFund());
+        assertThat(terms.maturityFund()).isEqualByComparingTo("115927407.43");
+        assertThat(asTenant(tenant, () -> policyApi.getPolicy(sold.policyNumber())).sumAssuredAmount())
+            .isEqualByComparingTo(TARGET);
+
+        List<PayoutInstalmentView> maturity = asTenant(tenant, () -> benefitPayoutApi.listForPolicy(sold.policyNumber()))
+            .stream().filter(i -> i.kind() == PayoutKind.MATURITY).toList();
+        assertThat(maturity).singleElement().satisfies(m -> {
+            assertThat(m.originalAmount()).isEqualByComparingTo("115927407.43");
+            assertThat(m.dueDate()).isEqualTo(asTenant(tenant, () -> policyApi.getPolicy(sold.policyNumber())).maturityDate());
+        });
     }
 }
