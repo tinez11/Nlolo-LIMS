@@ -43,6 +43,9 @@ import { getUnitLinkedTerms } from '@/api/unitlinked';
 import type { UnitLinkedTermsView } from '@/api/types';
 import { useTermAccountTerms } from './useTermAccountTerms';
 import { UnitLinkedChoiceFields } from './UnitLinkedChoiceFields';
+import { EducationChoiceFields } from './EducationChoiceFields';
+import { educationChannel, useEducationChoice, useEducationTerms } from './useEducationPlan';
+import type { EducationQuoteView } from '@/api/types';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { UnsavedGuard } from '@/components/UnsavedGuard';
 
@@ -252,6 +255,22 @@ export function OpenUnderwritingCasePage() {
     setValue('isUnitLinked', isUnitLinked);
   }, [isUnitLinked, setValue]);
 
+  // An education-formula plan (2026-12-17): the customer's options, priced live; the case opens at the target they
+  // price -- in budget mode the one the budget buys -- written into the sum assured from the quote, never typed.
+  const educationTerms = useEducationTerms(productId, productVersionId, selectedProduct?.portfolioCode);
+  const isEducation = educationTerms !== null;
+  useEffect(() => {
+    setValue('isEducation', isEducation);
+    if (isEducation && getValues('premiumPayingTermMonths') !== '') setValue('premiumPayingTermMonths', '');
+  }, [isEducation, setValue, getValues]);
+  const educationChoice = useEducationChoice(control, isEducation);
+  const fillEducationTarget = useCallback((quote: EducationQuoteView | null) => {
+    const amount = quote ? quote.originalSumAssured.toFixed(2) : '';
+    if (getValues('isEducation') && getValues('sumAssuredAmount') !== amount) {
+      setValue('sumAssuredAmount', amount, { shouldValidate: amount !== '', shouldDirty: true });
+    }
+  }, [getValues, setValue]);
+
   // A term account (2026-10-21): a savings product whose version carries a rate band. The case names the rate inside
   // it. Asked only of a savings (SAV) product -- every term account is one.
   const termAccountTerms = useTermAccountTerms(productId, productVersionId, selectedProduct?.portfolioCode);
@@ -426,7 +445,8 @@ export function OpenUnderwritingCasePage() {
           <FormField required
             label={isDeferredAnnuity || isTermAccount ? 'Contribution per payment'
               : isSavingsAccount ? 'Opening deposit, or contribution per payment' : isAnnuity ? 'Purchase price'
-              : isFuneral ? "Sum assured (the main member's benefit on the plan)" : 'Sum assured'}
+              : isFuneral ? "Sum assured (the main member's benefit on the plan)"
+              : isEducation ? 'Education target' : 'Sum assured'}
             // A worked-out contribution has nothing to correct by hand: what is missing is what it is worked out from.
             error={isTermAccount && leads === 'target'
               ? (errors.sumAssuredAmount && targetSet ? 'Not worked out yet: choose the rate, term and how often it is paid' : undefined)
@@ -434,11 +454,12 @@ export function OpenUnderwritingCasePage() {
             hint={isTermAccount && leads === 'target' && contributionSet
               ? 'Worked out from the amount wanted at maturity.'
               : isSavingsAccount ? 'Billed exactly as typed: once if paid once, or each time at the frequency chosen. At least the account’s minimum balance.'
+                : isEducation ? 'Worked out from the education options below.'
                 : undefined}
           >
             <Input
-              placeholder="1500000.00"
-              readOnly={isFuneral}
+              placeholder={isEducation ? 'From the quotation' : '1500000.00'}
+              readOnly={isFuneral || isEducation}
               {...register('sumAssuredAmount', {
                 onChange: (e: { target: { value: string } }) => {
                   if (!isTermAccount) return;
@@ -622,6 +643,12 @@ export function OpenUnderwritingCasePage() {
               currency={watch('sumAssuredCurrency') || 'TZS'} />
           )}
 
+          {/* An education plan: what the customer wants, the extra cover, inflation and how the money is paid. */}
+          {isEducation && educationTerms && (
+            <EducationChoiceFields terms={educationTerms} register={register} control={control} errors={errors}
+              currency={watch('sumAssuredCurrency') || 'TZS'} />
+          )}
+
           {/* An annuity has no term and no premium frequency: one single premium, paid for life. */}
           {!isAnnuity && (
           <div className="grid grid-cols-2 gap-4">
@@ -629,10 +656,10 @@ export function OpenUnderwritingCasePage() {
             {!isDeferredAnnuity && !isFuneral && (
               <>
                 <FormField
-                  required={isTermAccount}
+                  required={isTermAccount || isEducation}
                   label={isUnitLinked ? 'Term (months; blank for whole of life)' : 'Term (months)'}
                   error={errors.requestedTermMonths?.message}
-                  hint={termHint}
+                  hint={isEducation ? 'Whole years: 60, 72 … 240. Paid for the whole term.' : termHint}
                 >
                   <Input
                     placeholder="120"
@@ -641,8 +668,8 @@ export function OpenUnderwritingCasePage() {
                   />
                 </FormField>
 
-                {/* A unit-linked policy pays its premiums for as long as it runs. */}
-                {!isUnitLinked && (
+                {/* A unit-linked policy pays its premiums for as long as it runs; an education plan for its whole term. */}
+                {!isUnitLinked && !isEducation && (
                   <FormField
                     label="Premium-paying term (months)"
                     error={errors.premiumPayingTermMonths?.message}
@@ -657,7 +684,7 @@ export function OpenUnderwritingCasePage() {
             )}
 
             <FormField
-              required={isFuneral || isUnitLinked || isDeferredAnnuity}
+              required={isFuneral || isUnitLinked || isDeferredAnnuity || isEducation}
               label={isDeferredAnnuity ? 'Contribution frequency' : 'Premium frequency'}
               error={errors.premiumFrequency?.message}
               hint={isDeposit ? 'Paid once — a fixed-term deposit takes no recurring premium.' : undefined}
@@ -668,7 +695,7 @@ export function OpenUnderwritingCasePage() {
                 <option value="">Not stated</option>
                 {PREMIUM_FREQUENCIES.filter(
                   (f) =>
-                    !(isFuneral && f === 'SINGLE') &&
+                    !((isFuneral || isEducation) && f === 'SINGLE') &&
                     !(f === 'SINGLE' && singleRefusedByTerm) &&
                     !(isDeposit && f !== 'SINGLE'),
                 ).map((f) => (
@@ -778,6 +805,21 @@ export function OpenUnderwritingCasePage() {
           productVersionId={productVersionId}
           applicantPartyId={applicantPartyId}
           onQuoteState={setQuoteState}
+          // An education plan: priced by its formula on the options above, for the life assured (else the applicant),
+          // on the commission basis the case will carry -- a named agent of record, or the agent who registered the client.
+          education={isEducation
+            ? {
+                productId,
+                productVersionId,
+                choice: educationChoice,
+                termMonths: watch('requestedTermMonths'),
+                frequency: watch('premiumFrequency'),
+                dateOfBirth: mainMemberParty?.dateOfBirth ?? null,
+                commencement: watch('proposedCommencementDate'),
+                channel: educationChannel(Boolean(agentOfRecordId), Boolean(introducingAgentPartyId)),
+              }
+            : undefined}
+          onEducationQuote={fillEducationTarget}
           // A funeral plan is priced from the plan and the family, not from a sum assured: the panel asks for its
           // price with the same rows the family fields above collect.
           funeral={

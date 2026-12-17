@@ -8,7 +8,9 @@
  *
  * <p>Its own module (2026-10-20) so the agents' calculator can ask the same question the panel does.
  */
-export type PricingBasis = 'PREMIUM' | 'SAVINGS' | 'FUNERAL' | 'OWN_SECTION' | 'PER_SCHEME';
+export type PricingBasis = 'PREMIUM' | 'SAVINGS' | 'FUNERAL' | 'OWN_SECTION' | 'PER_SCHEME' | 'EDUCATION';
+// EDUCATION (2026-12-17) is never a portfolio's: an education-formula plan is filed END like a rated endowment, and only
+// its version says it is priced by the formula. The screens set it when the version's education terms are read.
 
 export const BASIS_BY_PORTFOLIO: Record<string, PricingBasis> = {
   // Priced from a sum assured and the version's base rate table.

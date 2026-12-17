@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { OpenCaseRequest } from '@/api/types';
+import type { EducationChoiceView, OpenCaseRequest } from '@/api/types';
 import { AMOUNT_PATTERN } from '@/lib/money';
 import { CURRENCY_PATTERN, ISO_DATE_PATTERN, UUID_PATTERN } from '@/lib/patterns';
 // Imported across features on purpose. A proposal's nominations and a policy's beneficiaries
@@ -154,7 +154,55 @@ export const openCaseFormSchema = z.object({
   termAccountMinRate: z.string(),
   termAccountMaxRate: z.string(),
   proposedRatePercent: z.string().trim(),
+
+  /**
+   * An education-formula plan (education formula cover, 2026-12-17): set by the page from the version. The customer's
+   * options; the term and frequency above are the plan's own. The sum assured above is the education target the
+   * options price -- in budget mode the one the budget buys -- filled from the live quote, never typed.
+   */
+  isEducation: z.boolean(),
+  eduMode: z.enum(['TARGET', 'BUDGET']),
+  eduAmount: z.string().trim(),
+  eduPtd: z.boolean(),
+  eduCi: z.boolean(),
+  eduInflationPercent: z.string().trim(),
+  eduPayout: z.enum(['LUMP_SUM', 'INSTALMENTS']),
+  eduInstalmentYears: z.string().trim(),
+  eduInstalmentFrequency: z.string().trim(),
 }).superRefine((values, ctx) => {
+  // Mirrors EducationChoices and the pricer, in their words; the server checks every one again.
+  if (values.isEducation) {
+    if (!/^\d+(\.\d{1,2})?$/.test(values.eduAmount) || !(Number(values.eduAmount) > 0)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['eduAmount'],
+        message: values.eduMode === 'TARGET' ? 'The education target, as an amount above zero' : 'The premium they can pay, as an amount above zero',
+      });
+    }
+    const term = Number(values.requestedTermMonths);
+    if (values.requestedTermMonths === '' || !Number.isInteger(term) || term % 12 !== 0) {
+      ctx.addIssue({ code: 'custom', path: ['requestedTermMonths'], message: 'An education plan runs whole years: 60, 72 … 240 months' });
+    }
+    if (values.premiumPayingTermMonths !== '' && values.premiumPayingTermMonths !== values.requestedTermMonths) {
+      ctx.addIssue({ code: 'custom', path: ['premiumPayingTermMonths'], message: 'An education plan is paid for its whole term: leave this empty' });
+    }
+    if (!['MONTHLY', 'QUARTERLY', 'ANNUALLY'].includes(values.premiumFrequency)) {
+      ctx.addIssue({ code: 'custom', path: ['premiumFrequency'], message: 'The premium is paid monthly, quarterly or yearly' });
+    }
+    const inflation = values.eduInflationPercent;
+    if (inflation !== '' && (!/^\d{1,2}(\.\d{1,2})?$/.test(inflation) || Number(inflation) > 20)) {
+      ctx.addIssue({ code: 'custom', path: ['eduInflationPercent'], message: 'A rate from 0 to 20, like 3 or 5.5 — or leave it empty' });
+    }
+    if (values.eduPayout === 'INSTALMENTS') {
+      const years = Number(values.eduInstalmentYears);
+      if (!Number.isInteger(years) || years < 1) {
+        ctx.addIssue({ code: 'custom', path: ['eduInstalmentYears'], message: 'How many years the instalments run, like 4' });
+      }
+      if (values.eduInstalmentFrequency === '') {
+        ctx.addIssue({ code: 'custom', path: ['eduInstalmentFrequency'], message: 'Choose how often an instalment is paid' });
+      }
+    }
+  }
   // Mirrors UnderwritingApiImpl.refuseAnUnissuableTermAccount, in its words.
   if (values.isTermAccount) {
     const rate = values.proposedRatePercent;
@@ -302,6 +350,35 @@ export function blankOpenCaseForm(): OpenCaseFormInput {
     termAccountMinRate: '',
     termAccountMaxRate: '',
     proposedRatePercent: '',
+    isEducation: false,
+    eduMode: 'TARGET',
+    eduAmount: '',
+    eduPtd: false,
+    eduCi: false,
+    eduInflationPercent: '',
+    eduPayout: 'LUMP_SUM',
+    eduInstalmentYears: '',
+    eduInstalmentFrequency: '',
+  };
+}
+
+/**
+ * The education options as the case, the quotation and the policy carry them: no inflation is 0, and a lump sum carries
+ * no instalment terms. Read from the form's inputs, so the live quote and the request send the same thing.
+ */
+export function toEducationChoice(values: Pick<OpenCaseFormInput,
+  'eduMode' | 'eduAmount' | 'eduPtd' | 'eduCi' | 'eduInflationPercent' | 'eduPayout' | 'eduInstalmentYears' | 'eduInstalmentFrequency'>,
+): EducationChoiceView {
+  const instalments = values.eduPayout === 'INSTALMENTS';
+  return {
+    mode: values.eduMode,
+    amount: Number(values.eduAmount),
+    ptd: values.eduPtd,
+    ci: values.eduCi,
+    inflationPercent: values.eduInflationPercent.trim() === '' ? 0 : Number(values.eduInflationPercent),
+    payout: values.eduPayout,
+    instalmentYears: instalments ? Number(values.eduInstalmentYears) : null,
+    instalmentFrequency: instalments ? (values.eduInstalmentFrequency as NonNullable<EducationChoiceView['instalmentFrequency']>) : null,
   };
 }
 
@@ -321,6 +398,16 @@ export function toFuneralDependants(values: Pick<OpenCaseFormInput, 'funeralDepe
 }
 
 export function toApiRequest(values: OpenCaseFormValues): OpenCaseRequest {
+  // An education plan: its options travel with the case, which is opened at the target they price. Whole years, paid
+  // for the whole term, so no premium-paying term.
+  if (values.isEducation) {
+    return {
+      ...baseRequest(values),
+      requestedTermMonths: Number(values.requestedTermMonths),
+      premiumFrequency: values.premiumFrequency as NonNullable<OpenCaseRequest['premiumFrequency']>,
+      education: toEducationChoice(values),
+    };
+  }
   // A unit-linked case: the fund split, premium and sum assured travel with the case, recorded in the
   // same request. The term is optional -- whole of life when blank, a maturity date when given.
   if (values.isUnitLinked) {

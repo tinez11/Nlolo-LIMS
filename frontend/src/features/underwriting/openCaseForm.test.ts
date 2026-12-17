@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankOpenCaseForm, openCaseFormSchema, toApiRequest } from './openCaseForm';
+import { blankOpenCaseForm, openCaseFormSchema, toApiRequest, toEducationChoice } from './openCaseForm';
 
 // Built on the blank form so the fixture always carries every key a real submission has.
 const valid = () => ({
@@ -297,5 +297,54 @@ describe('term account rate', () => {
   it('never sends a rate for any other product', () => {
     const request = toApiRequest(openCaseFormSchema.parse({ ...valid(), proposedRatePercent: '5' }));
     expect(request).not.toHaveProperty('proposedRatePercent');
+  });
+});
+
+describe('an education-formula plan (2026-12-17)', () => {
+  const education = () => ({
+    ...valid(),
+    isEducation: true,
+    sumAssuredAmount: '100000000.00',
+    requestedTermMonths: '60',
+    premiumFrequency: 'MONTHLY' as const,
+    eduMode: 'TARGET' as const,
+    eduAmount: '100000000',
+  });
+
+  it('maps blanks as the server reads them: no inflation is 0, and a lump sum drops its instalment terms', () => {
+    expect(toEducationChoice({ ...education(), eduInflationPercent: '', eduInstalmentYears: '4', eduInstalmentFrequency: 'ANNUAL' }))
+      .toEqual({ mode: 'TARGET', amount: 100000000, ptd: false, ci: false, inflationPercent: 0, payout: 'LUMP_SUM',
+        instalmentYears: null, instalmentFrequency: null });
+    expect(toEducationChoice({ ...education(), eduCi: true, eduInflationPercent: '3', eduPayout: 'INSTALMENTS',
+      eduInstalmentYears: '4', eduInstalmentFrequency: 'ANNUAL' }))
+      .toMatchObject({ ci: true, inflationPercent: 3, payout: 'INSTALMENTS', instalmentYears: 4, instalmentFrequency: 'ANNUAL' });
+  });
+
+  it('opens the case with the options, the whole-year term and the frequency, and no premium-paying term', () => {
+    const request = toApiRequest(openCaseFormSchema.parse(education()));
+    expect(request).toMatchObject({ requestedTermMonths: 60, premiumFrequency: 'MONTHLY', education: { mode: 'TARGET', amount: 100000000 } });
+    expect(request).not.toHaveProperty('premiumPayingTermMonths');
+  });
+
+  it('refuses, in the server\'s words, what the formula cannot price', () => {
+    const issues = (values: object) =>
+      (openCaseFormSchema.safeParse(values).error?.issues ?? []).map((i) => `${i.path.join('.')}: ${i.message}`);
+    expect(issues({ ...education(), requestedTermMonths: '66' })).toContain(
+      'requestedTermMonths: An education plan runs whole years: 60, 72 … 240 months');
+    expect(issues({ ...education(), premiumFrequency: 'SINGLE' })).toContain(
+      'premiumFrequency: The premium is paid monthly, quarterly or yearly');
+    expect(issues({ ...education(), eduInflationPercent: '25' })).toContain(
+      'eduInflationPercent: A rate from 0 to 20, like 3 or 5.5 — or leave it empty');
+    expect(issues({ ...education(), eduPayout: 'INSTALMENTS' })).toEqual(expect.arrayContaining([
+      'eduInstalmentYears: How many years the instalments run, like 4',
+      'eduInstalmentFrequency: Choose how often an instalment is paid',
+    ]));
+    expect(issues({ ...education(), eduMode: 'BUDGET', eduAmount: '' })).toContain(
+      'eduAmount: The premium they can pay, as an amount above zero');
+    expect(issues(education())).toEqual([]);
+  });
+
+  it('asks nothing of these fields on any other product', () => {
+    expect(openCaseFormSchema.safeParse({ ...valid(), eduAmount: 'not a number' }).success).toBe(true);
   });
 });

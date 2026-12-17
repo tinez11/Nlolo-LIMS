@@ -7,6 +7,7 @@ import { getFuneralApplication } from '@/api/funeral';
 import type { FuneralApplicationView } from '@/api/types';
 import { FuneralApplicationSummary } from './FuneralApplicationSummary';
 import { GroupFuneralProposalPanel } from './GroupFuneralProposalPanel';
+import { EducationChoicePanel } from './EducationChoicePanel';
 import { useAuth } from 'react-oidc-context';
 import { Link, useParams } from 'react-router-dom';
 import type { DecideRequest } from '@/api/types';
@@ -254,6 +255,10 @@ export function UnderwritingCaseDetailPage() {
         {view?.groupScheme && (
           <GroupFuneralProposalPanel caseId={caseId}
             canReplace={view.status !== 'DECIDED' && can('schemes.manage')} />
+        )}
+        {view && !view.groupScheme && (
+          <EducationChoicePanel view={view}
+            canChange={view.status !== 'DECIDED' && can('underwriting.propose')} />
         )}
         {funeralApplication && (
           <Panel title="Funeral plan">

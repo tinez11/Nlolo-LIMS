@@ -51,6 +51,11 @@ import { QuotationInsights } from './QuotationInsights';
 import type { QuoteResult } from './quoteResult';
 import type { Alternative } from './useAlternatives';
 import { funeralQuoteRequest } from './useFuneralQuotation';
+import { useAuth } from 'react-oidc-context';
+import { readIdentity } from '@/auth/claims';
+import { educationChannel, useEducationChoice, useEducationTerms } from './useEducationPlan';
+import type { EducationQuoteView } from '@/api/types';
+import { EducationChoiceFields } from './EducationChoiceFields';
 
 type Who = 'PROSPECT' | 'CLIENT';
 
@@ -200,6 +205,23 @@ export function QuotationCalculatorPage() {
   }, [isFuneral, productId, productVersionId]);
   const funeralRead = funeralTerms?.versionId === productVersionId ? funeralTerms : null;
 
+  // An education-formula plan (2026-12-17) is filed as an endowment like a rated one; only its version says it is
+  // priced by the formula. Asked of every endowment's version, keyed by it, as the funeral terms are.
+  const educationRead = useEducationTerms(productId, productVersionId, selectedProduct?.portfolioCode);
+  const isEducation = educationRead !== null;
+  useEffect(() => {
+    setValue('isEducation', isEducation);
+    if (isEducation && getValues('premiumPayingTermMonths') !== '') setValue('premiumPayingTermMonths', '');
+  }, [isEducation, setValue, getValues]);
+  // The commission basis the proposal will be priced on (the case's rule): a client an agent registered, or a prospect
+  // this agent will register, is an agent's sale -- unless the agent's sign-in names no party, when nobody is paid.
+  const auth = useAuth();
+  const ownPartyId = readIdentity(auth?.user?.access_token).partyId;
+  const channel = educationChannel(false, Boolean(who === 'CLIENT' ? client.data?.registeredByPartyId : ownPartyId));
+  const educationChoice = useEducationChoice(control, isEducation);
+  // The live quote, for the confirmation to name the target the customer agrees to (in budget mode, the one bought).
+  const [educationQuote, setEducationQuote] = useState<EducationQuoteView | null>(null);
+
   // Where the server's quotation stands: Proceed is offered only on a priced one.
   const [quoteState, setQuoteState] = useState<QuoteState>('incomplete');
   useEffect(() => {
@@ -251,7 +273,8 @@ export function QuotationCalculatorPage() {
   // Exactly what the PDF is asked for with: the inputs, never the figures on screen. An annuity is quoted here but its
   // proposal is still opened by the office, so there is nothing to save or hand over as a paper yet.
   const request = selectedProduct && !isAnnuity
-    ? quotationRequest(pricingBasis(selectedProduct.portfolioCode), {
+    ? quotationRequest(isEducation ? 'EDUCATION' : pricingBasis(selectedProduct.portfolioCode), {
+        education: educationChoice,
         inputs,
         premiumPayingTermMonths: watch('premiumPayingTermMonths'),
         commencementDate: watch('proposedCommencementDate'),
@@ -622,6 +645,13 @@ export function QuotationCalculatorPage() {
             </div>
           )}
 
+          {/* An education plan: the customer's options; the target they price is the sum assured, set by the server. */}
+          {isEducation && educationRead && (
+            <EducationChoiceFields terms={educationRead} register={register} control={control} errors={errors}
+              currency={watch('sumAssuredCurrency') || 'TZS'} />
+          )}
+
+          {!isEducation && (
           <div className="grid grid-cols-[1fr_auto] gap-2">
             <FormField required
               label={isFuneral ? "Sum assured (the main member's benefit on the plan)"
@@ -645,23 +675,28 @@ export function QuotationCalculatorPage() {
               <Input className="w-20 uppercase" {...register('sumAssuredCurrency')} />
             </FormField>
           </div>
+          )}
 
           <div className="grid grid-cols-2 gap-4">
             {!isFuneral && !isAnnuity && (
               <>
-                <FormField required={isTermAccount} label="Term (months)" hint={termHint} error={termError}>
+                <FormField required={isTermAccount || isEducation} label="Term (months)"
+                  hint={isEducation ? 'Whole years: 60, 72 … 240. Paid for the whole term.' : termHint} error={termError}>
                   <Input placeholder="120" readOnly={fixedTermMonths != null} {...register('requestedTermMonths')} />
                 </FormField>
+                {!isEducation && (
                 <FormField label="Premium-paying term (months)" error={pptError}>
                   <Input
                     placeholder={watch('premiumFrequency') === 'SINGLE' ? 'Blank — paid once' : 'Same as the term'}
                     {...register('premiumPayingTermMonths')}
                   />
                 </FormField>
+                )}
               </>
             )}
             {!isAnnuity && (
             <FormField
+              required={isEducation}
               label="Premium frequency"
               hint={isDeposit ? 'Paid once — a fixed-term deposit takes no recurring premium.' : undefined}
             >
@@ -669,7 +704,7 @@ export function QuotationCalculatorPage() {
                 <option value="">Not stated</option>
                 {PREMIUM_FREQUENCIES.filter(
                   (f) =>
-                    !(isFuneral && f === 'SINGLE') &&
+                    !((isFuneral || isEducation) && f === 'SINGLE') &&
                     !(f === 'SINGLE' && singleRefusedByTerm) &&
                     !(isDeposit && f !== 'SINGLE'),
                 ).map((f) => (
@@ -708,6 +743,19 @@ export function QuotationCalculatorPage() {
           funeral={funeral}
           onQuoteState={setQuoteState}
           onResult={setResult}
+          education={isEducation
+            ? {
+                productId,
+                productVersionId,
+                choice: educationChoice,
+                termMonths: watch('requestedTermMonths'),
+                frequency: watch('premiumFrequency'),
+                dateOfBirth: rating.dateOfBirth ?? null,
+                commencement: watch('proposedCommencementDate'),
+                channel,
+              }
+            : undefined}
+          onEducationQuote={setEducationQuote}
           annuity={isAnnuity
             ? {
                 formCode: annuityFormCode,
@@ -771,6 +819,9 @@ export function QuotationCalculatorPage() {
               <>
                 Saves this quotation for {rating.name || 'the customer'}: {selectedProduct?.productName ?? 'the product'}
                 {request?.sumAssured != null ? `, ${request.currency} ${formatAmount(request.sumAssured)}` : ''}
+                {isEducation && educationQuote
+                  ? `, an education target of ${request?.currency ?? 'TZS'} ${formatAmount(educationQuote.originalSumAssured)}`
+                  : ''}
                 {request?.frequency ? `, ${PREMIUM_FREQUENCY_LABELS[request.frequency].toLowerCase()}` : ''}.{' '}
                 {who === 'CLIENT'
                   ? 'Then you submit it as a proposal.'
