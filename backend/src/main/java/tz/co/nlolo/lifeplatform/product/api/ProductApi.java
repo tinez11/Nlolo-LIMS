@@ -454,6 +454,31 @@ public interface ProductApi {
                          Ifrs17Terms ifrs17, String publishedBy);
 
     /**
+     * The newest overload: an EDUCATION_SAVINGS version priced by the education formula (BUMACO education cover,
+     * 2026-12-17) carries its assumptions; {@link EducationBasis#none()} for every other version.
+     */
+    void publishVersion(UUID productId, IfrsMeasurementModel ifrsMeasurementModel, LocalDate effectiveDate, LocalDate retirementDate,
+                         List<RatingFactorInput> ratingTable, List<BenefitInput> benefitSchedule, List<FundInput> fundDefinitions,
+                         List<BaseRateInput> baseRates, EligibilityBounds bounds, FrequencyLoading frequencyLoading,
+                         TiraFiling tiraFiling, CashValuePlan cashValue, PayoutPlan payoutPlan,
+                         AccumulationPlan accumulationPlan, DepositPlan depositPlan, BonusPlan bonusPlan,
+                         AnnuityPlan annuityPlan, FuneralPlan funeralPlan, UnitLinkedPlan unitLinkedPlan,
+                         Ifrs17Terms ifrs17, EducationBasis education, String publishedBy);
+
+    /**
+     * An education-formula version's assumptions; {@link EducationBasis#none()} for every other version. Asks the
+     * product's category before reading the education table, so callers on other policies touch none.
+     */
+    EducationBasis resolveEducationBasis(UUID productVersionId);
+
+    /**
+     * Price one customer's choices on an education-formula version: the only computation, so every quote, document
+     * and (from Step 2) issuance agree. Refused with {@link EducationQuoteRefusedException}, in words a person can act
+     * on, for a version not priced by the formula or a choice it does not sell.
+     */
+    EducationQuote quoteEducation(UUID productVersionId, EducationQuoteInput input, int ageAtEntry);
+
+    /**
      * A UNIT_LINKED version's terms; {@link UnitLinkedPlan#none()} for every other version. Asks the product's
      * category before reading any unit-linked table, so callers on other policies touch none.
      */

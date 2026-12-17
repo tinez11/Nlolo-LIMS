@@ -212,6 +212,22 @@ public class UnderwritingApiImpl implements UnderwritingApi {
     }
 
     /**
+     * An education-formula product (BUMACO education cover, 2026-12-17) is quotable but not yet proposable: until its
+     * choices ride on the case and issuance prices by ProductApi.quoteEducation (Step 2), issuance would price it at
+     * the flat reference rate and cover every rider whatever the customer chose. Refused at opening, the deposit
+     * rule's reason. Category-gated inside resolveEducationBasis, so no other product reads the education table.
+     * Not applied on amendment: a case on such a product can never have been opened.
+     */
+    void refuseAnEducationFormulaCase(UUID productVersionId) {
+        // Null-safe: a Mockito ProductApi in the unit tests answers null, and none of them is an education product.
+        tz.co.nlolo.lifeplatform.product.api.EducationBasis basis = productApi.resolveEducationBasis(productVersionId);
+        if (basis != null && basis.education()) {
+            throw new UnderwritingValidationException("This education product is priced by its formula and can be"
+                + " proposed once the education calculator is ready");
+        }
+    }
+
+    /**
      * A term account's case (2026-10-21) names its rate inside the version's band, and a term -- its maturity date comes
      * from nothing else. Refused here, at opening and amendment, for the reason the deposit's rule above is: issuance
      * refuses both, and a case decided on them could never issue. A rate on any other product is refused too, so a
@@ -266,6 +282,7 @@ public class UnderwritingApiImpl implements UnderwritingApi {
         ProposalDetails details = proposal != null ? proposal : ProposalDetails.selfInsured();
         refuseAnUnissuableDeposit(productVersionId, sumAssuredAmount, details);
         refuseAnUnissuableTermAccount(productVersionId, details);
+        refuseAnEducationFormulaCase(productVersionId);
         // The SINGLE arm of Policy.applyTerm, on every product. Left to issuance it refused only after the
         // decision, leaving a decided case with no policy (PRO-9A26219C, 2026-10-09: SINGLE over 3 months, paying 3).
         if ("SINGLE".equals(details.premiumFrequency()) && details.premiumPayingTermMonths() != null
@@ -329,6 +346,7 @@ public class UnderwritingApiImpl implements UnderwritingApi {
         // Same check as the individual path: a broker named on a scheme must be a real agent,
         // or the scheme is decided and can then never be issued.
         requireRealAgent(agentOfRecordId);
+        refuseAnEducationFormulaCase(productVersionId);
 
         ProductCategory category = productApi.getSnapshotByVersionId(productVersionId).category();
         boolean funeralPlan = proposal != null && proposal.benefitBasis() == GroupBenefitBasis.FUNERAL_PLAN;

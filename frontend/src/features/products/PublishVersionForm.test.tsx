@@ -355,3 +355,62 @@ describe('PublishVersionForm credit life (2026-10-30)', () => {
     expect(screen.queryByLabelText('Free-look days')).not.toBeInTheDocument();
   });
 });
+
+/*
+  The education formula (BUMACO education cover, 2026-12-17): an EDUCATION_SAVINGS product may be priced by the
+  actuary's assumptions instead of a rate table. It is offered on that category only, asks for the assumptions in
+  place of base rates, and shows what it pays rather than asking.
+*/
+describe('PublishVersionForm education formula', () => {
+  it('is offered on an education product, beside the cash-value plan, and nowhere else', () => {
+    renderForm('EDUCATION_SAVINGS');
+    expect(screen.getByRole('radio', { name: /Cash-value plan/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Education formula/ })).toBeInTheDocument();
+  });
+
+  it('is not offered on an endowment', () => {
+    renderForm('ENDOWMENT');
+    expect(screen.queryByRole('radio', { name: /Education formula/ })).not.toBeInTheDocument();
+  });
+
+  it('asks for the assumptions instead of base rates, starting from the workbook figures', async () => {
+    const user = userEvent.setup();
+    renderForm('EDUCATION_SAVINGS');
+    await user.click(screen.getByRole('radio', { name: /Education formula/ }));
+    await step(user, 'Pricing');
+    expect(screen.queryByRole('button', { name: 'Add band' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Monthly loading %')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Money and expenses' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Risk and benefits' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Commission and payout' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('9')).toBeInTheDocument();
+  });
+
+  it('shows what it pays rather than asking, with no cash value, bonuses or loans', async () => {
+    const user = userEvent.setup();
+    renderForm('EDUCATION_SAVINGS');
+    await user.click(screen.getByRole('radio', { name: /Education formula/ }));
+    await step(user, 'What it pays');
+    expect(screen.getByText('Death')).toBeInTheDocument();
+    expect(screen.getByText('Critical illness')).toBeInTheDocument();
+    expect(screen.getAllByText('75% of the education target, at once')).toHaveLength(3);
+    expect(screen.getByText('At maturity')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add benefit/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Cash value (optional)')).not.toBeInTheDocument();
+    expect(screen.queryByText('With profits (optional)')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Free-look days')).toBeInTheDocument();
+  });
+
+  it('forgets a cash-value row added as a cash-value plan, which it would otherwise refuse unseen', async () => {
+    const user = userEvent.setup();
+    renderForm('EDUCATION_SAVINGS');
+    await step(user, 'What it pays');
+    await user.click(screen.getByRole('button', { name: 'Add policy year' }));
+    await step(user, 'Product type');
+    await user.click(screen.getByRole('radio', { name: /Education formula/ }));
+    await publish(user);
+    // Review lists what is wrong (the empty Basics, here); nothing about a cash-value table nobody can now see.
+    expect(await screen.findByText('Effective date is required')).toBeInTheDocument();
+    expect(screen.queryByText(/cash-value table/)).not.toBeInTheDocument();
+  });
+});

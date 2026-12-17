@@ -89,6 +89,7 @@ class ProductApiIntegrationTest {
             "db-migrations/product/V33__term_account_rate_band.sql",
             "db-migrations/product/V34__version_account_charges.sql",
             "db-migrations/product/V35__product_description.sql",
+            "db-migrations/product/V36__education_terms.sql",
             "db-migrations/benefitpayout/V1__create_benefitpayout_schema.sql",
             "db-migrations/benefitpayout/V2__annuity_streams.sql",
             "db-migrations/benefitpayout/V3__withholding.sql",
@@ -243,6 +244,88 @@ class ProductApiIntegrationTest {
         assertEquals(ProfitabilityBucket.REMAINING, olderSnapshot.profitabilityBucket());
         assertNull(olderSnapshot.modelOverride(), "no override: the register decides");
         assertEquals(PortfolioCode.TERM, productApi.getSnapshotByVersionId(olderSnapshot.productVersionId()).portfolioCode());
+    }
+
+    // ---- BUMACO education cover (2026-12-17): a version priced by the education formula ----
+
+    private static final BigDecimal P75 = new BigDecimal("75");
+
+    private UUID publishEducation(UUID productId, EducationBasis basis, List<ProductApi.BaseRateInput> baseRates) {
+        productApi.publishVersion(productId, IfrsMeasurementModel.GMM, LocalDate.now(), null, List.of(),
+            List.of(new ProductApi.BenefitInput(BenefitType.DEATH, BenefitCalculationMethod.PERCENTAGE_OF_SUM_ASSURED, P75, null),
+                    new ProductApi.BenefitInput(BenefitType.DISABILITY, BenefitCalculationMethod.PERCENTAGE_OF_SUM_ASSURED, P75, null),
+                    new ProductApi.BenefitInput(BenefitType.CRITICAL_ILLNESS, BenefitCalculationMethod.PERCENTAGE_OF_SUM_ASSURED, P75, null)),
+            null, baseRates, new EligibilityBounds(20, 55, 60, 240, null, null), FrequencyLoading.none(), ANY_FILING,
+            CashValuePlan.none(),
+            PayoutPlan.authored(new PayoutTerms(15, null, null, null), List.of(new PayoutRowInput(PayoutKind.MATURITY,
+                null, null, PayoutAmountBasis.PERCENT_OF_SA, new BigDecimal("100"), null))),
+            AccumulationPlan.none(), DepositPlan.none(), BonusPlan.none(), AnnuityPlan.none(), FuneralPlan.none(),
+            UnitLinkedPlan.none(), Ifrs17Terms.DEFAULT, basis, "actuary@nlolo.co.tz");
+        return productApi.listVersions(productId).get(0).productVersionId();
+    }
+
+    @Test
+    void anEducationFormulaVersionIsPublishedAndReadBack() {
+        UUID productId = productApi.createProduct("EDU-F-01", "Elimu Cover", ProductCategory.EDUCATION_SAVINGS, "TZS",
+            "actuary@nlolo.co.tz").productId();
+        EducationBasis sample = EducationBasis.bumacoSample();
+
+        EducationBasis read = productApi.resolveEducationBasis(publishEducation(productId, sample, List.of()));
+
+        assertThat(read.education()).isTrue();
+        assertThat(read.discountRatePercent()).isEqualByComparingTo(sample.discountRatePercent());
+        assertThat(read.profitMarginPercent()).isEqualByComparingTo(sample.profitMarginPercent());
+        assertThat(read.initialExpense()).isEqualByComparingTo(sample.initialExpense());
+        assertThat(read.monthlyAdminExpense()).isEqualByComparingTo(sample.monthlyAdminExpense());
+        assertThat(read.expenseInflationPercent()).isEqualByComparingTo(sample.expenseInflationPercent());
+        assertThat(read.collectionExpensePercent()).isEqualByComparingTo(sample.collectionExpensePercent());
+        assertThat(read.deathProbabilityPercent()).isEqualByComparingTo(sample.deathProbabilityPercent());
+        assertThat(read.ptdProbabilityPercent()).isEqualByComparingTo(sample.ptdProbabilityPercent());
+        assertThat(read.ciProbabilityPercent()).isEqualByComparingTo(sample.ciProbabilityPercent());
+        assertThat(read.immediateBenefitPercent()).isEqualByComparingTo(sample.immediateBenefitPercent());
+        assertThat(read.savingsCommissionFirstYearPercent()).isEqualByComparingTo(sample.savingsCommissionFirstYearPercent());
+        assertThat(read.savingsCommissionRenewalPercent()).isEqualByComparingTo(sample.savingsCommissionRenewalPercent());
+        assertThat(read.protectionCommissionFirstYearPercent()).isEqualByComparingTo(sample.protectionCommissionFirstYearPercent());
+        assertThat(read.protectionCommissionRenewalPercent()).isEqualByComparingTo(sample.protectionCommissionRenewalPercent());
+        assertThat(read.capitalAllowancePercent()).isEqualByComparingTo(sample.capitalAllowancePercent());
+        assertThat(read.annuityCreditingRatePercent()).isEqualByComparingTo(sample.annuityCreditingRatePercent());
+        assertThat(List.of(read.offersPtd(), read.offersCi(), read.offersInflation(), read.offersInstalments()))
+            .containsOnly(true);
+    }
+
+    @Test
+    void theFormulaVersionQuotesTheWorkbookSample() {
+        UUID productId = productApi.createProduct("EDU-F-03", "Elimu Cover", ProductCategory.EDUCATION_SAVINGS, "TZS",
+            "actuary@nlolo.co.tz").productId();
+        UUID versionId = publishEducation(productId, EducationBasis.bumacoSample(), List.of());
+        EducationQuoteInput sample = new EducationQuoteInput(EducationQuoteInput.Mode.TARGET, new BigDecimal("100000000"),
+            5, PremiumFrequency.MONTHLY, EducationQuoteInput.Channel.AGENT, false, false, null,
+            EducationQuoteInput.Payout.INSTALMENTS, 4, PayoutFrequency.ANNUAL);
+
+        EducationQuote quote = productApi.quoteEducation(versionId, sample, 30);
+
+        assertThat(quote.premium()).isEqualByComparingTo("1496276.53");
+        assertThat(quote.instalmentAmount()).isEqualByComparingTo("27591412.77");
+        // The version's own bounds (20-55) are what refuse, read from the stored version.
+        assertThatThrownBy(() -> productApi.quoteEducation(versionId, sample, 19))
+            .isInstanceOf(EducationQuoteRefusedException.class).hasMessageContaining("20 to 55");
+    }
+
+    @Test
+    void resolveEducationBasisOnAnOrdinaryVersionIsNone() {
+        UUID productId = productApi.createProduct("TERM-EDU-NONE", "Term", ProductCategory.TERM_LIFE, "TZS", "actuary").productId();
+        assertThat(productApi.resolveEducationBasis(publishTerm(productId, LocalDate.now(), "actuary")).education()).isFalse();
+    }
+
+    @Test
+    void aFormulaVersionWithARateTableIsRefused() {
+        UUID productId = productApi.createProduct("EDU-F-02", "Elimu Cover", ProductCategory.EDUCATION_SAVINGS, "TZS",
+            "actuary@nlolo.co.tz").productId();
+        assertThatThrownBy(() -> publishEducation(productId, EducationBasis.bumacoSample(),
+                List.of(new ProductApi.BaseRateInput(20, 55, Sex.FEMALE, SmokerStatus.NON_SMOKER, new BigDecimal("2.0000")))))
+            .isInstanceOf(InvalidProductVersionException.class)
+            .hasMessageContaining("carries no rate table or rating factors");
+        assertThat(productApi.listVersions(productId)).isEmpty();
     }
 
     private UUID publishTerm(UUID productId, LocalDate effective, String by) {
@@ -1999,8 +2082,9 @@ class ProductApiIntegrationTest {
         // Nine: step 1 added the cash-value overload, step 2 the payout-plan one, step 3 the
         // accumulation-plan one, the fixed-term deposit the deposit-grid one, step 4 the with-profits
         // one, step 5 the annuity one, family funeral cover the funeral one, step 6 the unit-linked one, IFRS 17 I2 the
-        // Ifrs17Terms one. A new overload must raise this count AND pass both checks below -- that is the point of counting.
-        assertEquals(13, declared.size(), "expected thirteen publishVersion overloads");
+        // Ifrs17Terms one, the BUMACO education cover the EducationBasis one. A new overload must raise this count AND
+        // pass both checks below -- that is the point of counting.
+        assertEquals(14, declared.size(), "expected fourteen publishVersion overloads");
         declared.forEach(m -> assertFalse(m.isDefault(),
             "publishVersion must not be a default method: Spring's proxy cannot apply "
                 + "@Transactional to one, so its delegation runs untransacted"));
@@ -2008,7 +2092,7 @@ class ProductApiIntegrationTest {
         List<Method> implementations = Arrays.stream(ProductApiImpl.class.getDeclaredMethods())
             .filter(m -> m.getName().equals("publishVersion"))
             .toList();
-        assertEquals(13, implementations.size(), "every overload must be implemented here");
+        assertEquals(14, implementations.size(), "every overload must be implemented here");
         implementations.forEach(m -> assertNotNull(m.getAnnotation(Transactional.class),
             "every publishVersion implementation must carry @Transactional, including the "
                 + "convenience overloads -- the retire-then-insert sequence must be atomic"));
