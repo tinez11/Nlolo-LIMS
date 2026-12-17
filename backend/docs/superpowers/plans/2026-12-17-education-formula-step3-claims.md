@@ -380,6 +380,15 @@ These override the tasks above where they differ.
 10. Step 4 note: `onDeathClaimApproved` keeps only MATURITY rows; Step 4's instalment rows must also survive a death and owe no proof of life.
 11. After the event, check during Task 1 whether an education policy can be made paid-up, surrendered or loaned against (Step 1 cleared cash-value terms, so likely refused already); if any is offered, refuse it once the event is recorded.
 
+## As built (2026-12-17)
+
+- b758509e (Task 1): policy V47; education branch in `dischargeForSettledClaim` (publishes `PremiumsEnded` with `waiveArrears: true`); `claimableCover` lets the paid claim read its own cover by date of event and refuses any other; lapse exemption. Billing: `endBillingAfter(..., waiveArrears)` and — found while verifying — a waived invoice's arrears case now RESOLVES (a hand waiver already did this; the premiums-ended waiver did not, so reminders and a lapse recommendation would have continued). The test proves the year of invoices billed ahead is waived, including the arrear due on the event day.
+- 3f41f53c (Task 2): benefitpayout V7 (`pays_beneficiary`, re-runnable), added after V6 in all 74 test migration lists; `onDeathClaimApproved`, `endPremiumsAfter(after, arrearsWaived)`; `PremiumsEnded` heard by benefitpayout.
+- f28ac1a3 (Task 4): payout page note + no pre-filled number for a beneficiary payout; Education plan card "Claim paid". vite.config `strictExecutionOrder: true`: the built console went blank again after these imports (the React chunk alone did not hold).
+- Task 3: V47 and V7 applied to the dev DB; backend restarted. No REST claim was settled live (the payment rail is in the way); the end-to-end claim run is Step 4's live run, as the approved plan says.
+- Tests run (affected classes only, per the user): EducationIssuanceIntegrationTest 6, PolicyClaimClosureTest 14, PolicyContractTest 61, MainMemberDeathIntegrationTest 4, AccountPolicyLifecycleIntegrationTest 6, PayoutLifecycleIntegrationTest 8, BenefitPayoutApiIntegrationTest 2, BenefitPayoutContractTest 10, ClaimSettlementEndToEndTest 13, FreeLookIntegrationTest 6, BillingApiIntegrationTest 53, TenantTableRlsCoverageIntegrationTest, ModularityTests — all pass. Vitest payouts + policies 290 pass (35 files) after the PayoutPage test's loan mock.
+- Not seen live: the payout page note (it shows only on a DUE beneficiary maturity, which falls due in 2031 on the dev data); covered by `PayoutPage.test.tsx`.
+
 ## Self-review
 
 - Approved plan Step 3: first settled DEATH/PTD/CI ends the other covers (Task 1), publishes PremiumsEnded (Task 1), does not close (Task 1); ClaimEventListener keeps maturity and flags the beneficiary (Task 2); maturity needs no proof of life (verified, asserted in Task 2); `claimableCover` refuses a second event by name (Task 1). Added: the tally seam (Task 2), found while verifying.
