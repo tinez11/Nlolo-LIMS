@@ -23,4 +23,7 @@ public record PayoutInstalmentView(UUID instalmentId, String policyNumber, Payou
                                    BigDecimal grossAmount, BigDecimal withheldAmount, BigDecimal netAmount,
                                    // Whether a review must say how the life assured was confirmed alive -- false on a
                                    // stream redirected to beneficiaries after the annuitant's death (product step 5).
-                                   boolean proofOfLifeRequired) {}
+                                   boolean proofOfLifeRequired,
+                                   // Paid to the beneficiary named on the policy: an education plan's maturity after
+                                   // the parent's death (Step 3).
+                                   boolean paysBeneficiary) {}

@@ -911,6 +911,46 @@ public class BenefitPayoutApiImpl implements BenefitPayoutApi {
     }
 
     /**
+     * A death claim was approved (claims.ClaimApproved). On an education plan (Step 3) the education money is still
+     * owed: its MATURITY stays and is paid to the beneficiary named on the policy, and only what else lay ahead is
+     * cancelled. Every other policy: cancelFuture, as before.
+     */
+    @Transactional
+    public void onDeathClaimApproved(String policyNumber, LocalDate dateOfDeath) {
+        UUID versionId = policyApi.getPolicy(policyNumber).productVersionId();
+        if (!productApi.resolveEducationBasis(versionId).education()) {
+            cancelFuture(policyNumber, dateOfDeath, "Death claim approved");
+            return;
+        }
+        for (PayoutInstalment i : instalments.findByPolicyNumberAndDueDateGreaterThanEqual(policyNumber, dateOfDeath)) {
+            if (i.kind() == PayoutKind.MATURITY) {
+                i.payBeneficiary();
+                instalments.save(i);
+            } else if (i.kind() != PayoutKind.ANNUITY && i.cancel("Death claim approved")) {
+                instalments.save(i);
+            }
+        }
+    }
+
+    /**
+     * policy.PremiumsEnded: no premium counts after {@code after}, and anything held for premiums is released once paid
+     * up. {@code arrearsWaived} (an education plan's claim, Step 3): the premiums before it were waived as well.
+     */
+    @Transactional
+    public void endPremiumsAfter(String policyNumber, LocalDate after, boolean arrearsWaived) {
+        tallies.findById(policyNumber).ifPresent(tally -> {
+            tally.endPremiumsAfter(after, arrearsWaived);
+            tallies.save(tally);
+            for (PayoutInstalment held : instalments.findByPolicyNumberAndStatus(policyNumber, InstalmentStatus.ON_HOLD.name())) {
+                if (tally.isPaidUpTo(held.getDueDate()) && streamAllowsRelease(held)) {
+                    held.release();
+                    instalments.save(held);
+                }
+            }
+        });
+    }
+
+    /**
      * Reinstatement: instalments the lapse cancelled come back, but only those still AHEAD.
      *
      * <p>What fell due during the lapse stays forfeited -- the customer was not covered then, and

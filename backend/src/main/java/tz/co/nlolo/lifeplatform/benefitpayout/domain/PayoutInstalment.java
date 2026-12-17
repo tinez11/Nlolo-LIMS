@@ -83,6 +83,13 @@ public class PayoutInstalment {
     @Column(name = "net_amount") private BigDecimal netAmount;
     @Column(name = "withholding_rule_id") private UUID withholdingRuleId;
     @Column(name = "withholding_checked", nullable = false) private boolean withholdingChecked;
+    /** Paid to the beneficiary named on the policy: the life it was for has died (education plan, Step 3; V7). */
+    @Column(name = "pays_beneficiary", nullable = false) private boolean paysBeneficiary;
+
+    /** This payout goes to the beneficiary named on the policy: the parent it was for has died (Step 3). */
+    public void payBeneficiary() { this.paysBeneficiary = true; }
+
+    public boolean isPaysBeneficiary() { return paysBeneficiary; }
 
     /** Exactly-once for the drains: the winning write is exclusive, the loser is a no-op. */
     @Version private long version;

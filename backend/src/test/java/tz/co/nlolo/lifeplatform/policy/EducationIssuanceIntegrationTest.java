@@ -86,6 +86,50 @@ class EducationIssuanceIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private BenefitPayoutApi benefitPayoutApi;
     @Autowired private org.springframework.test.context.event.ApplicationEvents events;
+    @Autowired private tz.co.nlolo.lifeplatform.benefitpayout.application.BenefitPayoutApiImpl payouts;
+
+    private PayoutInstalmentView maturityOf(UUID tenant, String policyNumber) {
+        return asTenant(tenant, () -> benefitPayoutApi.listForPolicy(policyNumber)).stream()
+            .filter(i -> i.kind() == PayoutKind.MATURITY).findFirst().orElseThrow();
+    }
+
+    /** Step 3: a death on an education plan cancels nothing it still owes -- the maturity stays, for the beneficiary. */
+    @Test
+    void aDeathKeepsTheMaturityForTheBeneficiary() {
+        UUID tenant = UUID.randomUUID();
+        Sold sold = sell(tenant, DecisionOutcome.ACCEPT, null);
+        asTenant(tenant, () -> { payouts.onDeathClaimApproved(sold.policyNumber(), LocalDate.now()); return null; });
+
+        PayoutInstalmentView maturity = maturityOf(tenant, sold.policyNumber());
+        assertThat(maturity.status()).isNotEqualTo(tz.co.nlolo.lifeplatform.benefitpayout.api.InstalmentStatus.CANCELLED);
+        assertThat(maturity.paysBeneficiary()).isTrue();
+        assertThat(maturity.proofOfLifeRequired()).isFalse();
+        assertThat(maturity.originalAmount()).isEqualByComparingTo(TARGET);
+    }
+
+    /**
+     * Step 3: once the claim is paid, the payout tally owes no premium -- neither after the event nor the waived ones
+     * before it -- so the maturity is never held for money nobody owes.
+     */
+    @Test
+    void thePaidClaimLeavesNoPremiumForTheMaturityToWaitOn() {
+        UUID tenant = UUID.randomUUID();
+        Sold sold = sell(tenant, DecisionOutcome.ACCEPT, null);
+        asTenant(tenant, () -> { policyApi.activateOnFirstPremium(sold.policyNumber()); return null; });
+        UUID claimId = UUID.randomUUID();
+        LocalDate died = LocalDate.now();
+        asTenant(tenant, () -> { policyApi.dischargeForSettledClaim(sold.policyNumber(), null, null, died, claimId,
+            "claims:" + claimId); return null; });
+
+        // benefitpayout heard policy.PremiumsEnded (waiveArrears): the paying end is the event, and it counts as paid.
+        Map<String, Object> tally = jdbc.queryForMap(
+            "SELECT premium_paying_until, paid_to_date FROM benefitpayout.premium_tally WHERE policy_number = ?",
+            sold.policyNumber());
+        assertThat(((java.sql.Date) tally.get("premium_paying_until")).toLocalDate()).isEqualTo(died);
+        assertThat(((java.sql.Date) tally.get("paid_to_date")).toLocalDate()).isEqualTo(died);
+        assertThat(maturityOf(tenant, sold.policyNumber()).status())
+            .isNotEqualTo(tz.co.nlolo.lifeplatform.benefitpayout.api.InstalmentStatus.CANCELLED);
+    }
 
     /**
      * Step 3: the first settled event claim pays, premiums stop -- unpaid ones from before the event waived (user,

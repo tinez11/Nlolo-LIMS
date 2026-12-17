@@ -35,7 +35,7 @@ public class PolicyEventListener {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT,
-        condition = "{'policy.PolicyIssued', 'policy.PolicyLapsed', 'policy.PolicyMadePaidUp', 'policy.PolicyReinstated', 'policy.PolicySurrendered'}.contains(#p0.eventType())")
+        condition = "{'policy.PolicyIssued', 'policy.PolicyLapsed', 'policy.PolicyMadePaidUp', 'policy.PolicyReinstated', 'policy.PolicySurrendered', 'policy.PremiumsEnded'}.contains(#p0.eventType())")
     public void onDomainEvent(DomainEventEnvelope<?> envelope) {
         switch (envelope.eventType()) {
             case "policy.PolicyIssued" -> withTenant(envelope, p -> api.expandForIssuedPolicy(
@@ -60,6 +60,12 @@ public class PolicyEventListener {
                 (String) p.get("policyNumber"),
                 money(p, "paidUpSumAssured"),
                 money(p, "originalSumAssured")));
+
+            // No premium is owed after the date (a funeral plan's free cover; an education plan's paid claim, which
+            // waives the arrears too -- Step 3). Without this the maturity was held for premiums nobody owes.
+            case "policy.PremiumsEnded" -> withTenant(envelope, p -> api.endPremiumsAfter(
+                (String) p.get("policyNumber"), LocalDate.parse((String) p.get("after")),
+                Boolean.TRUE.equals(p.get("waiveArrears"))));
 
             // The contract is bought back in full. Nothing further is owed under it, including a
             // maturity the customer would otherwise have reached.

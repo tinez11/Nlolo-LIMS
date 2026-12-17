@@ -45,6 +45,20 @@ public class PremiumTally {
         this.currency = currency;
     }
 
+    /**
+     * No premium is owed after {@code after} (policy.PremiumsEnded): the paying end comes forward, never back. With
+     * {@code arrearsWaived} (an education plan's paid claim, Step 3) the premiums due up to it were waived too, so the
+     * policy counts as paid up to its paying end -- nothing is held for money nobody owes.
+     */
+    public void endPremiumsAfter(LocalDate after, boolean arrearsWaived) {
+        if (premiumPayingUntil == null || after.isBefore(premiumPayingUntil)) {
+            premiumPayingUntil = after;
+        }
+        if (arrearsWaived && (paidToDate == null || paidToDate.isBefore(premiumPayingUntil))) {
+            paidToDate = premiumPayingUntil;
+        }
+    }
+
     public void record(BigDecimal collected, LocalDate newPaidToDate) {
         this.premiumsCollected = this.premiumsCollected.add(collected);
         if (newPaidToDate != null) {
