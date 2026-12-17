@@ -34,6 +34,7 @@ import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { StaffName } from '@/components/StaffName';
 import { PayoutRouteFields } from '@/features/payments/PayoutRouteFields';
 import { BLANK_ROUTE, routeWords } from '@/features/payments/payoutRoute';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * The U2 actions on a unit-linked policy's Units tab (product step 6): premium redirection, a fund switch, a partial
@@ -245,7 +246,7 @@ export function WithdrawalPanel({
         >
           <div className="flex flex-wrap gap-3">
             <FormField required label={`Gross amount (${currency})`} error={form.formState.errors.grossAmount?.message}>
-              <Input inputSize="sm" inputMode="decimal" {...form.register('grossAmount')} />
+              <MoneyInput inputSize="sm" inputMode="decimal" {...form.register('grossAmount')} />
             </FormField>
           </div>
           <PayoutRouteFields form={form} />
@@ -253,7 +254,7 @@ export function WithdrawalPanel({
           <div className="flex flex-wrap gap-3">
             {heldFunds.map((code, i) => (
               <FormField key={code} label={`From ${code}`}>
-                <Input inputSize="sm" inputMode="decimal" className="w-28" {...form.register(`funds.${i}.amount`)} />
+                <MoneyInput inputSize="sm" inputMode="decimal" className="w-28" {...form.register(`funds.${i}.amount`)} />
               </FormField>
             ))}
           </div>

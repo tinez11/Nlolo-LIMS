@@ -50,6 +50,7 @@ import { TermAccountSection } from './TermAccountSection';
 import { ENTRY_LABEL } from './entryLabels';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { StaffName } from '@/components/StaffName';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /** How often the tab rereads the account while money is on its way in or out (2026-10-28). */
 const REFRESH_MS = 5000;
@@ -495,8 +496,13 @@ function TextField<T extends FieldValues>({
   const error = (form.formState.errors as Record<string, { message?: string } | undefined>)[name]?.message;
   return (
     <FormField required={required} label={label} error={error}>
-      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any -- a generic field name */}
-      <Input {...form.register(name as any)} placeholder={placeholder} inputMode={inputMode} />
+      {inputMode === 'decimal' ? (
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a generic field name
+        <MoneyInput {...form.register(name as any)} placeholder={placeholder} />
+      ) : (
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a generic field name
+        <Input {...form.register(name as any)} placeholder={placeholder} inputMode={inputMode} />
+      )}
     </FormField>
   );
 }
@@ -575,7 +581,7 @@ function WithdrawalForm({
             hint="The account keeps its product’s minimum balance, after any policy loan."
             error={form.formState.errors.amount?.message}
           >
-            <Input {...form.register('amount')} placeholder="40000.00" inputMode="decimal" />
+            <MoneyInput {...form.register('amount')} placeholder="40000.00" inputMode="decimal" />
           </FormField>
         </div>
         <PayoutRouteFields form={form} />

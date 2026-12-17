@@ -19,6 +19,7 @@ import { useAgentCashStore } from '@/store/agentCashStore';
 import { isInitialLoad } from '@/store/createResourceSlice';
 import { selectOwnAgent, useDistributionStore } from '@/store/distributionStore';
 import { bankedSchema, recordCashSchema, type BankedValues, type RecordCashValues } from './agentCashForm';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * "My cash" (2026-11-11): the agent records cash a customer handed them, sees what they still hold, and says where they
@@ -127,7 +128,7 @@ function RecordCash({ agentId }: { agentId: string }) {
           <Input placeholder="POL-…" autoComplete="off" {...form.register('policyNumber')} />
         </FormField>
         <FormField required label="Amount (TZS)" error={form.formState.errors.amount?.message}>
-          <Input inputMode="decimal" placeholder="50000" {...form.register('amount')} />
+          <MoneyInput inputMode="decimal" placeholder="50000" {...form.register('amount')} />
         </FormField>
       </div>
       <Button type="submit" size="sm" disabled={recording.status === 'loading'}>

@@ -5,6 +5,7 @@ import { ConfirmAct } from '@/components/ConfirmAct';
 import { InlineError } from '@/components/InlineError';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { AMOUNT_PATTERN, formatMoney } from '@/lib/money';
 import { isInitialLoad } from '@/store/createResourceSlice';
 import { selectScheme, usePolicyStore } from '@/store/policyStore';
@@ -94,11 +95,11 @@ export function FreeCoverLimitEditor({ policyNumber }: { policyNumber: string })
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="block text-xs">
             <span className="font-medium">New limit</span>
-            <Input
+            <MoneyInput
               className="mt-1"
               value={amount}
               placeholder="600000000.00"
-              onChange={(e) => setAmount(e.target.value)}
+              onValueChange={setAmount}
             />
             <span className="mt-1 block text-xs text-muted-foreground">
               {amount.trim() === ''

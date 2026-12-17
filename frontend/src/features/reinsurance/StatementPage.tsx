@@ -16,6 +16,7 @@ import { useReinsuranceStatementsStore } from '@/store/reinsuranceStatementsStor
 import { ENTRY_LABEL, STATEMENT_STATUS_LABEL, settlementSide } from './statementForm';
 import { StaffName } from '@/components/StaffName';
 import { StatementSettlementPanel } from './StatementSettlementPanel';
+import { MoneyInput } from '@/components/ui/money-input';
 
 const money = (amount: string) =>
   Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -105,10 +106,10 @@ function Figures({ statement: s }: { statement: ReinsuranceStatementView }) {
       <p className="text-xs font-medium">From the reinsurer's statement</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <FormField label="Funds withheld">
-          <Input inputSize="sm" inputMode="decimal" value={withheld} onChange={(e) => setWithheld(e.target.value)} />
+          <MoneyInput inputSize="sm" inputMode="decimal" value={withheld} onValueChange={setWithheld} />
         </FormField>
         <FormField label="Profit commission">
-          <Input inputSize="sm" inputMode="decimal" value={profitCommission} onChange={(e) => setProfitCommission(e.target.value)} />
+          <MoneyInput inputSize="sm" inputMode="decimal" value={profitCommission} onValueChange={setProfitCommission} />
         </FormField>
         <FormField label="Reason">
           <Input inputSize="sm" value={reason} onChange={(e) => setReason(e.target.value)} />

@@ -6,6 +6,7 @@ import { Input, Select } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
 import type { OpenCaseFormInput, OpenCaseFormValues } from './openCaseForm';
 import { INSTALMENT_FREQUENCY_LABELS } from './useEducationPlan';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /** One choice of a pair, drawn as the publish wizard draws its product types. */
 function ChoiceCard({
@@ -92,7 +93,7 @@ export function EducationChoiceFields({
         label={mode === 'BUDGET' ? `Premium they can pay, each time (${currency})` : `Education target (${currency})`}
         error={errors.eduAmount?.message}
       >
-        <Input inputMode="decimal" placeholder={mode === 'BUDGET' ? '500000' : '100000000'} {...register('eduAmount')} />
+        <MoneyInput inputMode="decimal" placeholder={mode === 'BUDGET' ? '500000' : '100000000'} {...register('eduAmount')} />
       </FormField>
 
       {anyRider && (

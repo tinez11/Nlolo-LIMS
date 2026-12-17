@@ -12,6 +12,7 @@ import { toApiError, type ApiError } from '@/lib/apiError';
 import { formatDate } from '@/lib/dates';
 import { money } from './customerText';
 import { useWords } from './words';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /** How many statement lines one page brings. */
 const PAGE = 10;
@@ -74,7 +75,7 @@ export function CustomerBalanceCard({ policyNumber, balance, card }: {
           <p className="text-sm text-muted-foreground">{w.withdrawLead}</p>
           <label className="block space-y-1">
             <span className="text-sm font-medium">{w.amount} ({balance.currency})</span>
-            <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <MoneyInput inputMode="decimal" value={amount} onValueChange={setAmount} />
           </label>
           <label className="block space-y-1">
             <span className="text-sm font-medium">{w.phone}</span>

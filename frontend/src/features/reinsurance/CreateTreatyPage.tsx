@@ -21,6 +21,7 @@ import { Input, Select } from '@/components/ui/input';
 import { InlineError } from '@/components/InlineError';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { UnsavedGuard } from '@/components/UnsavedGuard';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * `POST /treaties` -- staff FINANCE_OFFICER/ADMIN only. `treatyType` switches
@@ -106,7 +107,7 @@ export function CreateTreatyPage() {
 
         <div className="grid grid-cols-[1fr_auto] gap-2">
           <FormField required label="Retention limit" error={errors.retentionLimitAmount?.message}>
-            <Input
+            <MoneyInput
               placeholder="5000000.00"
               {...register('retentionLimitAmount')}
             />
@@ -145,7 +146,7 @@ export function CreateTreatyPage() {
             error={fieldError(errors, 'xolAnnualPremium')}
             hint="Charged one twelfth on each monthly bordereau, in the treaty's currency."
           >
-            <Input placeholder="120000.00" {...register('xolAnnualPremium')} />
+            <MoneyInput placeholder="120000.00" {...register('xolAnnualPremium')} />
           </FormField>
         )}
 

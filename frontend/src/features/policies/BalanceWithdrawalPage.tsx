@@ -11,7 +11,6 @@ import { PageHeader } from '@/components/PageHeader';
 import { UnsavedGuard } from '@/components/UnsavedGuard';
 import { ErrorPanel, LoadingBlock } from '@/components/states';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { withdrawalSchema, type WithdrawalValues } from '@/features/accounts/accountForms';
 import { PayoutRouteFields } from '@/features/payments/PayoutRouteFields';
 import { methodWords } from '@/features/payments/paymentWords';
@@ -20,6 +19,7 @@ import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { formatMoney } from '@/lib/money';
 import { isInitialLoad } from '@/store/createResourceSlice';
 import { selectBalance, usePolicyStore } from '@/store/policyStore';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * Withdraw from a policy's balance (money movement step 5, design §7.1): a full page, as Record deposit is. One
@@ -82,7 +82,7 @@ export function BalanceWithdrawalPage() {
                 hint="At most what is on the balance; it is checked again when a second person approves it."
                 error={form.formState.errors.amount?.message}
               >
-                <Input {...form.register('amount')} inputMode="decimal" />
+                <MoneyInput {...form.register('amount')} inputMode="decimal" />
               </FormField>
             </div>
           </div>

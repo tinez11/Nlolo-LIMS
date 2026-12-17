@@ -123,7 +123,7 @@ test.describe('staff claims adjudication', () => {
     // The recommendation opens at the claim's cover -- the 2,000,000 sum assured, read from
     // GET /claims/{id}/claimable-cover -- and says so, rather than a blank field with an
     // invented placeholder.
-    await expect(assessorPage.getByLabel('Recommended amount')).toHaveValue('2000000.00');
+    await expect(assessorPage.getByLabel('Recommended amount')).toHaveValue('2,000,000.00');
     await expect(assessorPage.getByText('Covered for TZS 2,000,000.00 — the most this claim can pay'))
       .toBeVisible();
 
@@ -155,14 +155,14 @@ test.describe('staff claims adjudication', () => {
 
     // Approve is the default branch, prefilled with the recommendation -- NOT the 2,000,000 cover
     // -- and nothing is typed into it: the decision stands on the assessor's figure.
-    await expect(managerPage.getByLabel('Approved amount')).toHaveValue('1500000.00');
+    await expect(managerPage.getByLabel('Approved amount')).toHaveValue('1,500,000.00');
 
     // Changing your mind and coming back keeps the figure. Switching to Approve used to reset the
     // form to blank, and nothing refilled it.
     await managerPage.getByRole('radio', { name: 'Reject' }).click();
     await managerPage.getByRole('radio', { name: 'Approve' }).click();
     await expect(managerPage.getByRole('radio', { name: 'Approve' })).toHaveAttribute('aria-checked', 'true');
-    await expect(managerPage.getByLabel('Approved amount')).toHaveValue('1500000.00');
+    await expect(managerPage.getByLabel('Approved amount')).toHaveValue('1,500,000.00');
     await expect(managerPage.getByText(/TZS 500,000\.00 less than this claim is covered for/))
       .toBeVisible();
     await managerPage.getByLabel('Mobile-money number').fill('MOBILE-MONEY-E2E-1');

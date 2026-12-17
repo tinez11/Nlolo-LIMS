@@ -44,6 +44,7 @@ import { formatDate, todayIso } from '@/lib/dates';
 import { barredAsOwn, SIGNING_OWN } from '@/lib/ownWork';
 import { monthName } from './monthEndSteps';
 import { checkLabel, issueSplit, ownershipShare, tzs } from './shareRegister';
+import { MoneyInput } from '@/components/ui/money-input';
 
 interface Register {
   capital: CapitalView;
@@ -254,7 +255,7 @@ function MinimumForm({ current, onSaved, onCancel }: { current: number | null; o
   return (
     <div className="flex flex-wrap items-end gap-2">
       <FormField label="Minimum paid-up capital (TZS)" hint="TIRA's figure. Leave empty for Not set.">
-        <Input inputSize="sm" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+        <MoneyInput inputSize="sm" inputMode="decimal" value={value} onValueChange={setValue} />
       </FormField>
       <Button size="sm" disabled={invalid || busy} pending={busy} onClick={() => void save()}>
         Save
@@ -290,7 +291,7 @@ function NominalPrompt({ onSaved }: { onSaved: () => void }) {
     <Panel title="Set the nominal value of ordinary shares" emphasis>
       <div className="flex flex-wrap items-end gap-2 px-4 pb-4">
         <FormField label="Nominal value per share (TZS)" hint="Fixed once shares are issued.">
-          <Input inputSize="sm" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+          <MoneyInput inputSize="sm" inputMode="decimal" value={value} onValueChange={setValue} />
         </FormField>
         <Button size="sm" disabled={!(amount > 0) || busy} pending={busy} onClick={() => void save()}>
           Save
@@ -491,14 +492,14 @@ function IssueForm({ register, onSaved, onCancel }: { register: Register; onSave
           <Input inputMode="numeric" value={shares} onChange={(e) => setShares(e.target.value)} />
         </FormField>
         <FormField required label="Price per share (TZS)" hint={`At least the nominal value, ${tzs(nominal)}.`}>
-          <Input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+          <MoneyInput inputMode="decimal" value={price} onValueChange={setPrice} />
         </FormField>
         <FormField required label="Amount paid (TZS)" hint="Shares × price, paid in full.">
-          <Input
+          <MoneyInput
             inputMode="decimal"
             value={paid}
             placeholder={split ? split.total.toFixed(2) : ''}
-            onChange={(e) => setPaid(e.target.value)}
+            onValueChange={setPaid}
           />
         </FormField>
         <FormField required label="Date the money was received">

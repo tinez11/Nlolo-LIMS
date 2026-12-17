@@ -21,6 +21,7 @@ import { Receipt } from '@/components/Receipt';
 import { LenderBalance } from './LenderBalance';
 import { CheckboxField } from '@/components/ui/checkbox';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * `POST /claims/{claimId}/assessments` -- `CLAIMS_ASSESSOR` role only, rendered
@@ -145,7 +146,7 @@ export function ClaimAssessmentPanel({ claimId }: { claimId: string }) {
                   : undefined
             }
           >
-            <Input {...register('recommendedAmount')} />
+            <MoneyInput {...register('recommendedAmount')} />
           </FormField>
           <FormField required label="Currency" error={errors.recommendedCurrency?.message}>
             <Input

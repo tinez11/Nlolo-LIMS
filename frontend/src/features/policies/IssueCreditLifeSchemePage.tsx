@@ -25,6 +25,7 @@ import {
 } from './creditLifeSchemeIssueForm';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { UnsavedGuard } from '@/components/UnsavedGuard';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * Setting up a lender's credit-life scheme.
@@ -222,7 +223,7 @@ export function IssueCreditLifeSchemePage() {
               </FormField>
 
               <FormField label="Free cover limit" hint="Blank = no limit" error={errors.fclAmount?.message}>
-                <Input {...register('fclAmount')} />
+                <MoneyInput {...register('fclAmount')} />
               </FormField>
 
               <FormField required label="Risk commences" error={errors.commencementDate?.message}>

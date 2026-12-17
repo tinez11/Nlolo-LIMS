@@ -48,6 +48,7 @@ import { educationChannel, useEducationChoice, useEducationTerms } from './useEd
 import type { EducationQuoteView } from '@/api/types';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { UnsavedGuard } from '@/components/UnsavedGuard';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * `POST /underwriting/cases` -- the only entry point onto this domain that
@@ -426,16 +427,15 @@ export function OpenUnderwritingCasePage() {
               ? 'Worked out from the contribution: what it pays at maturity.'
               : 'Or type the contribution below, and this fills itself.'}
           >
-            <Input
-              inputMode="decimal"
+            <MoneyInput
               placeholder="5000000"
               value={termAccountTarget}
-              onChange={(e) => {
-                setTermAccountTarget(e.target.value);
+              onValueChange={(typed) => {
+                setTermAccountTarget(typed);
                 setLeads('target');
                 setTargetError(null);
                 // Typed away to nothing, the contribution it worked out goes with it.
-                if (e.target.value.trim() === '') setValue('sumAssuredAmount', '');
+                if (typed.trim() === '') setValue('sumAssuredAmount', '');
               }}
             />
           </FormField>
@@ -457,7 +457,7 @@ export function OpenUnderwritingCasePage() {
                 : isEducation ? 'Worked out from the education options below.'
                 : undefined}
           >
-            <Input
+            <MoneyInput
               placeholder={isEducation ? 'From the quotation' : '1500000.00'}
               readOnly={isFuneral || isEducation}
               {...register('sumAssuredAmount', {

@@ -20,6 +20,7 @@ import type { ApiError } from '@/lib/apiError';
 import { formatDate, formatInstant, todayIso } from '@/lib/dates';
 import { compareAmounts, formatMoney } from '@/lib/money';
 import { barredAsOwn } from '@/lib/ownWork';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /** The four movements, in a finance officer's words. */
 const SETTLEMENT_KIND: Record<ReinsuranceSettlementKind, string> = {
@@ -176,7 +177,7 @@ function RecordForm({ statementId, open, kinds, onRecorded }: {
           </Select>
         </FormField>
         <FormField required label={`Amount (${limit.currencyCode})`} hint={`At most ${formatMoney(limit)}.`} error={problem ?? undefined}>
-          <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
+          <MoneyInput value={amount} onValueChange={setAmount} inputMode="decimal" />
         </FormField>
         {moneyIn && (
           <>

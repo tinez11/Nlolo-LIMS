@@ -33,6 +33,7 @@ import {
 import { FormField } from '@/components/FormField';
 import { Input } from '@/components/ui/input';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /** Only these two statuses accept a repayment -- `PolicyLoanApiImpl.applyConfirmedRepayment`
  *  and `requestRepayment` refuse every other one with a 409, and the same pair is what the
@@ -409,7 +410,7 @@ function OriginateLoanForm({
     >
       <FormField required label="Loan amount (TZS)" hint={`Up to ${formatMoney(canBorrowNow)}.`}
         error={errors.amount?.message}>
-        <Input inputSize="sm" inputMode="decimal" {...register('amount')} />
+        <MoneyInput inputSize="sm" inputMode="decimal" {...register('amount')} />
       </FormField>
 
       <FormField required label="Pay the loan to" hint="The mobile-money number the loan is paid to."

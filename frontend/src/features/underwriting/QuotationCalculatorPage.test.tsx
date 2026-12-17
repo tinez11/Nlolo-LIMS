@@ -254,12 +254,12 @@ describe('QuotationCalculatorPage', { timeout: 20_000 }, () => {
     await userEvent.selectOptions(screen.getByLabelText('Sex'), 'MALE');
     await chooseProduct(/^Endowment/, 'Prospect Endowment (END1)');
     await userEvent.selectOptions(screen.getByLabelText('Premium frequency'), 'MONTHLY');
-    await userEvent.type(screen.getByLabelText('Sum assured or amount'), '1,000,000');
+    await userEvent.type(screen.getByLabelText('Sum assured or amount'), '1 million');
     await userEvent.type(screen.getByLabelText('Term (months)'), '10 years');
 
-    expect(screen.getByText(/Digits only, e.g. 1500000/)).toBeInTheDocument();
+    expect(screen.getByText(/An amount in digits, e.g. 1,500,000/)).toBeInTheDocument();
     expect(screen.getAllByText(/A whole number of months/).length).toBeGreaterThan(0);
-    // Typing "1,000,000" passes through "1", a real amount, on the way -- what matters is that nothing malformed
+    // Typing "1 million" passes through "1", a real amount, on the way -- what matters is that nothing malformed
     // ever went out: every amount sent was a number.
     for (const [, request] of vi.mocked(quotePremium).mock.calls) {
       expect(Number.isFinite(request.sumAssuredAmount)).toBe(true);
@@ -267,6 +267,16 @@ describe('QuotationCalculatorPage', { timeout: 20_000 }, () => {
     }
     expect(screen.getByRole('button', { name: 'Download the quotation as PDF' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Proceed to onboarding' })).toBeDisabled();
+  });
+
+  it('shows the amount with commas as it is typed, and sends the plain number', async () => {
+    renderScreen(<QuotationCalculatorPage />, { route: '/agents/quotation' });
+    await screen.findByRole('group', { name: 'Product category' });
+    await chooseProduct(/^Endowment/, 'Prospect Endowment (END1)');
+    const amount = screen.getByLabelText('Sum assured or amount');
+    await userEvent.type(amount, '1000000');
+    expect(amount).toHaveValue('1,000,000');
+    expect(screen.queryByText(/An amount in digits/)).not.toBeInTheDocument();
   });
 
   it('takes a phone written the everyday way and sends it as +255; holds back one that is not Tanzanian', async () => {

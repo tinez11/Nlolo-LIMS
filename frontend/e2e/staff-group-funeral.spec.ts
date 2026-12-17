@@ -146,7 +146,7 @@ test.describe('group funeral schemes', () => {
       await expect(assessor.getByText('Under assessment')).toBeVisible({ timeout: 15_000 });
     });
     await asStaff(page, 'e2e/.auth/staff-manager.json', claimUrl, async (manager) => {
-      await expect(manager.getByLabel('Approved amount')).toHaveValue('500000.00', { timeout: 30_000 });
+      await expect(manager.getByLabel('Approved amount')).toHaveValue('500,000.00', { timeout: 30_000 });
       await manager.getByLabel('Mobile-money number').fill('+255700000781');
       await manager.getByRole('button', { name: 'Approve claim' }).click();
       await manager.getByRole('button', { name: 'Approve and pay' }).click();

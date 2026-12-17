@@ -23,6 +23,7 @@ import {
 } from './manualJournalForm';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { UnsavedGuard } from '@/components/UnsavedGuard';
+import { MoneyInput } from '@/components/ui/money-input';
 
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -165,7 +166,7 @@ function Editor({ id, initial }: { id?: string; initial: ManualJournalValues }) 
                       )}
                     </td>
                     <td className="py-1 pr-2">
-                      <Input inputSize="sm" inputMode="decimal" aria-label={`Line ${i + 1} amount`} {...form.register(`lines.${i}.amount`)} />
+                      <MoneyInput inputSize="sm" inputMode="decimal" aria-label={`Line ${i + 1} amount`} {...form.register(`lines.${i}.amount`)} />
                       {errors.lines?.[i]?.amount && (
                         <p className="text-xs text-status-danger-fg">{errors.lines[i]?.amount?.message}</p>
                       )}

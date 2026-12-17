@@ -31,6 +31,7 @@ import {
 import { Input, Select } from '@/components/ui/input';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { UnsavedGuard } from '@/components/UnsavedGuard';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * `POST /group-schemes` — the master policy, the scheme and its opening schedule
@@ -260,7 +261,7 @@ export function IssueGroupSchemePage() {
 
             {benefitBasis === 'FLAT' && (
               <FormField required label="Benefit per member" error={errors.flatBenefitAmount?.message}>
-                <Input
+                <MoneyInput
                   inputMode="decimal"
                   {...register('flatBenefitAmount')}
                 />
@@ -278,7 +279,7 @@ export function IssueGroupSchemePage() {
 
             {/* Blank and zero are opposites here, so the hint says which one blank means. */}
             <FormField label="Free cover limit" hint="Blank = no limit" error={errors.fclAmount?.message}>
-              <Input inputMode="decimal" {...register('fclAmount')} />
+              <MoneyInput inputMode="decimal" {...register('fclAmount')} />
             </FormField>
           </div>
 
@@ -304,7 +305,7 @@ export function IssueGroupSchemePage() {
                       />
                     </FormField>
                     <FormField required label="Benefit" error={errors.grades?.[index]?.benefitAmount?.message}>
-                      <Input
+                      <MoneyInput
                         inputMode="decimal"
                         {...register(`grades.${index}.benefitAmount`)}
                       />
@@ -374,7 +375,7 @@ export function IssueGroupSchemePage() {
                     label="Annual salary"
                     error={errors.openingSchedule?.[index]?.salaryAmount?.message}
                   >
-                    <Input
+                    <MoneyInput
                       inputMode="decimal"
                       {...register(`openingSchedule.${index}.salaryAmount`)}
                     />
@@ -453,7 +454,7 @@ export function IssueGroupSchemePage() {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <FormField required label="Premium" error={errors.premiumAmount?.message}>
-              <Input
+              <MoneyInput
                 inputMode="decimal"
                 {...register('premiumAmount')}
               />

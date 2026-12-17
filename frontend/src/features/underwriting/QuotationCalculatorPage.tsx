@@ -56,6 +56,7 @@ import { readIdentity } from '@/auth/claims';
 import { educationChannel, useEducationChoice, useEducationTerms } from './useEducationPlan';
 import type { EducationQuoteView } from '@/api/types';
 import { EducationChoiceFields } from './EducationChoiceFields';
+import { MoneyInput } from '@/components/ui/money-input';
 
 type Who = 'PROSPECT' | 'CLIENT';
 
@@ -239,7 +240,7 @@ export function QuotationCalculatorPage() {
   const phoneText = person.watch('phoneNumber');
   const phoneError = who === 'PROSPECT' && phoneText.trim() && !normalisePhone(phoneText) ? PHONE_MESSAGE : undefined;
   const amountError = amountText && !isAmount(amountText)
-    ? 'Digits only, e.g. 1500000 — no commas, spaces or currency' : undefined;
+    ? 'An amount in digits, e.g. 1,500,000' : undefined;
   const termError = termText && !isWholeMonths(termText) ? 'A whole number of months, e.g. 120' : undefined;
   const pptError = pptText && !isWholeMonths(pptText)
     ? 'A whole number of months, e.g. 120'
@@ -624,15 +625,14 @@ export function QuotationCalculatorPage() {
                   ? 'Worked out from the contribution: what it pays at maturity.'
                   : 'Or type the contribution below, and this fills itself.'}
               >
-                <Input
-                  inputMode="decimal"
+                <MoneyInput
                   placeholder="5000000"
                   value={termAccountTarget}
-                  onChange={(e) => {
-                    setTermAccountTarget(e.target.value);
+                  onValueChange={(typed) => {
+                    setTermAccountTarget(typed);
                     setLeads('target');
                     // Typed away to nothing, the contribution it worked out goes with it.
-                    if (e.target.value.trim() === '') setValue('sumAssuredAmount', '');
+                    if (typed.trim() === '') setValue('sumAssuredAmount', '');
                   }}
                 />
               </FormField>
@@ -661,7 +661,7 @@ export function QuotationCalculatorPage() {
                 ? 'Worked out from the amount wanted at maturity.'
                 : undefined}
             >
-              <Input placeholder="1500000.00" readOnly={isFuneral}
+              <MoneyInput placeholder="1500000.00" readOnly={isFuneral}
                 {...register('sumAssuredAmount', {
                   onChange: (e: { target: { value: string } }) => {
                     if (!isTermAccount) return;

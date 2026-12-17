@@ -29,6 +29,7 @@ import {
   type AgreementFormValues,
 } from './creditLifeAgreementForm';
 import { CREDIT_LIFE_PREMIUM_BASES, CREDIT_LIFE_PREMIUM_BASIS_LABELS } from './creditLifeSchemeIssueForm';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * The lender's yearly agreements on a credit-life scheme (policy V43, 2026-10-30).
@@ -211,7 +212,7 @@ function AddAgreementForm({ policyNumber, currency, previous, onDone }: {
         </FormField>
 
         <FormField label={`Least a loan pays (${currency})`} error={errors.minimumPremium?.message}>
-          <Input inputMode="decimal" placeholder="2000" {...form.register('minimumPremium')} />
+          <MoneyInput inputMode="decimal" placeholder="2000" {...form.register('minimumPremium')} />
         </FormField>
         <FormField
           label={`Lender's commission (% of premium, at most ${COMMISSION_CAP_PERCENT})`}

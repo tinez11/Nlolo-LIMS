@@ -46,6 +46,7 @@ import { DetailLayout } from '@/components/DetailLayout';
 import { FilterChip } from '@/components/FilterChip';
 import { Input, Select } from '@/components/ui/input';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * A group scheme: one master policy, many insured lives.
@@ -872,7 +873,7 @@ function AddMemberForm({ scheme, onDone }: { scheme: GroupSchemeView; onDone: ()
 
         {scheme.benefitBasis === 'SALARY_MULTIPLE' && (
           <FormField required label="Annual salary" error={errors.salaryAmount?.message}>
-            <Input
+            <MoneyInput
               inputMode="decimal"
               inputSize="sm"
               placeholder="20000000.00"
