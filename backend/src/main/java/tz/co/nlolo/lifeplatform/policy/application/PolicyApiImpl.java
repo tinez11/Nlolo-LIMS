@@ -563,6 +563,57 @@ public class PolicyApiImpl implements PolicyApi {
     }
 
     @Override
+    @Transactional
+    public void recordEducationPayoutsRemaining(String policyNumber, int remaining, LocalDate asOf) {
+        UUID tenantId = TenantContext.get();
+        Policy policy = findPolicyOrThrow(policyNumber, tenantId);
+        if (!productApi.resolveEducationBasis(policy.getProductVersionId()).education()) return;
+        educationTerms.row(policyNumber).filter(PolicyEducationTerms::paysInstalments).ifPresent(row -> {
+            if (!row.recordPayoutsRemaining(remaining, asOf)) return;   // a redelivered payment: already counted
+            educationTerms.save(row);
+            eventPublisher.publishEvent(DomainEventEnvelope.of("policy.EducationInstalmentPaid", tenantId,
+                Map.of("policyNumber", policyNumber, "remaining", remaining, "paidAt", asOf.toString(),
+                       "instalmentAmount", Map.of("amount", row.getInstalmentAmount().toPlainString(),
+                           "currencyCode", policy.getSumAssuredCurrency()))));
+            if (remaining == 0) {
+                // The plan is finished now, not at its maturity: the reports stop counting it as owed from here.
+                eventPublisher.publishEvent(DomainEventEnvelope.of("policy.EducationPayoutsEnded", tenantId,
+                    Map.of("policyNumber", policyNumber, "endedAt", Instant.now().toString())));
+            }
+        });
+    }
+
+    @Override
+    @Transactional
+    public tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView recordEducationParentDeath(String policyNumber,
+            LocalDate dateOfDeath, String recordedBy) {
+        UUID tenantId = TenantContext.get();
+        Policy policy = findPolicyOrThrow(policyNumber, tenantId);
+        if (dateOfDeath == null || dateOfDeath.isAfter(LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")))) {
+            throw new InvalidPolicyStateException("Give the date the parent died: today or earlier");
+        }
+        PolicyEducationTerms row = productApi.resolveEducationBasis(policy.getProductVersionId()).education()
+            ? educationTerms.row(policyNumber).filter(PolicyEducationTerms::paysInstalments).orElse(null) : null;
+        if (row == null) {
+            throw new InvalidPolicyStateException("Policy " + policyNumber
+                + " is not an education plan paid in instalments, so there is no parent's death to record here");
+        }
+        if (!PolicyStatus.MATURED.name().equals(policy.getStatus())) {
+            throw new InvalidPolicyStateException("Policy " + policyNumber + " has not matured: a death before maturity"
+                + " is a death claim, which pays 75% of the target and keeps the education money");
+        }
+        if (row.getPayoutsRemaining() != null && row.getPayoutsRemaining() == 0) {
+            throw new InvalidPolicyStateException("Policy " + policyNumber + " has paid all its instalments already");
+        }
+        if (row.recordParentDeath(dateOfDeath)) {
+            educationTerms.save(row);
+            eventPublisher.publishEvent(DomainEventEnvelope.of("policy.EducationParentDied", tenantId,
+                Map.of("policyNumber", policyNumber, "dateOfDeath", dateOfDeath.toString(), "recordedBy", recordedBy)));
+        }
+        return row.toView();
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public java.util.Optional<tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView> educationTerms(String policyNumber) {
         Policy policy = findPolicyOrThrow(policyNumber, TenantContext.get());
@@ -2139,9 +2190,22 @@ public class PolicyApiImpl implements PolicyApi {
         if (alreadyClosed) {
             return; // idempotent on repeat -- no second event
         }
-        eventPublisher.publishEvent(DomainEventEnvelope.of("policy.PolicyMatured", tenantId,
-            Map.of("policyNumber", policyNumber,
-                   "maturedAt", Instant.now().toString())));
+        Map<String, Object> matured = new java.util.HashMap<>(Map.of("policyNumber", policyNumber,
+            "maturedAt", Instant.now().toString()));
+        // An education plan paid in instalments (Step 4) matures on its first instalment but is not finished: the
+        // instalments are still owed. Said on the event, so the IFRS 17 extract and the regulator's returns keep it as
+        // in payment until policy.EducationPayoutsEnded, instead of reading "matured" as "ended".
+        if (productApi.resolveEducationBasis(policy.getProductVersionId()).education()) {
+            educationTerms.row(policyNumber).filter(PolicyEducationTerms::paysInstalments).ifPresent(row -> {
+                matured.put("inPayment", true);
+                matured.put("payoutsRemaining", row.getPayoutsRemaining() != null ? row.getPayoutsRemaining()
+                    : row.getInstalmentCount());
+                matured.put("instalmentFrequency", row.getInstalmentFrequency());
+                matured.put("instalmentAmount", Map.of("amount", row.getInstalmentAmount().toPlainString(),
+                    "currencyCode", policy.getSumAssuredCurrency()));
+            });
+        }
+        eventPublisher.publishEvent(DomainEventEnvelope.of("policy.PolicyMatured", tenantId, Map.copyOf(matured)));
     }
 
     @Override

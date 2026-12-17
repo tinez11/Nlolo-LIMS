@@ -35,7 +35,7 @@ public class PolicyEventListener {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT,
-        condition = "{'policy.PolicyIssued', 'policy.PolicyLapsed', 'policy.PolicyMadePaidUp', 'policy.PolicyReinstated', 'policy.PolicySurrendered', 'policy.PremiumsEnded'}.contains(#p0.eventType())")
+        condition = "{'policy.PolicyIssued', 'policy.PolicyLapsed', 'policy.PolicyMadePaidUp', 'policy.PolicyReinstated', 'policy.PolicySurrendered', 'policy.PremiumsEnded', 'policy.EducationParentDied'}.contains(#p0.eventType())")
     public void onDomainEvent(DomainEventEnvelope<?> envelope) {
         switch (envelope.eventType()) {
             case "policy.PolicyIssued" -> withTenant(envelope, p -> api.expandForIssuedPolicy(
@@ -66,6 +66,10 @@ public class PolicyEventListener {
             case "policy.PremiumsEnded" -> withTenant(envelope, p -> api.endPremiumsAfter(
                 (String) p.get("policyNumber"), LocalDate.parse((String) p.get("after")),
                 Boolean.TRUE.equals(p.get("waiveArrears"))));
+
+            // The parent died during an education plan's instalment years (Step 4): the rest go to the beneficiary.
+            case "policy.EducationParentDied" -> withTenant(envelope, p -> api.payBeneficiaryFromNowOn(
+                (String) p.get("policyNumber")));
 
             // The contract is bought back in full. Nothing further is owed under it, including a
             // maturity the customer would otherwise have reached.

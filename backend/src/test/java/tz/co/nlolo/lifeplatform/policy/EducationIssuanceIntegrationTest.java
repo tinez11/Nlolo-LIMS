@@ -74,7 +74,8 @@ class EducationIssuanceIntegrationTest {
                 "db-migrations/product/V36__education_terms.sql",
                 "db-migrations/underwriting/V25__education_choice.sql",
                 "db-migrations/policy/V46__education_terms.sql",
-                "db-migrations/policy/V47__education_event.sql")).toArray(String[]::new));
+                "db-migrations/policy/V47__education_event.sql",
+                "db-migrations/policy/V48__education_payout_phase.sql")).toArray(String[]::new));
     }
 
     private static final BigDecimal TARGET = new BigDecimal("100000000");
@@ -142,6 +143,59 @@ class EducationIssuanceIntegrationTest {
 
         assertThat(sortedMaturities(tenant, sold.policyNumber()).get(1).status())
             .isEqualTo(tz.co.nlolo.lifeplatform.benefitpayout.api.InstalmentStatus.DUE);
+    }
+
+    /**
+     * Step 4: maturing says the plan is still in payment; a death recorded in the instalment years sends what is unpaid
+     * to the beneficiary; each instalment paid counts down, and a death before maturity is refused (it is a claim).
+     */
+    @Test
+    void theInstalmentYearsAreInPaymentCountDownAndADeathSendsTheRestToTheBeneficiary() {
+        UUID tenant = UUID.randomUUID();
+        Sold sold = sell(tenant, DecisionOutcome.ACCEPT, null, fourYearlyInstalments());
+        asTenant(tenant, () -> { policyApi.activateOnFirstPremium(sold.policyNumber()); return null; });
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> asTenant(tenant, () ->
+                policyApi.recordEducationParentDeath(sold.policyNumber(), LocalDate.now(), "staff")))
+            .hasMessageContaining("a death before maturity is a death claim");
+
+        List<PayoutInstalmentView> m = sortedMaturities(tenant, sold.policyNumber());
+        jdbc.update("UPDATE benefitpayout.payout_instalment SET due_date = CURRENT_DATE WHERE instalment_id = ?",
+            m.get(0).instalmentId());
+        asTenant(tenant, () -> { payouts.endPremiumsAfter(sold.policyNumber(), LocalDate.now(), true); return null; });
+        asTenant(tenant, () -> { payouts.fallDue(m.get(0).instalmentId()); return null; });
+
+        // Matured -- and the event says it is in payment, with four instalments of the priced amount still owed.
+        assertThat(events.stream(tz.co.nlolo.lifeplatform.DomainEventEnvelope.class)
+                .filter(e -> e.eventType().equals("policy.PolicyMatured")))
+            .singleElement()
+            .satisfies(e -> {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> payload = (Map<String, Object>) e.payload();
+                assertThat(payload).containsEntry("inPayment", true).containsEntry("payoutsRemaining", 4)
+                    .containsEntry("instalmentFrequency", "ANNUAL");
+            });
+
+        // The first is paid: three are left, and the policy knows it.
+        asTenant(tenant, () -> {
+            payouts.review(m.get(0).instalmentId(), "0712000222", null, null, "reviewer-a");
+            payouts.approve(m.get(0).instalmentId(), "approver-b");
+            payouts.markPaid(m.get(0).instalmentId(), UUID.randomUUID(), null);
+            return null;
+        });
+        assertThat(asTenant(tenant, () -> policyApi.educationTerms(sold.policyNumber())).orElseThrow().payoutsRemaining())
+            .isEqualTo(3);
+        assertThat(events.stream(tz.co.nlolo.lifeplatform.DomainEventEnvelope.class)
+                .filter(e -> e.eventType().equals("policy.EducationInstalmentPaid")))
+            .singleElement()
+            .satisfies(e -> assertThat(((Map<?, ?>) e.payload()).get("remaining")).isEqualTo(3));
+
+        // The parent dies in the instalment years: the three unpaid go to the beneficiary; the paid one stays as it was.
+        LocalDate died = LocalDate.now().minusDays(1);
+        assertThat(asTenant(tenant, () -> policyApi.recordEducationParentDeath(sold.policyNumber(), died, "staff"))
+            .parentDiedOn()).isEqualTo(died);
+        List<PayoutInstalmentView> after = sortedMaturities(tenant, sold.policyNumber());
+        assertThat(after.get(0).paysBeneficiary()).isFalse();
+        assertThat(after.subList(1, 4)).allSatisfy(r -> assertThat(r.paysBeneficiary()).isTrue());
     }
 
     /** Step 3: a death on an education plan cancels nothing it still owes -- the maturity stays, for the beneficiary. */

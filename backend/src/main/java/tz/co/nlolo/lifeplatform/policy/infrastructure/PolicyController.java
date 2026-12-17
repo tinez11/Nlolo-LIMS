@@ -620,6 +620,23 @@ public class PolicyController {
             .orElseThrow(() -> new EducationTermsNotFoundException(policyNumber));
     }
 
+    /** The parent's death during an education plan's instalment years (Step 4). */
+    public record EducationParentDeathRequest(java.time.LocalDate dateOfDeath) {}
+
+    /**
+     * Education formula cover, Step 4: record that the parent died after the plan matured, while instalments are still
+     * paid -- no claim is possible then. Every unpaid instalment goes to the beneficiary from here. Staff only: it
+     * changes who is paid.
+     */
+    @PostMapping("/policies/{policyNumber}/education-parent-death")
+    @PreAuthorize("@access.can('policies.service')")
+    public ResponseEntity<tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView> recordEducationParentDeath(
+            @PathVariable String policyNumber, @RequestBody EducationParentDeathRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(policyApi.recordEducationParentDeath(policyNumber,
+            request == null ? null : request.dateOfDeath(), jwt.getSubject()));
+    }
+
     /**
      * Add a life to an in-force funeral policy, covered from the next premium date. Staff only: it changes
      * what the family pays, so it is an act on the contract, not a self-service edit.

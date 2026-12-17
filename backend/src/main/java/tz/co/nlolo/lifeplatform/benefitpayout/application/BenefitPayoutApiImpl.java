@@ -449,7 +449,44 @@ public class BenefitPayoutApiImpl implements BenefitPayoutApi {
             paid.put("grossAmount", Map.of("amount", i.getGrossAmount().toPlainString(), "currencyCode", i.getCurrency()));
             paid.put("withheldAmount", Map.of("amount", i.getWithheldAmount().toPlainString(), "currencyCode", i.getCurrency()));
         }
+        // Paid to the beneficiary (Step 3/4): the notice goes to the number it was paid to, not the parent's (user, 5a).
+        if (i.isPaysBeneficiary()) {
+            paid.put("paysBeneficiary", true);
+            if (i.getPayeeRef() != null) paid.put("payeeRef", i.getPayeeRef());
+        }
         eventPublisher.publishEvent(DomainEventEnvelope.of("benefitpayout.PayoutPaid", TenantContext.get(), paid));
+        countEducationInstalmentsLeft(i);
+    }
+
+    /**
+     * After an education instalment is paid (Step 4): how many are still to pay, told to the policy, which keeps the
+     * plan "in payment" for the reports until the last. Counted from the rows, so a redelivery tells the same number.
+     */
+    private void countEducationInstalmentsLeft(PayoutInstalment paidRow) {
+        if (paidRow.kind() != PayoutKind.MATURITY) return;
+        UUID versionId = policyApi.getPolicy(paidRow.getPolicyNumber()).productVersionId();
+        if (!productApi.resolveEducationBasis(versionId).education()) return;
+        long left = instalments.findByPolicyNumberAndDueDateGreaterThanEqual(paidRow.getPolicyNumber(), BEGINNING).stream()
+            .filter(r -> r.kind() == PayoutKind.MATURITY)
+            .filter(r -> r.status() != InstalmentStatus.PAID && r.status() != InstalmentStatus.CANCELLED)
+            .count();
+        policyApi.recordEducationPayoutsRemaining(paidRow.getPolicyNumber(), (int) left,
+            LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")));
+    }
+
+    /**
+     * policy.EducationParentDied (Step 4): the parent died during the instalment years. Every instalment not yet paid
+     * goes to the beneficiary named on the policy.
+     */
+    @Transactional
+    public void payBeneficiaryFromNowOn(String policyNumber) {
+        for (PayoutInstalment i : instalments.findByPolicyNumberAndDueDateGreaterThanEqual(policyNumber, BEGINNING)) {
+            if (i.kind() == PayoutKind.MATURITY && i.status() != InstalmentStatus.PAID
+                    && i.status() != InstalmentStatus.CANCELLED && !i.isPaysBeneficiary()) {
+                i.payBeneficiary();
+                instalments.save(i);
+            }
+        }
     }
 
     /**

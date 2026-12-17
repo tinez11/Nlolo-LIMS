@@ -522,6 +522,38 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CoverageStatusView' }
+  /policies/{policyNumber}/education-parent-death:
+    post:
+      summary: Record the parent's death during an education plan's instalment years
+      description: >-
+        Education formula cover, Step 4. After the plan matured, while instalments are still paid, no claim is
+        possible; recording the death sends every unpaid instalment to the beneficiary named on the policy. 422
+        for a plan that has not matured (a death then is a claim), is not paid in instalments, or has paid them all.
+      security:
+        - staffAuth: []
+      parameters:
+        - name: policyNumber
+          in: path
+          required: true
+          schema: { $ref: 'openapi-common.yaml#/components/schemas/PolicyNumberRef' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dateOfDeath]
+              properties:
+                dateOfDeath: { type: string, format: date }
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PolicyEducationTermsView' }
+        '403': { $ref: 'openapi-common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'openapi-common.yaml#/components/responses/NotFound' }
+        '422': { $ref: 'openapi-common.yaml#/components/responses/UnprocessableEntity' }
   /policies/{policyNumber}/education-terms:
     get:
       summary: An education-formula policy's terms
@@ -1986,6 +2018,14 @@ components:
           format: date
           description: The date of the event the plan's one claim was paid for (Step 3); null until then
         eventClaimId: { type: [string, "null"], format: uuid }
+        payoutsRemaining:
+          type: [integer, "null"]
+          description: Instalments still to pay after maturity (Step 4); null before the plan matures
+        payoutsEndedOn: { type: [string, "null"], format: date, description: The day the last instalment was paid }
+        parentDiedOn:
+          type: [string, "null"]
+          format: date
+          description: The parent died during the instalment years; every unpaid instalment goes to the beneficiary
     CoveredLifeView:
       type: object
       additionalProperties: false

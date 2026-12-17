@@ -583,6 +583,22 @@ public interface PolicyApi {
      */
     void recordEducationTerms(String policyNumber, PolicyEducationTermsView terms, String recordedBy);
 
+    /**
+     * Education formula cover, Step 4: how many instalments are still to pay on a matured plan paid in instalments, as
+     * the payout module counts them after each is paid. Publishes {@code policy.EducationInstalmentPaid} when the count
+     * changes and, at zero, {@code policy.EducationPayoutsEnded} -- the plan is finished then, not at its maturity.
+     * Idempotent; nothing for any other policy.
+     */
+    void recordEducationPayoutsRemaining(String policyNumber, int remaining, LocalDate asOf);
+
+    /**
+     * Education formula cover, Step 4: the parent died during the instalment years -- after maturity, when no claim is
+     * possible. Every unpaid instalment then goes to the beneficiary ({@code policy.EducationParentDied}).
+     *
+     * @throws InvalidPolicyStateException unless a matured education plan paid in instalments has instalments to pay
+     */
+    PolicyEducationTermsView recordEducationParentDeath(String policyNumber, LocalDate dateOfDeath, String recordedBy);
+
     /** An education-formula policy's terms; empty for every other policy. */
     java.util.Optional<PolicyEducationTermsView> educationTerms(String policyNumber);
 

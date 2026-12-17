@@ -87,6 +87,15 @@ class EducationTerms {
         return terms.findById(policyNumber).map(t -> t.getEventClaimId() != null).orElse(false);
     }
 
+    /** The terms row of an education plan, for the payout-phase changes below. */
+    Optional<PolicyEducationTerms> row(String policyNumber) {
+        return terms.findById(policyNumber);
+    }
+
+    void save(PolicyEducationTerms row) {
+        terms.save(row);
+    }
+
     Optional<PolicyEducationTermsView> read(String policyNumber) {
         return terms.findById(policyNumber).map(PolicyEducationTerms::toView);
     }

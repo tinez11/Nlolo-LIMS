@@ -18,4 +18,7 @@ public record PolicyEducationTermsView(String policyNumber, String mode, BigDeci
                                        String instalmentFrequency, String channel, BigDecimal originalSumAssured,
                                        BigDecimal maturityFund, BigDecimal immediateBenefit, BigDecimal instalmentAmount,
                                        int instalmentCount, BigDecimal formulaPremium,
-                                       java.time.LocalDate eventDate, java.util.UUID eventClaimId) {}
+                                       java.time.LocalDate eventDate, java.util.UUID eventClaimId,
+                                       // The instalment years after maturity (Step 4, policy V48): null before maturity.
+                                       Integer payoutsRemaining, java.time.LocalDate payoutsEndedOn,
+                                       java.time.LocalDate parentDiedOn) {}
