@@ -606,6 +606,21 @@ public class PolicyController {
     }
 
     /**
+     * An education-formula policy's terms (education formula cover, Step 2): the options it was accepted on and the
+     * formula's figures at issue. 404 EDUCATION_TERMS_NOT_FOUND for every other policy. Scoped exactly as getPolicy.
+     */
+    @GetMapping("/policies/{policyNumber}/education-terms")
+    @PreAuthorize("hasRole('REALM_CUSTOMERS') or hasRole('REALM_AGENTS') or @access.can('policies.view')")
+    public ResponseEntity<tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView> getEducationTerms(
+            @PathVariable String policyNumber, @AuthenticationPrincipal Jwt jwt, Authentication authentication) {
+        PolicyView view = policyApi.getPolicy(policyNumber);
+        enforceCustomerOwnPolicyOnly(view, jwt, authentication);
+        enforceAgentOwnTeamOnly(view, jwt, authentication);
+        return policyApi.educationTerms(policyNumber).map(ResponseEntity::ok)
+            .orElseThrow(() -> new EducationTermsNotFoundException(policyNumber));
+    }
+
+    /**
      * Add a life to an in-force funeral policy, covered from the next premium date. Staff only: it changes
      * what the family pays, so it is an act on the contract, not a self-service edit.
      */

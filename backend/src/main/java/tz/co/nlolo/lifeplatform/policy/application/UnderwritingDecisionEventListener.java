@@ -423,6 +423,40 @@ public class UnderwritingDecisionEventListener {
                         "system:underwriting-decision-listener");
                     return;
                 }
+                // EDUCATION FORMULA (education formula cover, Step 2): priced by the formula on the customer's own
+                // options, never the per-mille formula below -- the version carries no rate table. The underwriter's
+                // loading applies as on the rated path (multiplier at 6 dp, the premium HALF_UP to cents); the rating
+                // multiplier does not, because nothing here is rated. Paid for the whole term, as it was priced. The
+                // terms are written in this same transaction, so an education policy never exists without them.
+                if (productApi.resolveEducationBasis(decidedCase.productVersionId()).education()) {
+                    tz.co.nlolo.lifeplatform.product.api.EducationQuote quote = underwritingApi.educationQuote(caseId)
+                        .orElseThrow(() -> new IllegalStateException("Education case " + caseId
+                            + " was accepted with no education choice"));
+                    tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice choice =
+                        underwritingApi.educationChoice(caseId).orElseThrow();
+                    BigDecimal loading = decidedCase.decisionLoadingPercent() != null
+                        ? decidedCase.decisionLoadingPercent() : BigDecimal.ZERO;
+                    BigDecimal premium = quote.premium()
+                        .multiply(BigDecimal.ONE.add(loading.divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP)))
+                        .setScale(2, RoundingMode.HALF_UP);
+                    tz.co.nlolo.lifeplatform.policy.api.PolicyView issued = policyApi.issuePolicy(caseId, new PolicyApi.IssueRequest(
+                        decidedCase.applicantPartyId(), decidedCase.productId(), decidedCase.productVersionId(),
+                        quote.originalSumAssured(), decidedCase.sumAssuredCurrency(),
+                        premium, decidedCase.sumAssuredCurrency(), decidedCase.premiumFrequency(),
+                        decidedCase.agentOfRecordId(), nominationsAsBeneficiaries(decidedCase),
+                        "Automatic issuance on underwriting decision " + outcome,
+                        decidedCase.proposedCommencementDate(), decidedCase.requestedTermMonths(), null,
+                        decidedCase.lifeAssuredPartyId(), null),
+                        "system:underwriting-decision-listener");
+                    policyApi.recordEducationTerms(issued.policyNumber(), new tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView(
+                        issued.policyNumber(), choice.mode().name(), choice.amount(), choice.ptd(), choice.ci(),
+                        choice.inflationPercent(), choice.payout().name(), choice.instalmentYears(),
+                        choice.instalmentFrequency() == null ? null : choice.instalmentFrequency().name(),
+                        underwritingApi.educationChannel(caseId).orElseThrow().name(), quote.originalSumAssured(),
+                        quote.maturityFund(), quote.immediateBenefit(), quote.instalmentAmount(), quote.instalmentCount(),
+                        quote.premium()), "system:underwriting-decision-listener");
+                    return;
+                }
                 // A deferred annuity saves first (product step 5 D2): an account policy whose
                 // contributions run to the target date, with no policy term -- after vesting it pays
                 // for life, so it has no maturity (plan R2). The case's sum assured is the

@@ -119,6 +119,8 @@ public class PolicyApiImpl implements PolicyApi {
     private final CreditLifeAgreements creditLifeAgreements;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    /** An education-formula policy's terms (education formula cover, Step 2). */
+    private final EducationTerms educationTerms;
 
     public PolicyApiImpl(PolicyRepository policyRepository, PolicyAccountRepository policyAccountRepository,
                           EndorsementRepository endorsementRepository, BeneficiaryRepository beneficiaryRepository,
@@ -133,6 +135,7 @@ public class PolicyApiImpl implements PolicyApi {
                           CoveredLives coveredLives,
                           GroupFuneralFamilies groupFuneralFamilies,
                           CreditLifeAgreements creditLifeAgreements,
+                          EducationTerms educationTerms,
                           PartyApi partyApi, ProductApi productApi, ReferenceDataApi referenceDataApi,
                           DistributionApi distributionApi, UnderwritingApi underwritingApi,
                           ApplicationEventPublisher eventPublisher, ObjectMapper objectMapper,
@@ -142,6 +145,7 @@ public class PolicyApiImpl implements PolicyApi {
         this.coveredLives = coveredLives;
         this.groupFuneralFamilies = groupFuneralFamilies;
         this.creditLifeAgreements = creditLifeAgreements;
+        this.educationTerms = educationTerms;
         this.annuityVestingRepository = annuityVestingRepository;
         this.policyBonusRepository = policyBonusRepository;
         this.policyAccountRepository = policyAccountRepository;
@@ -542,6 +546,27 @@ public class PolicyApiImpl implements PolicyApi {
             throw new InvalidPolicyStateException("Policy " + policyNumber + " is not a funeral plan, so it covers no family");
         }
         coveredLives.recordAtIssue(policy, application, recordedBy);
+    }
+
+    @Override
+    @Transactional
+    public void recordEducationTerms(String policyNumber, tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView terms,
+                                     String recordedBy) {
+        Policy policy = findPolicyOrThrow(policyNumber, TenantContext.get());
+        if (!productApi.resolveEducationBasis(policy.getProductVersionId()).education()) {
+            throw new InvalidPolicyStateException("Policy " + policyNumber + " is not an education-formula plan");
+        }
+        if (!policyNumber.equals(terms.policyNumber())) {
+            throw new IllegalArgumentException("Education terms for " + terms.policyNumber() + " sent to " + policyNumber);
+        }
+        educationTerms.recordAtIssue(TenantContext.get(), terms, recordedBy);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView> educationTerms(String policyNumber) {
+        findPolicyOrThrow(policyNumber, TenantContext.get());
+        return educationTerms.read(policyNumber);
     }
 
     @Override

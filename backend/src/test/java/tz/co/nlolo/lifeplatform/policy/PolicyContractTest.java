@@ -161,6 +161,7 @@ class PolicyContractTest {
             "db-migrations/policy/V40__commencement_never_null.sql",
             "db-migrations/policy/V41__policy_account_charges.sql",
             "db-migrations/policy/V42__surrender_payout_route.sql", "db-migrations/policy/V43__credit_life_agreement.sql", "db-migrations/policy/V44__credit_life_agreement_first.sql", "db-migrations/policy/V45__acted_alone.sql",
+            "db-migrations/product/V36__education_terms.sql", "db-migrations/policy/V46__education_terms.sql",
             "db-migrations/audit/V1__create_audit_schema.sql",
             "db-migrations/audit/V2__rls_fail_closed.sql",
             "db-migrations/audit/V3__q4_2026_partitions.sql");
@@ -662,6 +663,19 @@ class PolicyContractTest {
     // one-off generic shape a client can't reliably parse. This test asserts that consistent
     // shape and fails pre-fix on the errorCode/shape mismatch (not on status code, which was
     // already 400 either way) -- see task-4-report.md for the full before/after comparison.
+
+    /** Education formula cover, Step 2: a policy that is not an education plan has no education terms -- a 404. */
+    @Test
+    void aTermPolicyHasNoEducationTerms() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        String policyNumber = issueTestPolicy(tenantId, "POLICY-CONTRACT-EDU-01");
+        mockMvc.perform(get("/policies/" + policyNumber + "/education-terms")
+                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_REALM_STAFF"))
+                    .jwt(builder -> builder.claim("tenant_id", tenantId.toString()))))
+            .andExpect(status().isNotFound())
+            .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH))
+            .andExpect(jsonPath("$.errorCode").value("EDUCATION_TERMS_NOT_FOUND"));
+    }
 
     @Test
     void replaceBeneficiariesRejectsNullTypeWithBadRequestNotServerError() throws Exception {

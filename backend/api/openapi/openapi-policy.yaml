@@ -522,6 +522,30 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CoverageStatusView' }
+  /policies/{policyNumber}/education-terms:
+    get:
+      summary: An education-formula policy's terms
+      description: >-
+        Education formula cover, Step 2. The options the policy was accepted on, the commission basis it was
+        priced on and the formula's figures at issue. 404 EDUCATION_TERMS_NOT_FOUND for any policy that is not
+        an education-formula plan. Scoped as GET /policies/{policyNumber}.
+      security:
+        - customersAuth: [profile]
+        - agentsAuth: [agent]
+        - staffAuth: []
+      parameters:
+        - name: policyNumber
+          in: path
+          required: true
+          schema: { $ref: 'openapi-common.yaml#/components/schemas/PolicyNumberRef' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PolicyEducationTermsView' }
+        '403': { $ref: 'openapi-common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'openapi-common.yaml#/components/responses/NotFound' }
   /policies/{policyNumber}/covered-lives:
     get:
       summary: A funeral policy's covered lives, main member first
@@ -1930,6 +1954,33 @@ components:
         idNumber: { type: [string, "null"], maxLength: 50 }
         phoneNumber: { type: [string, "null"] }
         sex: { type: [string, "null"], enum: [FEMALE, MALE, null] }
+    PolicyEducationTermsView:
+      description: >-
+        An education-formula policy's terms (education formula cover, Step 2; policy V46). formulaPremium is the
+        formula's premium before any underwriting loading; the policy's own premium is after it. maturityFund is
+        what the maturity pays: the target grown by inflation protection. instalmentAmount is null and
+        instalmentCount 0 on a lump sum.
+      type: object
+      additionalProperties: false
+      required: [policyNumber, mode, amount, ptd, ci, inflationPercent, payout, channel, originalSumAssured,
+        maturityFund, immediateBenefit, instalmentCount, formulaPremium]
+      properties:
+        policyNumber: { type: string }
+        mode: { type: string, enum: [TARGET, BUDGET] }
+        amount: { type: number, description: "The target, or in budget mode the premium the customer chose" }
+        ptd: { type: boolean }
+        ci: { type: boolean }
+        inflationPercent: { type: number }
+        payout: { type: string, enum: [LUMP_SUM, INSTALMENTS] }
+        instalmentYears: { type: [integer, "null"] }
+        instalmentFrequency: { type: [string, "null"], enum: [ANNUAL, SEMI_ANNUAL, QUARTERLY, MONTHLY, null] }
+        channel: { type: string, enum: [AGENT, DIRECT] }
+        originalSumAssured: { type: number }
+        maturityFund: { type: number }
+        immediateBenefit: { type: number, description: "What the first insured event pays now (75% of the target)" }
+        instalmentAmount: { type: [number, "null"] }
+        instalmentCount: { type: integer }
+        formulaPremium: { type: number }
     CoveredLifeView:
       type: object
       additionalProperties: false

@@ -1,0 +1,159 @@
+package tz.co.nlolo.lifeplatform.policy;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import tz.co.nlolo.lifeplatform.Application;
+import tz.co.nlolo.lifeplatform.MigrationTestSupport;
+import tz.co.nlolo.lifeplatform.funeral.FuneralTestFixtures;
+import tz.co.nlolo.lifeplatform.funeral.FuneralTestMigrations;
+import tz.co.nlolo.lifeplatform.party.api.Sex;
+import tz.co.nlolo.lifeplatform.policy.api.PolicyApi;
+import tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView;
+import tz.co.nlolo.lifeplatform.policy.api.PolicyView;
+import tz.co.nlolo.lifeplatform.product.api.EducationBasis;
+import tz.co.nlolo.lifeplatform.product.api.EducationQuote;
+import tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput;
+import tz.co.nlolo.lifeplatform.product.api.PremiumFrequency;
+import tz.co.nlolo.lifeplatform.product.api.ProductApi;
+import tz.co.nlolo.lifeplatform.underwriting.EducationTestFixtures;
+import tz.co.nlolo.lifeplatform.underwriting.api.DecisionOutcome;
+import tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice;
+import tz.co.nlolo.lifeplatform.underwriting.api.ProposalDetails;
+import tz.co.nlolo.lifeplatform.underwriting.api.UnderwritingApi;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static tz.co.nlolo.lifeplatform.annuity.AnnuityTestFixtures.asTenant;
+
+/**
+ * Education formula cover, Step 2: an accepted education case is issued at the formula's premium for the customer's own
+ * options -- never the per-mille formula -- with the underwriter's loading on top, keeps its terms (policy V46), and
+ * covers only the riders the customer chose.
+ */
+@Testcontainers
+@SpringBootTest(classes = Application.class)
+@Import(FuneralTestFixtures.class)
+class EducationIssuanceIntegrationTest {
+
+    @Container
+    static PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16");
+
+    @DynamicPropertySource
+    static void datasourceProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+    }
+
+    @BeforeAll
+    static void applyMigrations() throws Exception {
+        MigrationTestSupport.applyMigration(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(),
+            Stream.concat(Stream.of(FuneralTestMigrations.ALL), Stream.of(
+                "db-migrations/product/V36__education_terms.sql",
+                "db-migrations/underwriting/V25__education_choice.sql",
+                "db-migrations/policy/V46__education_terms.sql")).toArray(String[]::new));
+    }
+
+    private static final BigDecimal TARGET = new BigDecimal("100000000");
+
+    @Autowired private FuneralTestFixtures people;
+    @Autowired private ProductApi productApi;
+    @Autowired private UnderwritingApi underwritingApi;
+    @Autowired private PolicyApi policyApi;
+    @Autowired private JdbcTemplate jdbc;
+
+    /** A 100,000,000 target over five years, monthly, with critical illness and no disability, as a lump sum. */
+    private static EducationChoice withCriticalIllness() {
+        return new EducationChoice(EducationQuoteInput.Mode.TARGET, TARGET, false, true, null,
+            EducationQuoteInput.Payout.LUMP_SUM, null, null);
+    }
+
+    private record Sold(String policyNumber, EducationQuote formula) {}
+
+    /** Opened by staff for a client nobody's agent registered (direct), the choice recorded, then decided. */
+    private Sold sell(UUID tenant, DecisionOutcome outcome, BigDecimal loading) {
+        UUID[] product = asTenant(tenant, () -> EducationTestFixtures.publish(productApi, EducationBasis.bumacoSample()));
+        UUID parent = people.person(tenant, 30, Sex.FEMALE);
+        UUID caseId = asTenant(tenant, () -> underwritingApi.openCase(parent, product[0], product[1], TARGET, "TZS", null,
+            new ProposalDetails(null, null, "Test", LocalDate.now(), 60, null, "MONTHLY", List.of(), null),
+            "staff-opener").caseId());
+        asTenant(tenant, () -> underwritingApi.recordEducationChoice(caseId, withCriticalIllness(), "staff-opener"));
+        EducationQuote formula = asTenant(tenant, () -> underwritingApi.educationQuote(caseId)).orElseThrow();
+        people.decide(tenant, caseId, outcome, loading);
+        String policyNumber = asTenant(tenant, () -> policyApi.searchPolicies(parent, null, null, null, null,
+            PageRequest.of(0, 5)).getContent().get(0).policyNumber());
+        return new Sold(policyNumber, formula);
+    }
+
+    @Test
+    void anAcceptedCaseIsIssuedAtTheFormulaPremiumAndKeepsItsTerms() {
+        UUID tenant = UUID.randomUUID();
+        Sold sold = sell(tenant, DecisionOutcome.ACCEPT, null);
+
+        // The formula itself, asked directly: the case's quote is the product's, on the direct basis.
+        EducationQuote direct = asTenant(tenant, () -> productApi.quoteEducation(
+            policyApi.getPolicy(sold.policyNumber()).productVersionId(),
+            new EducationQuoteInput(EducationQuoteInput.Mode.TARGET, TARGET, 5, PremiumFrequency.MONTHLY,
+                EducationQuoteInput.Channel.DIRECT, false, true, BigDecimal.ZERO, EducationQuoteInput.Payout.LUMP_SUM,
+                null, null), 30));
+        assertThat(sold.formula().premium()).isEqualByComparingTo(direct.premium());
+
+        PolicyView policy = asTenant(tenant, () -> policyApi.getPolicy(sold.policyNumber()));
+        assertThat(policy.premiumAmount()).isEqualByComparingTo(direct.premium());
+        assertThat(policy.premiumFrequency()).isEqualTo("MONTHLY");
+        assertThat(policy.sumAssuredAmount()).isEqualByComparingTo(TARGET);
+        assertThat(policy.policyTermMonths()).isEqualTo(60);
+
+        PolicyEducationTermsView terms = asTenant(tenant, () -> policyApi.educationTerms(sold.policyNumber())).orElseThrow();
+        assertThat(terms.mode()).isEqualTo("TARGET");
+        assertThat(terms.ci()).isTrue();
+        assertThat(terms.ptd()).isFalse();
+        assertThat(terms.payout()).isEqualTo("LUMP_SUM");
+        assertThat(terms.channel()).isEqualTo("DIRECT");
+        assertThat(terms.maturityFund()).isEqualByComparingTo(TARGET);
+        assertThat(terms.immediateBenefit()).isEqualByComparingTo("75000000");
+        assertThat(terms.instalmentAmount()).isNull();
+        assertThat(terms.instalmentCount()).isZero();
+        assertThat(terms.formulaPremium()).isEqualByComparingTo(direct.premium());
+
+        // Death and the chosen critical illness, each at 75% of the target; disability was not chosen, so not covered.
+        Map<String, BigDecimal> covers = jdbc.queryForList(
+                "SELECT benefit_type, sum_assured_amount FROM policy.coverage WHERE policy_number = ? AND active",
+                sold.policyNumber()).stream()
+            .collect(Collectors.toMap(r -> (String) r.get("benefit_type"), r -> (BigDecimal) r.get("sum_assured_amount")));
+        assertThat(covers).containsOnlyKeys("DEATH", "CRITICAL_ILLNESS");
+        assertThat(covers.get("DEATH")).isEqualByComparingTo("75000000");
+        assertThat(covers.get("CRITICAL_ILLNESS")).isEqualByComparingTo("75000000");
+    }
+
+    /** The underwriter's loading goes on top of the formula's premium, rounded as the rated path rounds it. */
+    @Test
+    void aLoadingIsChargedOnTopOfTheFormulaPremium() {
+        UUID tenant = UUID.randomUUID();
+        Sold sold = sell(tenant, DecisionOutcome.LOADED, new BigDecimal("50"));
+
+        PolicyView policy = asTenant(tenant, () -> policyApi.getPolicy(sold.policyNumber()));
+        assertThat(policy.premiumAmount()).isEqualByComparingTo(
+            sold.formula().premium().multiply(new BigDecimal("1.5")).setScale(2, RoundingMode.HALF_UP));
+        PolicyEducationTermsView terms = asTenant(tenant, () -> policyApi.educationTerms(sold.policyNumber())).orElseThrow();
+        assertThat(terms.formulaPremium()).isEqualByComparingTo(sold.formula().premium());
+    }
+}

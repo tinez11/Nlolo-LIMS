@@ -1,0 +1,19 @@
+package tz.co.nlolo.lifeplatform.policy.api;
+
+import java.math.BigDecimal;
+
+/**
+ * An education-formula policy's terms (education formula cover, Step 2; policy V46): the customer's options as
+ * accepted, the commission basis priced on, and the formula's figures at issue. {@code formulaPremium} is the formula's
+ * premium before any underwriting loading; the policy's own premium is after it. {@code instalmentAmount} is null and
+ * {@code instalmentCount} 0 on a lump sum.
+ *
+ * @param mode TARGET or BUDGET
+ * @param payout LUMP_SUM or INSTALMENTS
+ * @param channel AGENT or DIRECT
+ */
+public record PolicyEducationTermsView(String policyNumber, String mode, BigDecimal amount, boolean ptd, boolean ci,
+                                       BigDecimal inflationPercent, String payout, Integer instalmentYears,
+                                       String instalmentFrequency, String channel, BigDecimal originalSumAssured,
+                                       BigDecimal maturityFund, BigDecimal immediateBenefit, BigDecimal instalmentAmount,
+                                       int instalmentCount, BigDecimal formulaPremium) {}

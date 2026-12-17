@@ -574,6 +574,18 @@ public interface PolicyApi {
     void recordCoveredLives(String policyNumber, tz.co.nlolo.lifeplatform.underwriting.api.FuneralApplication application,
                             String recordedBy);
 
+    /**
+     * Education formula cover, Step 2: keep a newly issued education policy's terms -- the options it was accepted on,
+     * the commission basis and the formula's figures -- and remove the cover rows of riders the customer did not
+     * choose. Called by issuance, in its transaction, straight after issuePolicy.
+     *
+     * @throws InvalidPolicyStateException if the policy is not an education-formula plan or already has its terms
+     */
+    void recordEducationTerms(String policyNumber, PolicyEducationTermsView terms, String recordedBy);
+
+    /** An education-formula policy's terms; empty for every other policy. */
+    java.util.Optional<PolicyEducationTermsView> educationTerms(String policyNumber);
+
     /** A funeral policy's lives, main member first; empty for every other policy -- asked of product first. */
     List<CoveredLifeView> coveredLives(String policyNumber);
 

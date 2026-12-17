@@ -34,6 +34,7 @@ class PolicyApiImplSurrenderChargeTest {
         null,                               // covered lives (family funeral cover)
         null,                               // group funeral families
         null,                               // credit-life agreements
+        null,                               // education terms (education formula cover)
         null, null, null, null, null, null, // party, product, refdata, distribution, underwriting, events
         new ObjectMapper(),
         null);                              // acting alone
