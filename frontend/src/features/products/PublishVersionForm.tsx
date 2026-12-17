@@ -299,7 +299,17 @@ export function PublishVersionForm({
     setValue('ratingTable', category === 'CREDIT_LIFE' || kind === 'EDUCATION_FORMULA' ? [] : neutralRatingRows());
     // The formula's benefits are built from its assumptions at publish; a row typed for another kind, now hidden,
     // must not hold the publish back with an error the person cannot see.
-    if (kind === 'EDUCATION_FORMULA') setValue('benefitSchedule', [blankBenefitRow()]);
+    // The same for what another kind asked on What it pays: the formula has no cash value, bonus or premium refund.
+    if (kind === 'EDUCATION_FORMULA') {
+      setValue('benefitSchedule', [blankBenefitRow()]);
+      setValue('cashValueRows', []);
+      setValue('cashValueBasisReference', '');
+      setValue('cashValueBasisDate', '');
+      setValue('cashValuePaidUpBasis', '');
+      setValue('cashValueMinYears', '');
+      setValue('withProfits', false);
+      setValue('deathBenefitPremiumPercent', '');
+    }
     setValue('baseRates', []);
     setValue('monthlyLoadingPercent', '');
     setValue('quarterlyLoadingPercent', '');

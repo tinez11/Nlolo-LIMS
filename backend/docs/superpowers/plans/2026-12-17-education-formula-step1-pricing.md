@@ -814,3 +814,11 @@ Steps:
   - the sheet's premium escalation (Assumptions B21 / Cash Flow H) is left out: the sheet keeps it disabled, so H = 1.
 - **Departures from the design doc (plan review 2026-12-17):** migration `V36__education_terms.sql` following `UnitLinkedTermsEntity` (the design said `V36__education_basis.sql` / `FuneralPremiumEntity`); entry ages and term read from `EligibilityBounds`, not duplicated in the basis; `quoteEducation` takes `ageAtEntry`; the sample is seeded by `bumaco-education-demo.sh` (the repo's demo-product pattern), not `seed-dev-data.sh`; a sales guard keeps the product unproposable until Step 2.
 - **Types used later:** `EducationQuoteInput.Channel` maps from the case's sales channel in Step 2 (DIRECT and DIGITAL → DIRECT; AGENT, BROKER and BANCASSURANCE → AGENT). `EducationQuote.instalmentAmount` and `instalmentCount` are what Step 4 stores on the policy.
+
+## As built (2026-12-17)
+
+- **System rounding agreed by the user:** the totals above (.08, .33, 17,955,318.36) are the platform's, not the sheet's.
+- **`education` is omitted, never null, on every other kind.** The contract's `oneOf` with null failed validation (it matched both branches), so `ProductVersionSpec.education` is a plain `$ref`; the console's `toApiRequest` leaves the key off.
+- **The term stays in months** on the "Who can buy" step. The formula reads whole years, so the console and the server both refuse a term that is not a multiple of 12 (12 to 240).
+- **No guard on return-for-amendment:** a case on a formula product can never be opened, so it can never be amended. Step 2 removes the guard on opening.
+- **Hidden benefit rows:** choosing "Education formula" resets the benefit rows to one default row, so a row typed for another kind cannot block the publish with an error nobody can see. The request then replaces the rows with the formula's benefits.

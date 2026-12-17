@@ -400,4 +400,17 @@ describe('PublishVersionForm education formula', () => {
     expect(screen.queryByText('With profits (optional)')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Free-look days')).toBeInTheDocument();
   });
+
+  it('forgets a cash-value row added as a cash-value plan, which it would otherwise refuse unseen', async () => {
+    const user = userEvent.setup();
+    renderForm('EDUCATION_SAVINGS');
+    await step(user, 'What it pays');
+    await user.click(screen.getByRole('button', { name: 'Add policy year' }));
+    await step(user, 'Product type');
+    await user.click(screen.getByRole('radio', { name: /Education formula/ }));
+    await publish(user);
+    // Review lists what is wrong (the empty Basics, here); nothing about a cash-value table nobody can now see.
+    expect(await screen.findByText('Effective date is required')).toBeInTheDocument();
+    expect(screen.queryByText(/cash-value table/)).not.toBeInTheDocument();
+  });
 });
