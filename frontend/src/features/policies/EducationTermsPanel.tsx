@@ -4,6 +4,7 @@ import type { PolicyEducationTermsView } from '@/api/types';
 import { Field } from '@/components/Field';
 import { Panel } from '@/components/Panel';
 import { formatMoney } from '@/lib/money';
+import { formatDate } from '@/lib/dates';
 import { describeEducationChoice } from '@/features/underwriting/useEducationPlan';
 
 const tzs = (amount: number) => formatMoney({ amount: amount.toFixed(2), currencyCode: 'TZS' });
@@ -45,7 +46,15 @@ export function EducationTermsPanel({ policyNumber }: { policyNumber: string }) 
             ? `${read.instalmentCount} instalments of ${tzs(read.instalmentAmount as number)} (${words.payout.toLowerCase()})`
             : words.payout}
         />
-        <Field label="Paid at once on a claim" value={`${tzs(read.immediateBenefit)}, and premiums stop`} />
+        {read.eventDate ? (
+          <Field
+            label="Claim paid"
+            value={`${tzs(read.immediateBenefit)}, for an event on ${formatDate(read.eventDate)}`}
+            note="Premiums stopped and the other covers ended. The education money is still paid at the end of the term."
+          />
+        ) : (
+          <Field label="Paid at once on a claim" value={`${tzs(read.immediateBenefit)}, and premiums stop`} />
+        )}
         <Field label="Covers" value={words.covers} />
         <Field
           label="Sold"

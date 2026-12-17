@@ -31,6 +31,18 @@ describe('EducationTermsPanel', () => {
     expect(screen.queryByText(/margin|PV/i)).not.toBeInTheDocument();
   });
 
+  it('after its one claim: says the claim was paid and the education money is still to come', async () => {
+    vi.mocked(getPolicyEducationTerms).mockResolvedValue({
+      ...TERMS, eventDate: '2027-03-01', eventClaimId: '0b6f1e2d-3c4b-5a69-8778-695a4b3c2d1e',
+    } as never);
+    renderScreen(<EducationTermsPanel policyNumber="POL-EDU1" />);
+
+    expect(await screen.findByText('Claim paid')).toBeInTheDocument();
+    expect(screen.getByText(/TZS 75,000,000.00, for an event on/)).toBeInTheDocument();
+    expect(screen.getByText(/The education money is still paid at the end of the term/)).toBeInTheDocument();
+    expect(screen.queryByText('Paid at once on a claim')).not.toBeInTheDocument();
+  });
+
   it('draws nothing for a policy that is not an education plan', async () => {
     vi.mocked(getPolicyEducationTerms).mockResolvedValue(null);
     const { container } = renderScreen(<EducationTermsPanel policyNumber="POL-TERM" />);
