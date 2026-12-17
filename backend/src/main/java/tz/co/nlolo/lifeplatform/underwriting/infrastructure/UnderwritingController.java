@@ -179,6 +179,9 @@ public class UnderwritingController {
         if (request.unitLinked() != null) {
             underwritingApi.recordUnitLinkedChoice(view.caseId(), request.unitLinked(), jwt.getSubject());
         }
+        if (request.education() != null) {
+            underwritingApi.recordEducationChoice(view.caseId(), request.education(), jwt.getSubject());
+        }
         if (request.accountChargeIds() != null && !request.accountChargeIds().isEmpty()) {
             underwritingApi.chooseAccountCharges(view.caseId(), request.accountChargeIds());
         }
@@ -432,6 +435,38 @@ public class UnderwritingController {
                                                                    @AuthenticationPrincipal Jwt jwt) {
         requireAgentScope(caseId);
         return ResponseEntity.ok(underwritingApi.recordUnitLinkedChoice(caseId, request, jwt.getSubject()));
+    }
+
+    /**
+     * An education-formula case's options (education formula cover, Step 2). 404 EDUCATION_CHOICE_NOT_FOUND when there
+     * is none -- also the answer for every other case.
+     */
+    @GetMapping("/cases/{caseId}/education-choice")
+    @PreAuthorize("hasRole('REALM_AGENTS') or @access.can('underwriting.view')")
+    public ResponseEntity<tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice> getEducationChoice(
+            @PathVariable UUID caseId) {
+        requireAgentScope(caseId);
+        return underwritingApi.educationChoice(caseId).map(ResponseEntity::ok)
+            .orElseThrow(() -> new EducationChoiceNotFoundException(caseId));
+    }
+
+    /** Record or replace an education case's options before it is decided. Whoever may open a case may change them. */
+    @PutMapping("/cases/{caseId}/education-choice")
+    @PreAuthorize("hasRole('REALM_AGENTS') or @access.can('underwriting.propose')")
+    public ResponseEntity<tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice> recordEducationChoice(
+            @PathVariable UUID caseId, @RequestBody tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice request,
+            @AuthenticationPrincipal Jwt jwt) {
+        requireAgentScope(caseId);
+        return ResponseEntity.ok(underwritingApi.recordEducationChoice(caseId, request, jwt.getSubject()));
+    }
+
+    /** The case's options priced today -- what the underwriter is deciding. 404 as the choice's. */
+    @GetMapping("/cases/{caseId}/education-quote")
+    @PreAuthorize("hasRole('REALM_AGENTS') or @access.can('underwriting.view')")
+    public ResponseEntity<tz.co.nlolo.lifeplatform.product.api.EducationQuote> getEducationQuote(@PathVariable UUID caseId) {
+        requireAgentScope(caseId);
+        return underwritingApi.educationQuote(caseId).map(ResponseEntity::ok)
+            .orElseThrow(() -> new EducationChoiceNotFoundException(caseId));
     }
 
     /**

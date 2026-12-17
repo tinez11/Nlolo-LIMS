@@ -146,9 +146,13 @@ class EducationChoices {
      */
     EducationQuoteInput.Channel channelOf(UnderwritingCase underwritingCase) {
         UUID registeredBy = partyApi.getPartyDetail(underwritingCase.getApplicantPartyId()).registeredByPartyId();
-        boolean agent = (registeredBy != null && distributionApi.agentIdForParty(registeredBy).isPresent())
-            || underwritingCase.getAgentOfRecordId() != null;
+        boolean agent = isAgent(registeredBy) || underwritingCase.getAgentOfRecordId() != null;
         return agent ? EducationQuoteInput.Channel.AGENT : EducationQuoteInput.Channel.DIRECT;
+    }
+
+    /** Whether this party is an agent -- a client registered by one is an agent's sale. Null is nobody. */
+    boolean isAgent(UUID partyId) {
+        return partyId != null && distributionApi.agentIdForParty(partyId).isPresent();
     }
 
     /** The parent's age in whole years when cover starts: the life assured, or the applicant insuring themselves. */

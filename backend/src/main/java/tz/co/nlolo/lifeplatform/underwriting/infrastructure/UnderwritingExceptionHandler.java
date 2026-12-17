@@ -57,6 +57,14 @@ public class UnderwritingExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(EducationChoiceNotFoundException.class)
+    public ProblemDetail handleNoEducationChoice(EducationChoiceNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setProperty("errorCode", "EDUCATION_CHOICE_NOT_FOUND");
+        problem.setProperty("traceId", UUID.randomUUID().toString());
+        return problem;
+    }
+
     @ExceptionHandler(FuneralApplicationNotFoundException.class)
     public ProblemDetail handleNoFuneralApplication(FuneralApplicationNotFoundException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());

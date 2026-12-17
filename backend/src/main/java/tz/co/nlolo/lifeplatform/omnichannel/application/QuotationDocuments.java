@@ -13,6 +13,10 @@ import tz.co.nlolo.lifeplatform.omnichannel.domain.CustomerDocument.Field;
 import tz.co.nlolo.lifeplatform.omnichannel.domain.CustomerDocument.Kind;
 import tz.co.nlolo.lifeplatform.party.api.PartyApi;
 import tz.co.nlolo.lifeplatform.party.api.PartyDetailView;
+import tz.co.nlolo.lifeplatform.product.api.EducationBasis;
+import tz.co.nlolo.lifeplatform.product.api.EducationQuote;
+import tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput;
+import tz.co.nlolo.lifeplatform.product.api.EducationQuoteRefusedException;
 import tz.co.nlolo.lifeplatform.product.api.FuneralLifeInput;
 import tz.co.nlolo.lifeplatform.product.api.FuneralQuote;
 import tz.co.nlolo.lifeplatform.product.api.FuneralPlan;
@@ -29,9 +33,12 @@ import tz.co.nlolo.lifeplatform.product.api.ProductApi;
 import tz.co.nlolo.lifeplatform.product.api.ProductSummaryView;
 import tz.co.nlolo.lifeplatform.product.api.Sex;
 import tz.co.nlolo.lifeplatform.product.api.SmokerStatus;
+import tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice;
+import tz.co.nlolo.lifeplatform.underwriting.api.UnderwritingApi;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.Period;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -81,12 +88,16 @@ public class QuotationDocuments {
     /** The schedule issuance would store, previewed for a prospect's "what you get at the end". */
     private final BenefitPayoutApi benefitPayoutApi;
 
+    /** An education quotation's commission basis, on the rule its case is priced by. */
+    private final UnderwritingApi underwritingApi;
+
     public QuotationDocuments(ProductApi productApi, PartyApi partyApi, AccumulationApi accumulationApi,
-                              BenefitPayoutApi benefitPayoutApi) {
+                              BenefitPayoutApi benefitPayoutApi, UnderwritingApi underwritingApi) {
         this.productApi = productApi;
         this.partyApi = partyApi;
         this.accumulationApi = accumulationApi;
         this.benefitPayoutApi = benefitPayoutApi;
+        this.underwritingApi = underwritingApi;
     }
 
     /**
@@ -102,9 +113,22 @@ public class QuotationDocuments {
                           List<FuneralLifeInput> funeralLives, Prospect prospect, Preparer preparedBy,
                           /* A term account's rate, % a year (2026-10-21): it is quoted at the rate the case will
                              name, so the rate is an input like the term. Null for every other product. */
-                          BigDecimal ratePercent) {
+                          BigDecimal ratePercent,
+                          /* An education-formula plan's options (education formula cover, Step 2). The term and the
+                             frequency are the request's own. Null for every other product. */
+                          EducationChoice education) {
         public Request {
             funeralLives = funeralLives != null ? List.copyOf(funeralLives) : List.of();
+        }
+
+        /** Every product but an education-formula plan. */
+        public Request(UUID productId, UUID productVersionId, UUID applicantPartyId, BigDecimal sumAssured,
+                       String currency, String frequency, Integer policyTermMonths, Integer premiumPayingTermMonths,
+                       LocalDate commencement, String funeralPlanCode, List<FuneralLifeInput> funeralLives,
+                       Prospect prospect, Preparer preparedBy, BigDecimal ratePercent) {
+            this(productId, productVersionId, applicantPartyId, sumAssured, currency, frequency, policyTermMonths,
+                premiumPayingTermMonths, commencement, funeralPlanCode, funeralLives, prospect, preparedBy, ratePercent,
+                null);
         }
 
         /** Every product but a term account, which names no rate. */
@@ -173,6 +197,11 @@ public class QuotationDocuments {
         String currency = in.currency() == null || in.currency().isBlank() ? product.defaultCurrency() : in.currency();
         PortfolioCode portfolio = product.portfolioCode();
 
+        // Before the portfolio: an education plan is filed END, which would fall to the rate table's quotation.
+        if (isEducation(in.productVersionId())) {
+            throw new CustomerRequestRefusedException(
+                "The education quotation document is coming; quote it on screen for now");
+        }
         if (portfolio == PortfolioCode.FUN) return funeral(in, product, applicant, currency, asOf);
         if (SAVINGS.contains(portfolio)) return savings(in, product, applicant, currency, asOf);
         if (PREMIUM_RATED.contains(portfolio)) return premium(in, product, applicant, currency, asOf);
@@ -195,7 +224,7 @@ public class QuotationDocuments {
      * quotation a customer can agree to must be one a proposal can be opened from.
      */
     @Transactional(readOnly = true)
-    public Priced price(Request in) {
+    public Priced price(Request in, UUID quotingAgentPartyId) {
         ProductSummaryView product = productApi.getProduct(in.productId());
         if ((in.applicantPartyId() == null) == (in.prospect() == null)) {
             throw new CustomerRequestRefusedException("A quotation is for a registered applicant or for a prospect: name one");
@@ -206,6 +235,12 @@ public class QuotationDocuments {
         String currency = in.currency() == null || in.currency().isBlank() ? product.defaultCurrency() : in.currency();
         PortfolioCode portfolio = product.portfolioCode();
 
+        // Before the portfolio, as in quotation(): an education plan is filed END but priced by its formula. The
+        // proposal opens at the target the quote shows -- in budget mode, the target the budget buys.
+        if (isEducation(in.productVersionId())) {
+            EducationQuote quote = educationQuote(in, applicant, asOf, quotingAgentPartyId);
+            return new Priced(in.productVersionId(), quote, quote.originalSumAssured(), currency);
+        }
         if (portfolio == PortfolioCode.FUN) {
             FuneralQuote quote = funeralQuote(in, asOf);
             BigDecimal main = quote.lines().stream().filter(l -> l.role() == tz.co.nlolo.lifeplatform.product.api.FuneralRole.MAIN_MEMBER)
@@ -241,6 +276,63 @@ public class QuotationDocuments {
             // UNKNOWN is a real row in the rate table; null means nobody asked, and the table prices it the same way.
             applicant.smokerStatus() == null ? SmokerStatus.UNKNOWN : applicant.smokerStatus(),
             applicant.occupationClass(), PremiumFrequency.valueOf(in.frequency()), asOf, in.policyTermMonths()));
+    }
+
+    private boolean isEducation(UUID productVersionId) {
+        EducationBasis basis = productApi.resolveEducationBasis(productVersionId);
+        return basis != null && basis.education();
+    }
+
+    /**
+     * An education plan's quote, on the rules its case will be priced by (underwriting's EducationChoices): whole years,
+     * paid for the whole term, the parent's age when cover starts.
+     */
+    private EducationQuote educationQuote(Request in, Proposer applicant, LocalDate asOf, UUID quotingAgentPartyId) {
+        EducationChoice choice = in.education();
+        if (choice == null || choice.mode() == null || choice.amount() == null || choice.payout() == null) {
+            throw new CustomerRequestRefusedException(
+                "An education quotation needs the options: target or budget, the amount, and how it is paid out");
+        }
+        Integer months = in.policyTermMonths();
+        if (months == null || months % 12 != 0) {
+            throw new CustomerRequestRefusedException("An education plan runs whole years: give the term as 12, 24 … 240"
+                + " months, not " + (months == null ? "nothing" : months));
+        }
+        if (in.premiumPayingTermMonths() != null && !in.premiumPayingTermMonths().equals(months)) {
+            throw new CustomerRequestRefusedException("An education plan is paid for its whole term: leave the"
+                + " premium-paying term empty or make it " + months + " months, not " + in.premiumPayingTermMonths());
+        }
+        if (applicant.dateOfBirth() == null) {
+            throw new CustomerRequestRefusedException(applicant.prospect()
+                ? "An education quotation needs the parent's date of birth"
+                : "An education quotation needs the parent's date of birth on their record");
+        }
+        PremiumFrequency frequency;
+        try {
+            frequency = in.frequency() == null ? null : PremiumFrequency.valueOf(in.frequency());
+        } catch (IllegalArgumentException e) {
+            frequency = null;
+        }
+        EducationChoice c = choice.normalised();
+        try {
+            return productApi.quoteEducation(in.productVersionId(), new EducationQuoteInput(c.mode(), c.amount(),
+                    months / 12, frequency, educationChannel(in, quotingAgentPartyId), c.ptd(), c.ci(), c.inflationPercent(),
+                    c.payout(), c.instalmentYears(), c.instalmentFrequency()),
+                Period.between(applicant.dateOfBirth(), asOf).getYears());
+        } catch (EducationQuoteRefusedException e) {
+            throw new CustomerRequestRefusedException(e.getMessage());
+        }
+    }
+
+    /**
+     * The commission basis the case will price on, so the quote and the proposal agree: a registered client's own
+     * registering agent; for a prospect, the quoting agent's party -- what registration will record on the client.
+     * An agent whose token names no party registers clients with no agent, and the policy then pays no commission.
+     */
+    private EducationQuoteInput.Channel educationChannel(Request in, UUID quotingAgentPartyId) {
+        UUID registrar = in.applicantPartyId() != null
+            ? partyApi.getPartyDetail(in.applicantPartyId()).registeredByPartyId() : quotingAgentPartyId;
+        return underwritingApi.educationChannelForRegistrar(registrar);
     }
 
     private FuneralQuote funeralQuote(Request in, LocalDate asOf) {

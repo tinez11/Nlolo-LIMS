@@ -438,6 +438,80 @@ paths:
               schema: { $ref: 'openapi-common.yaml#/components/schemas/ProblemDetails' }
         '409': { $ref: 'openapi-common.yaml#/components/responses/Conflict' }
         '422': { $ref: 'openapi-common.yaml#/components/responses/UnprocessableEntity' }
+  /underwriting/cases/{caseId}/education-choice:
+    get:
+      summary: An education-formula case's options
+      description: >-
+        Education formula cover, Step 2. 404 EDUCATION_CHOICE_NOT_FOUND when none is recorded -- also the
+        answer for any case that is not an education plan's.
+      security:
+        - agentsAuth: [agent]
+        - staffAuth: []
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The options
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EducationChoice' }
+        '404':
+          description: No education choice on this case
+          content:
+            application/problem+json:
+              schema: { $ref: 'openapi-common.yaml#/components/schemas/ProblemDetails' }
+    put:
+      summary: Record or replace an education case's options, before it is decided
+      description: >-
+        Replaces any earlier choice. Priced by the education formula on the case's term, frequency and
+        commission basis; 422 in the pricer's words for an option the version does not offer, and when the
+        case's sum assured is not the target the options price.
+      security:
+        - agentsAuth: [agent]
+        - staffAuth: []
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EducationChoice' }
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EducationChoice' }
+        '404':
+          description: No such case
+          content:
+            application/problem+json:
+              schema: { $ref: 'openapi-common.yaml#/components/schemas/ProblemDetails' }
+        '409': { $ref: 'openapi-common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'openapi-common.yaml#/components/responses/UnprocessableEntity' }
+  /underwriting/cases/{caseId}/education-quote:
+    get:
+      summary: An education case's options priced today
+      description: >-
+        What the underwriter is deciding: the recorded options priced now by the education formula. 404 as
+        the choice's; 422 when an amendment has left the options unpriceable.
+      security:
+        - agentsAuth: [agent]
+        - staffAuth: []
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The quote
+          content:
+            application/json:
+              schema: { $ref: 'openapi-product.yaml#/components/schemas/EducationQuote' }
+        '404':
+          description: No education choice on this case
+          content:
+            application/problem+json:
+              schema: { $ref: 'openapi-common.yaml#/components/schemas/ProblemDetails' }
+        '422': { $ref: 'openapi-common.yaml#/components/responses/UnprocessableEntity' }
   /underwriting/cases/{caseId}/beneficiaries:
     get:
       summary: The beneficiary nominations taken on this proposal
@@ -1206,6 +1280,14 @@ components:
           anyOf:
             - { $ref: '#/components/schemas/UnitLinkedChoice' }
             - { type: "null" }
+        education:
+          description: >-
+            On an education-formula product only (education formula cover, Step 2): the customer's options,
+            recorded with the case. May also be recorded afterwards with PUT .../education-choice. The case's
+            sumAssured must be the target they price; acceptance refuses an education case that has none.
+          anyOf:
+            - { $ref: '#/components/schemas/EducationChoice' }
+            - { type: "null" }
         # medicalDisclosure is deliberately NOT a field here. It was once declared on this
         # request and never existed in OpenCaseRequest.java, so a client sending one got a 201
         # and had it silently discarded. Disclosures are now real, but as their own resource --
@@ -1492,6 +1574,25 @@ components:
         premium: { type: number, exclusiveMinimum: 0 }
         frequency: { type: string, enum: [MONTHLY, QUARTERLY, ANNUALLY, SINGLE] }
         sumAssured: { type: number, exclusiveMinimum: 0 }
+    EducationChoice:
+      description: >-
+        What an education-formula case is being sold (education formula cover, Step 2): the customer's own
+        options. The term, premium frequency and commission basis are the case's. A lump sum carries no
+        instalment terms (they are dropped if sent); no inflation protection is 0.
+      type: object
+      required: [mode, amount, ptd, ci, payout]
+      properties:
+        mode:
+          type: string
+          enum: [TARGET, BUDGET]
+          description: TARGET -- amount is the education target; BUDGET -- it is the premium the customer can pay
+        amount: { type: number, exclusiveMinimum: 0 }
+        ptd: { type: boolean, description: Permanent total disability cover }
+        ci: { type: boolean, description: Critical illness cover }
+        inflationPercent: { type: [number, "null"], minimum: 0, maximum: 20 }
+        payout: { type: string, enum: [LUMP_SUM, INSTALMENTS] }
+        instalmentYears: { type: [integer, "null"], minimum: 1 }
+        instalmentFrequency: { type: [string, "null"], enum: [ANNUAL, SEMI_ANNUAL, QUARTERLY, MONTHLY, null] }
     FuneralApplicationRequest:
       description: >-
         A funeral case's plan and dependants (family funeral cover). The main member is NOT listed: they

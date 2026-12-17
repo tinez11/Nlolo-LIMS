@@ -128,7 +128,14 @@ public record OpenCaseRequest(
      * On a term account only (2026-10-21): the rate, % a year, inside the version's band. Unannotated: the service
      * refuses a missing or out-of-band rate in the console's words, with the band named.
      */
-    java.math.BigDecimal proposedRatePercent) {
+    java.math.BigDecimal proposedRatePercent,
+
+    /**
+     * On an education-formula product only (education formula cover, Step 2): the customer's options. Optional here,
+     * as the unit-linked block is; acceptance refuses an education case that has none. The case's sum assured must be
+     * the target the options price.
+     */
+    tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice education) {
 
     /** A deferred annuity applicant's retirement age. Unannotated: a missing age is refused by the window rule. */
     public record DeferredAnnuityDto(Integer retirementAge) {

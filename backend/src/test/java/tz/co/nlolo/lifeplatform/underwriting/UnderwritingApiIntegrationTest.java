@@ -137,24 +137,7 @@ class UnderwritingApiIntegrationTest {
 
     /** The workbook's sample version; {@code basis} lets a test switch an offer off. */
     private UUID[] educationProduct(EducationBasis basis) {
-        var product = productApi.createProduct("UW-EDU-" + UUID.randomUUID().toString().substring(0, 8), "Elimu Cover",
-            ProductCategory.EDUCATION_SAVINGS, "TZS", "actuary");
-        BigDecimal p75 = new BigDecimal("75");
-        List<ProductApi.BenefitInput> benefits = new java.util.ArrayList<>(List.of(
-            new ProductApi.BenefitInput(BenefitType.DEATH, BenefitCalculationMethod.PERCENTAGE_OF_SUM_ASSURED, p75, null)));
-        if (basis.offersPtd()) benefits.add(
-            new ProductApi.BenefitInput(BenefitType.DISABILITY, BenefitCalculationMethod.PERCENTAGE_OF_SUM_ASSURED, p75, null));
-        if (basis.offersCi()) benefits.add(
-            new ProductApi.BenefitInput(BenefitType.CRITICAL_ILLNESS, BenefitCalculationMethod.PERCENTAGE_OF_SUM_ASSURED, p75, null));
-        productApi.publishVersion(product.productId(), IfrsMeasurementModel.GMM, LocalDate.now(), null, List.of(),
-            benefits, null, List.of(), new EligibilityBounds(20, 55, 60, 240, null, null), FrequencyLoading.none(),
-            ANY_FILING, CashValuePlan.none(),
-            PayoutPlan.authored(new PayoutTerms(15, null, null, null), List.of(new PayoutRowInput(PayoutKind.MATURITY,
-                null, null, PayoutAmountBasis.PERCENT_OF_SA, new BigDecimal("100"), null))),
-            AccumulationPlan.none(), DepositPlan.none(), BonusPlan.none(), AnnuityPlan.none(), FuneralPlan.none(),
-            UnitLinkedPlan.none(), Ifrs17Terms.DEFAULT, basis, "actuary");
-        UUID versionId = productApi.getActiveSnapshot(product.productId(), LocalDate.now()).productVersionId();
-        return new UUID[] {product.productId(), versionId};
+        return EducationTestFixtures.publish(productApi, basis);
     }
 
     /** A parent who turns 30 this year, insuring themselves; no registering agent, so sold direct. */

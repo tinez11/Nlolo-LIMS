@@ -1030,6 +1030,15 @@ public class UnderwritingApiImpl implements UnderwritingApi {
         return educationCase(caseId).map(educationChoices::channelOf);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Channel educationChannelForRegistrar(
+            UUID registeringAgentPartyId) {
+        return educationChoices.isAgent(registeringAgentPartyId)
+            ? tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Channel.AGENT
+            : tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Channel.DIRECT;
+    }
+
     private java.util.Optional<UnderwritingCase> educationCase(UUID caseId) {
         return underwritingCaseRepository.findByCaseIdAndTenantId(caseId, TenantContext.get())
             .filter(educationChoices::isEducation);

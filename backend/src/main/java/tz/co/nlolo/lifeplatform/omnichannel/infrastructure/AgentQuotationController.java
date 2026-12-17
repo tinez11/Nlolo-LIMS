@@ -87,7 +87,7 @@ public class AgentQuotationController {
         }
         if (body.applicantPartyId() != null) requireOwnClient(body.applicantPartyId(), jwt);
 
-        QuotationDocuments.Priced priced = quotations.price(body.toRequest(null));
+        QuotationDocuments.Priced priced = quotations.price(body.toRequest(null), agentPartyId(jwt));
         Map<String, Object> quoted = new LinkedHashMap<>();
         quoted.put("sumAssured", priced.sumAssured());
         quoted.put("currency", priced.currency());
@@ -149,9 +149,27 @@ public class AgentQuotationController {
             underwritingApi.recordFuneralApplication(opened.caseId(), inputs.funeralPlanCode(), dependants,
                 jwt.getSubject());
         }
+        if (inputs.education() != null) {
+            // The case opened at the target the quote showed; the options travel as they were quoted.
+            underwritingApi.recordEducationChoice(opened.caseId(), inputs.education(), jwt.getSubject());
+        }
         AcceptedQuotationView submitted = accepted.markSubmitted(quotationId, jwt.getSubject(), opened.caseId(),
             body.applicantPartyId());
         return ResponseEntity.status(HttpStatus.CREATED).body(response(submitted, opened.proposalNumber()));
+    }
+
+    /**
+     * The agent's own party, from the token's party_id claim -- what registering a client records as its agent
+     * (PartyController). Null when the token names none or names it unreadably, as registration treats it.
+     */
+    private static UUID agentPartyId(Jwt jwt) {
+        String claim = jwt.getClaimAsString("party_id");
+        if (claim == null || claim.isBlank()) return null;
+        try {
+            return UUID.fromString(claim);
+        } catch (IllegalArgumentException malformed) {
+            return null;
+        }
     }
 
     /** A client this agent registered, or the 404 the party read gives any other. */

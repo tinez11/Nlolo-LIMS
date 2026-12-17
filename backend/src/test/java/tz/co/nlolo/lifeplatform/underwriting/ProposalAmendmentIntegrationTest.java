@@ -80,7 +80,9 @@ class ProposalAmendmentIntegrationTest {
         MigrationTestSupport.applyMigration(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(),
             Stream.concat(Stream.of(FuneralTestMigrations.ALL), Stream.of(
                 "db-migrations/underwriting/V22__accepted_quotation.sql",
-                "db-migrations/underwriting/V23__return_for_amendment.sql")).toArray(String[]::new));
+                "db-migrations/underwriting/V23__return_for_amendment.sql",
+                "db-migrations/product/V36__education_terms.sql",
+                "db-migrations/underwriting/V25__education_choice.sql")).toArray(String[]::new));
     }
 
     private static final UUID TENANT = UUID.randomUUID();
@@ -326,6 +328,49 @@ class ProposalAmendmentIntegrationTest {
         mvc.perform(put("/underwriting/cases/" + p.caseId() + "/terms").with(agent("agent-d"))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"sumAssured\":500000}"))
             .andExpect(status().isUnprocessableEntity());
+    }
+
+    /**
+     * Education formula cover, Step 2: an amendment must still fit the education choice. A new target the options do
+     * not price, or a term that is not whole years, is refused in words and changes nothing; a longer whole-year term
+     * at the same target goes through.
+     */
+    @Test
+    void anEducationAmendmentMustStillFitTheChoice() throws Exception {
+        UUID[] product = asTenant(TENANT, () -> EducationTestFixtures.publish(productApi,
+            tz.co.nlolo.lifeplatform.product.api.EducationBasis.bumacoSample()));
+        UUID party = asTenant(TENANT, () -> partyApi.registerIndividual("Parent of agent-e",
+            LocalDate.now().minusYears(30).minusDays(30), "+255714099066", null, "agent-e").partyId());
+        JsonNode opened = json(mvc.perform(post("/underwriting/cases").with(agent("agent-e"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"applicantPartyId\":\"" + party + "\",\"productId\":\"" + product[0] + "\",\"productVersionId\":\""
+                    + product[1] + "\",\"sumAssured\":{\"amount\":\"100000000.00\",\"currencyCode\":\"TZS\"},"
+                    + "\"requestedTermMonths\":60,\"premiumFrequency\":\"MONTHLY\",\"education\":{\"mode\":\"TARGET\","
+                    + "\"amount\":100000000,\"ptd\":false,\"ci\":false,\"payout\":\"LUMP_SUM\"}}"))
+            .andExpect(status().isCreated()));
+        UUID caseId = UUID.fromString(opened.path("caseId").asText());
+        returnIt(caseId, TWO_REASONS).andExpect(status().isOk());
+
+        JsonNode newTarget = json(mvc.perform(put("/underwriting/cases/" + caseId + "/terms").with(agent("agent-e"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sumAssured\":90000000,\"requestedTermMonths\":60,\"premiumFrequency\":\"MONTHLY\"}"))
+            .andExpect(status().isUnprocessableEntity()));
+        assertThat(newTarget.path("detail").asText()).startsWith(
+            "This change does not fit the education choice: The education target on this case is 90,000,000.00");
+        JsonNode oddTerm = json(mvc.perform(put("/underwriting/cases/" + caseId + "/terms").with(agent("agent-e"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sumAssured\":100000000,\"requestedTermMonths\":66,\"premiumFrequency\":\"MONTHLY\"}"))
+            .andExpect(status().isUnprocessableEntity()));
+        assertThat(oddTerm.path("detail").asText()).contains("runs whole years");
+        JsonNode unchanged = json(mvc.perform(get("/underwriting/cases/" + caseId).with(agent("agent-e")))
+            .andExpect(status().isOk()));
+        assertThat(unchanged.path("requestedTermMonths").asInt()).isEqualTo(60);
+        assertThat(new java.math.BigDecimal(unchanged.path("sumAssured").path("amount").asText())).isEqualByComparingTo("100000000");
+
+        mvc.perform(put("/underwriting/cases/" + caseId + "/terms").with(agent("agent-e"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sumAssured\":100000000,\"requestedTermMonths\":120,\"premiumFrequency\":\"MONTHLY\"}"))
+            .andExpect(status().isOk());
     }
 
     /** A typo is refused in words (422), not by a table CHECK as a 500; a return with an empty reason is a 400. */

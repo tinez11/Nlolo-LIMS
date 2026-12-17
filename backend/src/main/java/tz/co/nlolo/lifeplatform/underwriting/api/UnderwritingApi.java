@@ -188,6 +188,13 @@ public interface UnderwritingApi {
     java.util.Optional<tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Channel> educationChannel(UUID caseId);
 
     /**
+     * The commission basis for a client registered by {@code registeringAgentPartyId} (null: nobody's) -- the rule an
+     * education case is priced on, for a quotation that has no case yet. AGENT only when that party is an agent.
+     */
+    tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Channel educationChannelForRegistrar(
+        UUID registeringAgentPartyId);
+
+    /**
      * Record a human underwriting decision, and publish {@code UnderwritingDecisionMade}.
      *
      * <p>The only thing that settles a case, and therefore the only thing that puts a policy in
