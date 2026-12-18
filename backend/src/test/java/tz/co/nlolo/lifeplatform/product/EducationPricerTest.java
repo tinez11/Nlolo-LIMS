@@ -53,6 +53,25 @@ class EducationPricerTest {
         assertThat(q.pvProfitMarginPercent()).isEqualByComparingTo("5.0000");
     }
 
+    /**
+     * The user's own run of the workbook (2026-12-18): a target of 5,000,000, otherwise the sheet's defaults. The
+     * fixed costs do not scale with the target, so this checks them apart from the 100,000,000 sample above.
+     */
+    @Test
+    void theUsersFiveMillionTargetMatchesTheWorkbook() {
+        EducationQuote q = EducationPricer.quote(BASIS, BOUNDS, target("5000000", 5, Payout.INSTALMENTS, 4), 30);
+
+        assertThat(q.premium()).isEqualByComparingTo("78819.27");
+        assertThat(q.savingsComponent()).isEqualByComparingTo("70912.58");
+        assertThat(q.deathComponent()).isEqualByComparingTo("2976.88");
+        assertThat(q.otherCosts()).isEqualByComparingTo("4929.81");
+        assertThat(q.immediateBenefit()).isEqualByComparingTo("3750000.00");
+        assertThat(q.maturityFund()).isEqualByComparingTo("5000000.00");
+        // The sheet multiplies the unrounded premium (945,831.21 and 4,729,156.06); what is billed is the rounded one.
+        assertThat(q.annualPremium()).isEqualByComparingTo("945831.24");
+        assertThat(q.totalContributions()).isEqualByComparingTo("4729156.20");
+    }
+
     @Test
     void ridersAndInflationArePricedOnlyWhenChosen() {
         EducationQuote q = EducationPricer.quote(BASIS, BOUNDS, new EducationQuoteInput(Mode.TARGET,
