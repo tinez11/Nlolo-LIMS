@@ -3,6 +3,7 @@ import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { DayPicker, dateMatchModifiers, type Matcher } from 'react-day-picker';
 import 'react-day-picker/style.css';
+import { announceEdit } from '@/lib/announceEdit';
 import { cn } from '@/lib/cn';
 import { ISO_DATE_PATTERN } from '@/lib/patterns';
 import { useFieldControl } from './fieldControl';
@@ -405,6 +406,9 @@ export function DatePicker({ value, onChange, disabled }: DatePickerProps) {
     setActive(null);
     setDirty(false);
     setOpen(false);
+    // Chosen in the calendar, a portal outside the form: tell the form, as typing would. See announceEdit.
+    // From the field's frame, not the <input>: React reads a native change on the input as its own onChange.
+    announceEdit(inputRef.current?.parentElement);
   }
 
   function selectYear(year: number) {

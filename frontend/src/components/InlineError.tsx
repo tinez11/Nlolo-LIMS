@@ -21,7 +21,10 @@ import { faultOnOurSide } from '@/lib/apiError';
  * container (a form laid out without one), else the panel it sits in -- hides it; submitting again shows the server's answer to the
  * corrected form, which is the only way to know it is now acceptable. A different error -- told
  * apart by its words and its reference, never by object identity, which a re-render changes --
- * always shows. Every form in the console gets this from here rather than one at a time.
+ * always shows. Every form in the console gets this from here rather than one at a time. A picker chosen in a portal
+ * outside the form (agent, client, date) tells the form through `announceEdit`, and a click-chosen toggle counts as an
+ * edit, since neither raises an input or change the form hears (2026-12-18: an agent was named and the refusal asking
+ * for one stayed).
  *
  * `sticky` is for an error that is not the result of the form's own submission -- a product
  * version or a list that could not be READ while the form is open -- which typing elsewhere
@@ -61,11 +64,21 @@ export function InlineError({
     // Only an edit the person makes: typing, choosing, ticking. Pressing Submit again is not an
     // edit, so a refusal stays put while the same form is resent.
     const onEdit = () => setDismissed(identity);
+    // A choice made by clicking -- a pressed toggle, a radio-style chip, a switch -- raises no input or change, so it
+    // is heard as the click on that control (2026-12-18). A plain button (Submit, Cancel, Add) is not a choice.
+    const onClick = (e: Event) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('[aria-pressed],[role="radio"],[role="switch"],[role="checkbox"],[role="option"]')) {
+        onEdit();
+      }
+    };
     scope.addEventListener('input', onEdit);
     scope.addEventListener('change', onEdit);
+    scope.addEventListener('click', onClick);
     return () => {
       scope.removeEventListener('input', onEdit);
       scope.removeEventListener('change', onEdit);
+      scope.removeEventListener('click', onClick);
     };
   }, [identity, sticky]);
 

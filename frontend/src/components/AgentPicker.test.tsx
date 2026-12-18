@@ -7,6 +7,7 @@ import type { AgentView, PartyView } from '@/api/types';
 import { __clearAgentNameCache } from './AgentName';
 import { __clearPartyNameCache } from './PartyName';
 import { AgentPicker } from './AgentPicker';
+import { InlineError } from './InlineError';
 
 vi.mock('@/api/distribution');
 vi.mock('@/api/party');
@@ -103,6 +104,33 @@ describe('AgentPicker', () => {
     // An agent id and a party id are different things, and passing the wrong one
     // is exactly the kind of mistake this control exists to stop.
     expect(onChange).toHaveBeenCalledWith(JUMA_AGENT_ID, jumaSenior);
+  });
+
+  /**
+   * 2026-12-18, the user: a case refused "No agent ... is named on this sale", they named the agent, and the refusal
+   * stayed. The list opens outside the form, so choosing from it raised nothing the form's error could hear.
+   */
+  it('a refusal in its form goes away once an agent is chosen', async () => {
+    vi.spyOn(distributionApi, 'listAgents').mockResolvedValue({
+      items: [jumaSenior],
+      page: { page: 0, pageSize: 10, totalElements: 1 },
+    });
+    vi.spyOn(partyApi, 'getParty').mockResolvedValue(jumaParty);
+    const user = userEvent.setup();
+    render(
+      <form>
+        <AgentPicker value={null} onChange={vi.fn()} />
+        <InlineError error={{ title: 'Unprocessable Entity', detail: 'No agent, broker or bank is named on this sale', traceId: 't1' }} />
+      </form>,
+    );
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /search agents by name or licence/i }));
+    await user.type(screen.getByPlaceholderText('Type a name or licence number'), 'Juma');
+    await waitFor(() => expect(screen.getByText('Juma Senior')).toBeInTheDocument(), { timeout: 2000 });
+    await user.click(screen.getByText('Juma Senior'));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('resolves a pasted uuid through the direct id lookup, never the text search', async () => {
