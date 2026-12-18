@@ -1119,14 +1119,20 @@ public class BillingApiImpl implements BillingApi {
 
     @Transactional
     void generateScheduleForNewPolicy(UUID tenantId, String policyNumber, UUID productVersionId,
-                                       LocalDate issueDate, BigDecimal premiumAmount, String premiumCurrency,
-                                       String premiumFrequency, LocalDate premiumPayingUntil) {
+                                       LocalDate issueDate, LocalDate premiumsFrom, BigDecimal premiumAmount,
+                                       String premiumCurrency, String premiumFrequency, LocalDate premiumPayingUntil) {
         // In advance (2026-10-08, billing V11): the first instalment is due the day cover starts, and pays for the
         // period starting then. Schedules created before this kept billing in arrears.
+        //
+        // Cycled from the day premiums run from -- the day cover starts -- not the issue date (2026-12-18). A plan
+        // started three months back owes those three months, raised now with their grace counted from today; a plan
+        // starting next month pays its first premium now, to take the offer up, for cover from its start. The
+        // twelve-month horizon is still measured from the issue date.
+        LocalDate start = premiumsFrom != null ? premiumsFrom : issueDate;
         BillingSchedule schedule = BillingSchedule.inAdvance(tenantId, policyNumber, premiumFrequency, premiumAmount,
-            premiumCurrency, issueDate, premiumPayingUntil);
+            premiumCurrency, start, premiumPayingUntil);
         billingScheduleRepository.save(schedule);
-        generateInvoicesAhead(tenantId, schedule, productVersionId, issueDate);
+        generateInvoicesAhead(tenantId, schedule, productVersionId, issueDate, start.isAfter(issueDate) ? issueDate : null);
     }
 
     @Transactional
@@ -1592,8 +1598,22 @@ public class BillingApiImpl implements BillingApi {
     }
 
     private void generateInvoicesAhead(UUID tenantId, BillingSchedule schedule, UUID productVersionId, LocalDate fromDate) {
+        generateInvoicesAhead(tenantId, schedule, productVersionId, fromDate, null);
+    }
+
+    /**
+     * @param fromDate where the horizon is measured from; also the earliest a grace period may run from, so a premium
+     *     for a period already past when the policy was issued (a plan started in the past) gets its full grace from
+     *     the issue date rather than arriving overdue. On a roll-forward it is the schedule's own next due date, which
+     *     changes nothing.
+     * @param firstDueOn a new policy starting in the future: its first premium falls due on this day (the issue
+     *     date), still paying for the first period from the start; null otherwise
+     */
+    private void generateInvoicesAhead(UUID tenantId, BillingSchedule schedule, UUID productVersionId, LocalDate fromDate,
+                                       LocalDate firstDueOn) {
         ProductSnapshotView snapshot = productApi.getSnapshotByVersionId(productVersionId);
         LocalDate cursor = schedule.getNextDueDate();
+        boolean first = true;
         // Stop at the twelve-month horizon OR the end of the contract, whichever comes first. The
         // horizon bounds how far ahead invoices are pre-created (the roll-forward drain extends
         // them later); the paying end bounds the contract itself, so a 6-month policy gets six
@@ -1610,14 +1630,16 @@ public class BillingApiImpl implements BillingApi {
         // (issue..issue+11 for a monthly whole-life policy); in arrears it fell a period later, so inclusive.
         while ((schedule.isBilledInAdvance() ? cursor.isBefore(horizon) : !cursor.isAfter(horizon))
                 && schedule.dueWithinPayingTerm(cursor)) {
-            LocalDate graceEnd = cursor.plusDays(snapshot.gracePeriodDays());
+            LocalDate due = first && firstDueOn != null && firstDueOn.isBefore(cursor) ? firstDueOn : cursor;
+            first = false;
+            LocalDate graceEnd = (due.isBefore(fromDate) ? fromDate : due).plusDays(snapshot.gracePeriodDays());
             LocalDate next = schedule.periodAfter(cursor);
             // The period it pays for, stored on it: from its due date in advance, ending the day before in arrears.
             LocalDate coversFrom = schedule.isBilledInAdvance() ? cursor
                 : schedule.periodBefore(cursor);
             LocalDate coversTo = schedule.isBilledInAdvance() ? next.minusDays(1) : cursor.minusDays(1);
             toCreate.add(new PremiumInvoice(tenantId, schedule.getBillingScheduleId(), schedule.getPolicyNumber(),
-                cursor, schedule.getPremiumAmount(), schedule.getPremiumCurrency(), graceEnd, coversFrom, coversTo));
+                due, schedule.getPremiumAmount(), schedule.getPremiumCurrency(), graceEnd, coversFrom, coversTo));
             cursor = next;
         }
         premiumInvoiceRepository.saveAll(toCreate);

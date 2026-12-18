@@ -41,7 +41,9 @@ public class PolicyEventListener {
             case "policy.PolicyIssued" -> withTenant(envelope, p -> api.expandForIssuedPolicy(
                 (String) p.get("policyNumber"),
                 (UUID) p.get("productVersionId"),
-                LocalDate.parse((String) p.get("issueDate")),
+                // The day premiums run from (2026-12-18): the day cover starts, so the tally asks for the premiums a
+                // plan started in the past really owed. Absent on an older event, the issue date.
+                LocalDate.parse((String) (p.get("premiumsFrom") != null ? p.get("premiumsFrom") : p.get("issueDate"))),
                 p.get("premiumPayingUntil") != null ? LocalDate.parse((String) p.get("premiumPayingUntil")) : null,
                 (String) p.get("premiumFrequency")));
 

@@ -3,7 +3,7 @@
 //
 // Authored 2026-12-18 for the owner, who asked to SEE the plan work: at maturity, on the parent's death, and in the
 // other cases. Real REST API, real sign-in tokens, the real mock mobile-money rail, and the platform's own background
-// jobs paying the education money. One database write, for the backdated test copies only: see billFromStart.
+// jobs paying the education money -- nothing is written to the database behind the system's back.
 //
 // THE PRODUCT is the one Martin's own case used: "Elimu Cover (test figures)", ELIMUF-122432. Every plan here is the
 // same as his: an education target of TZS 5,000,000 over five years, paid ANNUALLY (so a five-year plan has five
@@ -38,7 +38,6 @@
 // Each scenario prints what it did and a line per promise: "ok" or "FAIL". The exit code is 1 if any promise failed.
 
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
 
 const API = process.env.API_URL ?? "http://localhost:8080";
 const PRODUCT_ID = process.env.ELIMU_PRODUCT_ID ?? "3a4b4724-f865-43a8-82bb-7f451cbca19c"; // ELIMUF-122432
@@ -135,34 +134,23 @@ async function plan(parentId, childId, startsOn, { ci = false } = {}) {
     { assessmentType: "MEDICAL", findings: "Standard risk, no adverse findings (scenario script)", riskScore: 10 });
   await api(T.underwriter, "POST", `/underwriting/cases/${opened.caseId}/decision`, { outcome: "ACCEPT", reason: "Elimu scenario script" });
   const policyNumber = await until("the policy to be issued", async () => (await mine()).find((p) => !before.has(p)), 60);
-  if (startsOn < yearsAgo(1)) await billFromStart(policyNumber, startsOn);
+  if (startsOn < yearsAgo(5)) await billedFromStart(policyNumber, startsOn);
   const terms = await api(T.finance, "GET", `/policies/${policyNumber}/education-terms`);
   console.log(`  policy ${policyNumber}, started ${startsOn}; premium ${tzs(terms.formulaPremium)} a year`);
   return policyNumber;
 }
 
 /**
- * THE ONE DATABASE WRITE, for the backdated test copies only. Billing starts a plan's premiums on the day it is ISSUED,
- * not on its start date, so a plan started eight years ago and issued today has a paying term already over and is
- * billed nothing. This moves that one plan's billing schedule back to its start date; billing's own roll-forward job
- * then raises the yearly premiums from there, and everything after (paying them, maturity, payouts) is the system's.
+ * A plan started years ago is billed from its START date, every premium it owed raised when it is issued (fixed
+ * 2026-12-18; billing used to start on the issue date, so such a plan was billed nothing and matured on one premium).
  */
-async function billFromStart(policyNumber, startsOn) {
-  if (!/^POL-[0-9A-F]{8}$/.test(policyNumber) || !/^\d{4}-\d{2}-\d{2}$/.test(startsOn)) throw new Error("bad policy/date");
-  const sql = `UPDATE billing.billing_schedule SET next_due_date = '${startsOn}', anchor_date = '${startsOn}'
-    WHERE policy_number = '${policyNumber}'
-      AND NOT EXISTS (SELECT 1 FROM billing.premium_invoice i WHERE i.policy_number = '${policyNumber}')`;
-  // The payout side keeps its own count of which premiums were due, also counted from the issue date: moved with it,
-  // so a maturity instalment is held until every premium before it is paid, as on a plan that really started then.
-  const tally = `UPDATE benefitpayout.premium_tally SET issue_date = '${startsOn}'
-    WHERE policy_number = '${policyNumber}' AND premiums_collected = 0`;
-  const psql = (q) => execFileSync("docker", ["exec", process.env.PG_CONTAINER ?? "infra-postgres-1", "psql", "-U",
-    "postgres", "-d", "lifeplatform", "-At", "-c", q], { encoding: "utf8" }).trim();
-  console.log(`  (test copy: billing and the premium count moved to start on ${startsOn}, not the issue date -- `
-    + `${psql(sql)}, ${psql(tally)})`);
-  // The plan matures the moment it is in force, which stops billing: so every yearly premium is billed first.
-  await until("billing to raise all five yearly premiums", async () =>
-    list(await api(T.finance, "GET", `/policies/${policyNumber}/invoices`)).length >= 5, 150);
+async function billedFromStart(policyNumber, startsOn) {
+  const invoices = await until("the back premiums to be billed", async () => {
+    const all = list(await api(T.finance, "GET", `/policies/${policyNumber}/invoices`));
+    return all.length ? all.sort((a, b) => a.dueDate.localeCompare(b.dueDate)) : null;
+  }, 30);
+  check(`billed from its start date: all five yearly premiums raised at issue, the first due ${startsOn}`,
+    invoices.length === 5 && invoices[0].dueDate === startsOn, invoices.map((i) => i.dueDate).join(", "));
 }
 
 /** Pays one invoice through the mock mobile-money rail, confirmed by a second finance person. */

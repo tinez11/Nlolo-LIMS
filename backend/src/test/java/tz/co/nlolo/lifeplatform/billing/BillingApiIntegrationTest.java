@@ -218,6 +218,15 @@ class BillingApiIntegrationTest {
             "db-migrations/payment/V23__balance_withdrawal_purpose.sql",
             "db-migrations/payment/V24__reversed_status.sql",
             "db-migrations/payment/V25__deposit_purpose.sql", "db-migrations/payment/V26__receipt_number.sql", "db-migrations/payment/V27__reinsurance_settlement_purpose.sql");
+        // The catch-all partition every real deployment has (pg_partman's create_parent makes it -- see
+        // _post-migration/configure-pg-partman.sql). Since premiums run from the commencement date (2026-12-18), a policy
+        // started in the past is billed for years V1/V2's yearly partitions do not cover.
+        try (Connection connection = java.sql.DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
+                 POSTGRES.getPassword());
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE IF NOT EXISTS billing.premium_invoice_default "
+                + "PARTITION OF billing.premium_invoice DEFAULT");
+        }
     }
 
     @AfterAll
@@ -401,6 +410,99 @@ class BillingApiIntegrationTest {
         assertThat(invoices).hasSize(6);
         assertThat(invoices).allSatisfy(i ->
             assertThat(i.getDueDate()).isBeforeOrEqualTo(LocalDate.now().plusMonths(6)));
+    }
+
+    /**
+     * Premiums run from the day cover starts, as cover, maturity and payouts already did (2026-12-18). A plan started
+     * three months back owes those three months: billed at issue, but given its grace from the issue date, so the
+     * customer is not in arrears the day the plan is written. Until this, billing ran from the issue date: the back
+     * months were never billed, and a plan started further back than its paying term was billed nothing at all.
+     */
+    @Test
+    void aPlanStartedInThePastIsBilledFromItsStartDate() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        Fixture fixture = buildFixture(tenantId, "BILL-BACK");
+        LocalDate today = LocalDate.now();
+        LocalDate start = today.minusMonths(3);
+        String policyNumber = issueStartingOn(tenantId, fixture, start, 24, null);
+
+        TenantContext.set(tenantId);
+        List<PremiumInvoice> invoices = premiumInvoiceRepository.findByPolicyNumberAndTenantIdOrderByDueDate(policyNumber, tenantId);
+        // The three back months plus the twelve ahead of the issue date: start .. start+14.
+        assertThat(invoices).hasSize(15);
+        assertThat(invoices.get(0).getDueDate()).isEqualTo(start);
+        assertThat(invoices.get(0).getCoversFrom()).isEqualTo(start);
+        assertThat(invoices.get(3).getDueDate()).isEqualTo(start.plusMonths(3));
+        int graceDays = productApi.getSnapshotByVersionId(fixture.productVersionId()).gracePeriodDays();
+        assertThat(invoices.subList(0, 3)).allSatisfy(back ->
+            assertThat(back.getGracePeriodEndsAt()).isEqualTo(today.plusDays(graceDays)));
+        assertThat(invoices.get(3).getGracePeriodEndsAt()).isEqualTo(start.plusMonths(3).plusDays(graceDays));
+
+        // The payout side counts which premiums were due from the same day.
+        assertThat(premiumsCountedFrom(policyNumber)).isEqualTo(start);
+    }
+
+    /**
+     * A plan starting next month: its first premium is still due now, to take the offer up before it expires, and
+     * pays for the first month of cover from the start date. The next falls a month after the start, not the issue.
+     */
+    @Test
+    void aPlanStartingInTheFuturePaysItsFirstPremiumNowForCoverFromItsStart() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        Fixture fixture = buildFixture(tenantId, "BILL-AHEAD");
+        LocalDate today = LocalDate.now();
+        LocalDate start = today.plusMonths(2);
+        String policyNumber = issueStartingOn(tenantId, fixture, start, 24, null);
+
+        TenantContext.set(tenantId);
+        List<PremiumInvoice> invoices = premiumInvoiceRepository.findByPolicyNumberAndTenantIdOrderByDueDate(policyNumber, tenantId);
+        assertThat(invoices.get(0).getDueDate()).isEqualTo(today);
+        assertThat(invoices.get(0).getCoversFrom()).isEqualTo(start);
+        assertThat(invoices.get(0).getCoversTo()).isEqualTo(start.plusMonths(1).minusDays(1));
+        assertThat(invoices.get(1).getDueDate()).isEqualTo(start.plusMonths(1));
+        assertThat(invoices.get(1).getCoversFrom()).isEqualTo(start.plusMonths(1));
+        assertThat(premiumsCountedFrom(policyNumber)).isEqualTo(start);
+    }
+
+    /**
+     * A migrated policy was in force and paid for elsewhere: the years before it arrived are not billed again.
+     * Its billing still starts on the day it was brought in.
+     */
+    @Test
+    void aMigratedPolicyIsNotBilledForTheYearsBeforeItArrived() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        Fixture fixture = buildFixture(tenantId, "BILL-MIGR");
+        LocalDate today = LocalDate.now();
+        String policyNumber = issueStartingOn(tenantId, fixture, today.minusYears(3), 120,
+            tz.co.nlolo.lifeplatform.policy.api.IssuanceBasis.MIGRATION);
+
+        TenantContext.set(tenantId);
+        List<PremiumInvoice> invoices = premiumInvoiceRepository.findByPolicyNumberAndTenantIdOrderByDueDate(policyNumber, tenantId);
+        assertThat(invoices).hasSize(12);
+        assertThat(invoices.get(0).getDueDate()).isEqualTo(today);
+        assertThat(premiumsCountedFrom(policyNumber)).isEqualTo(today);
+    }
+
+    /** A monthly policy starting on {@code start}, issued today; a null basis is ordinary new business. */
+    private String issueStartingOn(UUID tenantId, Fixture fixture, LocalDate start, int termMonths,
+                                   tz.co.nlolo.lifeplatform.policy.api.IssuanceBasis basis) {
+        TenantContext.set(tenantId);
+        PolicyApi.IssueRequest request = new PolicyApi.IssueRequest(fixture.applicantId(), fixture.productId(), fixture.productVersionId(),
+            new BigDecimal("1000000"), "TZS", new BigDecimal("40000.00"), "TZS", "MONTHLY", null, List.of(),
+            "Direct issuance test", start, termMonths, null, null, basis);
+        return policyApi.issuePolicy(UUID.randomUUID(), request, "test-staff").policyNumber();
+    }
+
+    /** The day benefitpayout counts premium due dates from (its tally's issue_date column). */
+    private LocalDate premiumsCountedFrom(String policyNumber) throws Exception {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement select = connection.prepareStatement(
+                 "SELECT issue_date FROM benefitpayout.premium_tally WHERE policy_number = ?")) {
+            select.setString(1, policyNumber);
+            try (var rs = select.executeQuery()) {
+                return rs.next() ? rs.getDate(1).toLocalDate() : null;
+            }
+        }
     }
 
     @Test

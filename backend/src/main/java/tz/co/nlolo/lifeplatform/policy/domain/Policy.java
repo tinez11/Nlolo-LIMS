@@ -646,6 +646,23 @@ public class Policy {
         return start.plusMonths(months);
     }
 
+    /**
+     * The day this contract's premiums run from: the day cover starts, as cover, maturity, payouts and
+     * {@link #premiumPayingUntil()} already counted (2026-12-18). Until then billing and the payout side's premium
+     * count ran from the ISSUE date, so a plan started three months back was never billed those months, and one
+     * started further back than its paying term was billed nothing and matured on a single premium.
+     *
+     * <p>The exception is a policy whose cover was already running when it was issued -- migrated, converted or
+     * reinstated ({@code IssuanceBasis.startsCoverImmediately}). Its earlier premiums were paid elsewhere or are the
+     * arrears just settled; billing those years again would charge the customer twice. It is billed from the day it
+     * was issued, as before.
+     */
+    public LocalDate premiumsFrom() {
+        boolean coverAlreadyRunning = issuanceBasis != null
+            && tz.co.nlolo.lifeplatform.policy.api.IssuanceBasis.valueOf(issuanceBasis).startsCoverImmediately();
+        return commencementDate != null && !coverAlreadyRunning ? commencementDate : issueDate;
+    }
+
     /** Whether {@link #expire()} would succeed on {@code today}. Asked first, for the reason {@link #canLapse()} gives. */
     public boolean canExpire(LocalDate today) {
         return maturityDate != null && !today.isBefore(maturityDate)

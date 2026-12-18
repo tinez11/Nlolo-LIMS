@@ -150,8 +150,13 @@ public class PolicyEventListener {
         String payingUntilRaw = (String) payload.get("premiumPayingUntil");
         LocalDate premiumPayingUntil = payingUntilRaw != null ? LocalDate.parse(payingUntilRaw) : null;
 
+        // The day premiums run from -- the day cover starts, not the issue date (2026-12-18). Absent on an event from
+        // before then, read as the issue date.
+        String premiumsFromRaw = (String) payload.get("premiumsFrom");
+        LocalDate premiumsFrom = premiumsFromRaw != null ? LocalDate.parse(premiumsFromRaw) : issueDate;
+
         billingApiImpl.generateScheduleForNewPolicy(TenantContext.get(), policyNumber, productVersionId,
-            issueDate, premiumAmount, premiumCurrency, premiumFrequency, premiumPayingUntil);
+            issueDate, premiumsFrom, premiumAmount, premiumCurrency, premiumFrequency, premiumPayingUntil);
     }
 
     private void handlePolicyEndorsed(Map<String, Object> payload) {
