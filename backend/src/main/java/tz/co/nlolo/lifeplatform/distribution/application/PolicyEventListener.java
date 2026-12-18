@@ -182,9 +182,18 @@ public class PolicyEventListener {
         // distribution ever reading policy -- which it may not, policy depending on distribution::api.
         UUID policyholderPartyId = (UUID) payload.get("policyholderPartyId");
 
+        // An education-formula plan's commission, as priced (2026-12-18): present only on such a plan.
+        @SuppressWarnings("unchecked")
+        Map<String, Object> formula = (Map<String, Object>) payload.get("educationCommission");
         if (policyProjectionRepository.findByTenantIdAndPolicyNumber(tenantId, policyNumber).isEmpty()) {
-            policyProjectionRepository.save(new PolicyProjection(tenantId, policyNumber, agentOfRecordId,
-                productId, premiumAmount, premiumCurrency, issueDate, policyholderPartyId));
+            PolicyProjection projection = new PolicyProjection(tenantId, policyNumber, agentOfRecordId,
+                productId, premiumAmount, premiumCurrency, issueDate, policyholderPartyId);
+            if (formula != null) {
+                Object commencement = payload.get("commencementDate");
+                projection.priceCommissionByFormula(commencement == null ? issueDate : LocalDate.parse((String) commencement),
+                    new BigDecimal((String) formula.get("firstYear")), new BigDecimal((String) formula.get("renewal")));
+            }
+            policyProjectionRepository.save(projection);
         }
 
         // A SINGLE-premium policy accrues nothing here, and this is the second half of a fact
@@ -207,6 +216,15 @@ public class PolicyEventListener {
 
         if (agentOfRecordId == null) {
             log.info("Policy {} was sold direct (no agentOfRecordId) -- no commission to accrue", policyNumber);
+            return;
+        }
+
+        // An education-formula plan pays its agent exactly what the premium priced on the first payment, and nothing
+        // to anyone above them (the user, 2026-12-18: the formula prices no override). No commission plan is read.
+        if (formula != null) {
+            BigDecimal firstYear = new BigDecimal((String) formula.get("firstYear"));
+            distributionApiImpl.accrueFormulaCommission(tenantId, agentOfRecordId, policyNumber, TierType.FIRST_YEAR,
+                firstYear, premiumCurrency, currentPeriod(), policyNumber, "system:policy.PolicyActivated");
             return;
         }
 

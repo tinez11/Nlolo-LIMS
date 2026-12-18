@@ -518,6 +518,18 @@ public class PolicyApiImpl implements PolicyApi {
         payload.put("groupScheme", groupScheme);
         // Every life the contract covers now -- what the expense allocation's in-force driver counts.
         payload.put("livesCovered", livesCovered(policy, groupScheme));
+        // An education-formula plan's commission (2026-12-18): what the formula priced on each payment, in the first 12
+        // months from commencement and after, so distribution pays the agent exactly that and reads no commission plan.
+        // Absent for every other policy, and for a plan issued before policy V49.
+        payload.put("commencementDate", policy.getCommencementDate() == null ? null
+            : policy.getCommencementDate().toString());
+        boolean formulaPlan = "EDUCATION_SAVINGS".equals(policy.getProductCategory())
+            && productApi.resolveEducationBasis(policy.getProductVersionId()).education();
+        (formulaPlan ? educationTerms.read(policyNumber) : java.util.Optional.<tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView>empty())
+            .filter(t -> t.commissionFirstYear() != null)
+            .ifPresent(t -> payload.put("educationCommission", Map.of(
+                "firstYear", t.commissionFirstYear().toPlainString(),
+                "renewal", t.commissionRenewal().toPlainString())));
         eventPublisher.publishEvent(DomainEventEnvelope.of("policy.PolicyActivated", tenantId, payload));
     }
 

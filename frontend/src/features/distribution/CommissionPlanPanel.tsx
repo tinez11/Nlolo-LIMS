@@ -3,7 +3,8 @@ import { Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { type FieldErrors, useFieldArray, useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
-import type { CommissionPlanView, ProductSummary } from '@/api/types';
+import type { CommissionPlanView, FormulaCommissionView, ProductSummary } from '@/api/types';
+import { getFormulaCommission } from '@/api/distribution';
 import { Field } from '@/components/Field';
 import { FormField } from '@/components/FormField';
 import { ProductChooser } from '@/components/ProductChooser';
@@ -68,6 +69,30 @@ export function CommissionPlanPanel({
     void loadProposedPlans();
   }, [loadProposedPlans]);
 
+  // An education-formula product (2026-12-18) pays what its premium priced: its own rates, and no plan to set.
+  const [formula, setFormula] = useState<{ productId: string; rates: FormulaCommissionView | null } | null>(null);
+  useEffect(() => {
+    if (!productId) return;
+    let live = true;
+    getFormulaCommission(productId).then(
+      (rates) => { if (live) setFormula({ productId, rates }); },
+      () => { if (live) setFormula({ productId, rates: null }); },
+    );
+    return () => { live = false; };
+  }, [productId]);
+  const formulaRates = formula?.productId === productId ? formula.rates : null;
+
+  if (productId && formulaRates) {
+    return (
+      <div className="p-4">
+        <FormField label="Product">
+          <ProductChooser products={products} value={productId} onChange={(id) => setProductId(id)} />
+        </FormField>
+        <FormulaRates rates={formulaRates} />
+      </div>
+    );
+  }
+
   return (
     <div className="p-4">
       <FormField label="Product">
@@ -106,6 +131,28 @@ export function CommissionPlanPanel({
           </dl>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * An education-formula product's commission: the rates its premium was priced with, paid on every payment. No plan
+ * or agent rate can change it, so none is offered.
+ */
+function FormulaRates({ rates }: { rates: FormulaCommissionView }) {
+  const pct = (n: number) => `${n}%`;
+  return (
+    <div className="mt-3 space-y-2">
+      <span className="text-xs font-medium text-muted-foreground">Set by the education formula</span>
+      <p className="text-xs text-muted-foreground">
+        The agent earns what the premium was priced with, on every payment. No plan or agent rate applies.
+      </p>
+      <dl>
+        <Field label="Savings, year 1" value={pct(rates.savingsFirstYearPercent)} />
+        <Field label="Savings, later" value={pct(rates.savingsRenewalPercent)} />
+        <Field label="Death cover, year 1" value={pct(rates.protectionFirstYearPercent)} />
+        <Field label="Death cover, later" value={pct(rates.protectionRenewalPercent)} />
+      </dl>
     </div>
   );
 }

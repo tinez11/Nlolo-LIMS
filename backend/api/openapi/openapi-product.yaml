@@ -2007,7 +2007,8 @@ components:
       additionalProperties: false
       required: [premium, annualPremium, totalContributions, savingsComponent, deathComponent, ptdComponent,
         ciComponent, otherCosts, originalSumAssured, maturityFund, immediateBenefit, instalmentAmount,
-        instalmentCount, totalMaturityPayments, additionalInterest, pvProfit, pvProfitMarginPercent]
+        instalmentCount, totalMaturityPayments, additionalInterest, pvProfit, pvProfitMarginPercent,
+        commissionFirstYear, commissionRenewal]
       properties:
         premium: { type: number, description: "Per payment" }
         annualPremium: { type: number }
@@ -2026,6 +2027,12 @@ components:
         additionalInterest: { type: number }
         pvProfit: { type: number }
         pvProfitMarginPercent: { type: number }
+        commissionFirstYear:
+          type: number
+          description: The agent's commission on each payment in the first 12 months (2026-12-18); 0 on a direct sale
+        commissionRenewal:
+          type: number
+          description: The agent's commission on each later payment; 0 on a direct sale
     VersionRatingView:
       description: The rating basis for one version, for actuarial and product review.
       type: object

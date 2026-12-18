@@ -719,6 +719,9 @@ public class BillingApiImpl implements BillingApi {
             collected.put("amount", Map.of("amount", invoice.getAmount().toPlainString(),
                 "currencyCode", invoice.getCurrency()));
             collected.put("collectedAt", Instant.now().toString());
+            // When this premium fell due (2026-12-18): an education-formula plan pays its agent the first-year
+            // commission on a premium due in the first 12 months from commencement, the renewal one after.
+            collected.put("dueDate", invoice.getDueDate().toString());
             // A credit-life file's invoice names its file (2026-10-30): distribution releases that file's commission,
             // held since acceptance, and books no renewal on it. Absent on every other invoice.
             if (invoice.getEnrolmentSubmissionId() != null) {

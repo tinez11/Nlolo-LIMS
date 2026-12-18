@@ -75,7 +75,8 @@ class EducationIssuanceIntegrationTest {
                 "db-migrations/underwriting/V25__education_choice.sql",
                 "db-migrations/policy/V46__education_terms.sql",
                 "db-migrations/policy/V47__education_event.sql",
-                "db-migrations/policy/V48__education_payout_phase.sql")).toArray(String[]::new));
+                "db-migrations/policy/V48__education_payout_phase.sql",
+                "db-migrations/policy/V49__education_commission.sql")).toArray(String[]::new));
     }
 
     private static final BigDecimal TARGET = new BigDecimal("100000000");
@@ -356,6 +357,9 @@ class EducationIssuanceIntegrationTest {
         assertThat(terms.instalmentAmount()).isNull();
         assertThat(terms.instalmentCount()).isZero();
         assertThat(terms.formulaPremium()).isEqualByComparingTo(direct.premium());
+        // A direct sale was priced with no commission, so it carries none (2026-12-18).
+        assertThat(terms.commissionFirstYear()).isZero();
+        assertThat(terms.commissionRenewal()).isZero();
 
         // Death and the chosen critical illness, each at 75% of the target; disability was not chosen, so not covered.
         Map<String, BigDecimal> covers = jdbc.queryForList(

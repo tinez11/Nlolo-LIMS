@@ -1193,7 +1193,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/EventEnvelopeMeta'
         - type: object
-          properties: { policyNumber: {type: string}, policyholderPartyId: {type: string, format: uuid}, productId: {type: string, format: uuid}, productVersionId: {type: string, format: uuid}, sumAssured: {type: object}, premium: {type: object}, premiumFrequency: {type: string}, issueDate: {type: string, format: date}, agentOfRecordId: {type: string, format: uuid, nullable: true}, activatedAt: {type: string, format: date}, portfolioCode: {type: string, nullable: true, description: 'IFRS 17 portfolio (2026-10-09). Reinsurance cedes nothing on SAV, DEP, PEN or DANN -- investment contracts.'}, productCategory: {type: string}, groupScheme: {type: boolean}, livesCovered: {type: integer} }
+          properties: { policyNumber: {type: string}, policyholderPartyId: {type: string, format: uuid}, productId: {type: string, format: uuid}, productVersionId: {type: string, format: uuid}, sumAssured: {type: object}, premium: {type: object}, premiumFrequency: {type: string}, issueDate: {type: string, format: date}, agentOfRecordId: {type: string, format: uuid, nullable: true}, activatedAt: {type: string, format: date}, portfolioCode: {type: string, nullable: true, description: 'IFRS 17 portfolio (2026-10-09). Reinsurance cedes nothing on SAV, DEP, PEN or DANN -- investment contracts.'}, productCategory: {type: string}, groupScheme: {type: boolean}, livesCovered: {type: integer}, commencementDate: {type: string, format: date, nullable: true}, educationCommission: {type: object, description: "An education-formula plan only (2026-12-18): firstYear and renewal, the commission priced on each payment in the first 12 months from commencement and after, as decimal strings."} }
     PolicyNotTakenUpPayload:
       description: >
         policyholderPartyId is load-bearing rather than convenient: communication is the consumer
@@ -1600,7 +1600,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/EventEnvelopeMeta'
         - type: object
-          properties: { invoiceId: {type: string, format: uuid}, policyNumber: {type: string}, policyholderPartyId: {type: string, format: uuid}, amount: {type: object}, collectedAt: {type: string, format: date-time}, payerRef: {type: string, description: "The number the money came from (2026-10-02). Absent for a field (cash) receipt, which has none; a fixed-term deposit is paid back to it by default."} }
+          properties: { invoiceId: {type: string, format: uuid}, policyNumber: {type: string}, policyholderPartyId: {type: string, format: uuid}, amount: {type: object}, collectedAt: {type: string, format: date-time}, dueDate: {type: string, format: date, description: "When the invoice fell due (2026-12-18)."}, payerRef: {type: string, description: "The number the money came from (2026-10-02). Absent for a field (cash) receipt, which has none; a fixed-term deposit is paid back to it by default."} }
     PremiumOverduePayload:
       allOf:
         - $ref: '#/components/schemas/EventEnvelopeMeta'

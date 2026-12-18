@@ -63,6 +63,10 @@ _Avoid_: maturity value, cash value
 The education fund paid as a fixed amount on set dates from the maturity date (an annuity certain), with interest on the part not yet paid out built into the amount. Each is an ordinary maturity payout.
 _Avoid_: annuity (unqualified), maturity instalment kind
 
+**Formula commission**:
+An education-formula plan's commission: the fixed amount on each payment that the premium was priced with, one for the first 12 months from commencement and one after. Paid to the selling agent alone; no commission plan or override applies.
+_Avoid_: commission plan (for this plan), override
+
 **In payment**:
 An education plan that has matured but still has instalments to pay. Reports keep it as money still owed until the last instalment is paid.
 _Avoid_: matured (when instalments remain)
