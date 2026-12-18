@@ -16,7 +16,7 @@ import { InlineError } from '@/components/InlineError';
 import { FUNERAL_ROLE_LABELS, type FuneralRoleName } from '@/features/products/funeralSchema';
 import { pricingBasis, type PricingBasis, type ProspectInputs } from './pricingBasis';
 import { quotationRequest } from './quotationRequest';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { QuoteState } from './pricingBasis';
 import type { EducationQuoteView } from '@/api/types';
 import { useEducationQuotation, type EducationQuotationInputs } from './useEducationQuotation';
@@ -730,11 +730,14 @@ function EducationQuotation({ inputs, report, onQuote }: {
   }
 
   const quote = quotation.quote;
-  const budget = inputs.choice?.mode === 'BUDGET';
+  const choice = inputs.choice;
+  const budget = choice?.mode === 'BUDGET';
   const each = PREMIUM_FREQUENCY_LABELS[inputs.frequency as keyof typeof PREMIUM_FREQUENCY_LABELS]?.toLowerCase() ?? '';
-  const grown = quote.maturityFund !== quote.originalSumAssured;
+  const years = Number(inputs.termMonths) / 12;
+  const termWords = `${years} ${years === 1 ? 'year' : 'years'}`;
+  const inflation = choice?.inflationPercent && choice.inflationPercent > 0 ? choice.inflationPercent : null;
   const instalments = quote.instalmentAmount !== null && quote.instalmentCount > 0;
-  const covers = ['death', inputs.choice?.ptd ? 'permanent disability' : null, inputs.choice?.ci ? 'critical illness' : null]
+  const covers = ['death', choice?.ptd ? 'permanent disability' : null, choice?.ci ? 'critical illness' : null]
     .filter(Boolean)
     .join(', ')
     .replace(/, ([^,]*)$/, ' or $1');
@@ -755,20 +758,63 @@ function EducationQuotation({ inputs, report, onQuote }: {
           caption={`For an education target of ${tzs(quote.originalSumAssured)}`}
         />
       )}
-      <div className="divide-y divide-border pb-2">
-        {grown && <Row label="Education money at the end of the term, with inflation protection" value={tzs(quote.maturityFund)} />}
+      {/*
+        The actuary's "Customer Quotation" in three parts, as the PDF prints it (the user, 2026-12-18: the screen said too
+        little to explain the plan to a customer). The five parts are the server's and add up to the premium.
+      */}
+      <EducationGroup title="What each payment is made of">
+        <Row label="Education savings" value={tzs(quote.savingsComponent)} />
+        <Row label="Life protection" value={tzs(quote.deathComponent)} />
+        {choice?.ptd && <Row label="Permanent disability protection" value={tzs(quote.ptdComponent)} />}
+        {choice?.ci && <Row label="Critical illness protection" value={tzs(quote.ciComponent)} />}
+        <Row label="Other costs" value={tzs(quote.otherCosts)} />
+        <Row label="Each year" value={tzs(quote.annualPremium)} />
+        <Row label={`Paid in over ${termWords}`} value={tzs(quote.totalContributions)} />
+      </EducationGroup>
+      <EducationGroup
+        title="Protection for the family"
+        note={`Only one such payment is made. The education money is still paid at the end of the term, to the beneficiary named on the policy if the parent has died.`}
+      >
+        <Row label={`Paid at once on ${covers}, and premiums stop`} value={tzs(quote.immediateBenefit)} />
+      </EducationGroup>
+      <EducationGroup
+        title="How the education money is paid"
+        note={[
+          inflation ? `With inflation protection of ${inflation}% a year, the education money grows while the payment stays the same to the last.` : null,
+          'The parts of each payment are a pricing breakdown, not a separate savings account.',
+        ].filter(Boolean).join(' ')}
+      >
         {instalments ? (
           <>
-            <Row label={`Paid as ${quote.instalmentCount} instalments of`} value={tzs(quote.instalmentAmount as number)} />
+            <Row label="Education money at the end of the term" value={tzs(quote.maturityFund)} />
+            <Row
+              label={['Paid as', String(quote.instalmentCount), INSTALMENT_WORD[choice?.instalmentFrequency ?? ''], 'instalments of']
+                .filter(Boolean).join(' ')}
+              value={tzs(quote.instalmentAmount as number)}
+            />
+            <Row label="Interest added to the instalments" value={tzs(quote.additionalInterest)} />
             <Row label="In all, with interest" value={tzs(quote.totalMaturityPayments)} />
           </>
         ) : (
-          !grown && <Row label="Paid at once at the end of the term" value={tzs(quote.maturityFund)} />
+          <Row label="Paid at once at the end of the term" value={tzs(quote.maturityFund)} />
         )}
-        <Row label={`Paid at once on ${covers}, and premiums stop`} value={tzs(quote.immediateBenefit)} />
-        <Row label="Paid in over the whole term" value={tzs(quote.totalContributions)} />
-      </div>
+      </EducationGroup>
     </>
+  );
+}
+
+const INSTALMENT_WORD: Record<string, string> = {
+  ANNUAL: 'yearly', SEMI_ANNUAL: 'half-yearly', QUARTERLY: 'quarterly', MONTHLY: 'monthly',
+};
+
+/** One part of the education quotation: a quiet label over its rows, and a plain note under them where one is owed. */
+function EducationGroup({ title, note, children }: { title: string; note?: string | undefined; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="border-t border-border pt-3 pb-2">
+      <p className="px-4 text-xs font-medium text-muted-foreground">{title}</p>
+      <div className="divide-y divide-border">{children}</div>
+      {note && <p className="px-4 pt-1 text-xs text-muted-foreground">{note}</p>}
+    </section>
   );
 }
 
