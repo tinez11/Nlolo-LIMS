@@ -36,6 +36,12 @@ export type PolicyView = PolicyComponents['schemas']['PolicyView'];
 export type CoveredLifeView = PolicyComponents['schemas']['CoveredLifeView'];
 export type IdentifyCoveredLife = PolicyComponents['schemas']['IdentifyCoveredLife'];
 export type FuneralTermsView = ProductComponents['schemas']['FuneralTerms'];
+/** Education formula cover (2026-12-17): a version's assumptions, a quote's inputs and figures, a case's options, a policy's terms. */
+export type EducationTermsView = ProductComponents['schemas']['EducationTerms'];
+export type EducationQuoteRequest = ProductComponents['schemas']['EducationQuoteRequest'];
+export type EducationQuoteView = ProductComponents['schemas']['EducationQuote'];
+export type EducationChoiceView = UnderwritingComponents['schemas']['EducationChoice'];
+export type PolicyEducationTermsView = PolicyComponents['schemas']['PolicyEducationTermsView'];
 export type ProductVersionSummaryView = ProductComponents['schemas']['ProductVersionSummaryView'];
 export type FuneralQuoteRequest = ProductComponents['schemas']['FuneralQuoteRequest'];
 export type FuneralQuoteView = ProductComponents['schemas']['FuneralQuote'];

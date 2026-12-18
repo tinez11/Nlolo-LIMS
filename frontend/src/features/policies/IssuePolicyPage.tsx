@@ -50,6 +50,7 @@ import { Input, Select } from '@/components/ui/input';
 import { InlineError } from '@/components/InlineError';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { UnsavedGuard } from '@/components/UnsavedGuard';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * `POST /policies/manual-issue` -- the staff exception path.
@@ -409,7 +410,7 @@ export function IssuePolicyPage() {
 
         <div className="grid grid-cols-[1fr_auto] gap-2">
           <FormField required label="Sum assured" error={errors.sumAssuredAmount?.message}>
-            <Input
+            <MoneyInput
               placeholder="2000000.00"
               {...register('sumAssuredAmount')}
             />
@@ -424,7 +425,7 @@ export function IssuePolicyPage() {
 
         <div className="grid grid-cols-[1fr_auto] gap-2">
           <FormField required label="Premium" error={errors.premiumAmount?.message}>
-            <Input
+            <MoneyInput
               placeholder="800.00"
               {...register('premiumAmount')}
             />

@@ -24,6 +24,7 @@ import { usePolicyStore } from '@/store/policyStore';
 import { blankDeduction, blankFreeLook, freeLookSchema, type FreeLookValues } from './freeLookForm';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { StaffName } from '@/components/StaffName';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * Free-look cancellation: the customer changed their mind, and the sale is undone from inception
@@ -187,7 +188,7 @@ function RequestForm({ policy }: { policy: PolicyView }) {
                 label="Amount"
                 error={form.formState.errors.deductions?.[index]?.amount?.message}
               >
-                <Input
+                <MoneyInput
                   {...form.register(`deductions.${index}.amount`)}
                   inputMode="decimal"
                   placeholder="8000.00"

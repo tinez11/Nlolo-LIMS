@@ -27,6 +27,7 @@ import { Input, Select } from '@/components/ui/input';
 import { InlineError } from '@/components/InlineError';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { describeRules, ruleValue, tierLabel } from './commissionRules';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * `GET /agents/{agentId}/commission-plan?productId=...` -- resolves the
@@ -234,7 +235,7 @@ function CreatePlanForm({ agentId, productId }: { agentId: string; productId: st
                 </>
               ) : (
                 <div className="mt-2 flex gap-2">
-                  <Input
+                  <MoneyInput
                     inputSize="sm" className="flex-1"
                     placeholder="5000.00"
                     {...register(`rules.${index}.flatAmount`)}

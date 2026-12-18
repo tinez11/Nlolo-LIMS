@@ -4,6 +4,7 @@ import { FormField } from '@/components/FormField';
 import { Input } from '@/components/ui/input';
 import { formatMoney } from '@/lib/money';
 import type { OpenCaseFormInput, OpenCaseFormValues } from './openCaseForm';
+import { MoneyInput } from '@/components/ui/money-input';
 
 const PERIODS_PER_YEAR: Record<string, number> = { MONTHLY: 12, QUARTERLY: 4, ANNUALLY: 1, SINGLE: 1 };
 
@@ -54,7 +55,7 @@ export function UnitLinkedChoiceFields({
       </div>
 
       <FormField required label={`Premium per payment (${currency})`} error={errors.ulPremium?.message}>
-        <Input inputMode="decimal" placeholder="100000.00" {...register('ulPremium')} />
+        <MoneyInput inputMode="decimal" placeholder="100000.00" {...register('ulPremium')} />
       </FormField>
       {frequency !== '' && !minimum && (
         <p role="alert" className="text-xs text-status-danger-fg">This product does not take {frequency} premiums</p>

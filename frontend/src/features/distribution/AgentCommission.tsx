@@ -28,6 +28,7 @@ import {
 } from './commissionView';
 import { PayoutDecision } from './PayoutDecision';
 import { PayoutForm } from './PayoutForm';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * What one agent has earned: headline totals, the months, and the lines of the chosen month with
@@ -296,7 +297,7 @@ function CorrectLine({ line, onDone, onCancel }: { line: CommissionAccrualView; 
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField required label="The right amount (TZS)">
-            <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="100000.00" />
+            <MoneyInput inputMode="decimal" value={amount} onValueChange={setAmount} placeholder="100000.00" />
           </FormField>
           <FormField required label="Why it is corrected">
             <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Rate typed as 500%, agreed 5%" />

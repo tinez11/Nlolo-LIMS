@@ -42,7 +42,7 @@ describe('PremiumGrid', () => {
     await user.click(screen.getByRole('button', { name: 'Fill the grid' }));
 
     expect(screen.getByLabelText('Main member: new band at ages')).toHaveValue('41');
-    expect(screen.getByLabelText('A Main member ages 18–40 yearly premium')).toHaveValue('100000');
-    expect(screen.getByLabelText('A Main member ages 41–100 yearly premium')).toHaveValue('150000');
+    expect(screen.getByLabelText('A Main member ages 18–40 yearly premium')).toHaveValue('100,000');
+    expect(screen.getByLabelText('A Main member ages 41–100 yearly premium')).toHaveValue('150,000');
   }, 20_000);
 });

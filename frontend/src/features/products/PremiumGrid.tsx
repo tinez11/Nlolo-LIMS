@@ -21,6 +21,7 @@ import {
 } from './funeralSchema';
 import type { PublishVersionFormInput, PublishVersionFormValues } from './publishVersionSchema';
 import { Tip } from '@/components/ui/tooltip';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * A funeral version's premium table as a grid (2026-10-08): the plans down the side, each priced role's age
@@ -127,7 +128,7 @@ export function PremiumGrid({ register, control, errors, setValue, getValues }: 
                       <td key={b.key} className={`p-1 ${k === 0 ? 'border-l border-border' : ''}`}>
                         {covered ? (
                           <>
-                            <Input inputSize="sm" inputMode="decimal" className="w-24"
+                            <MoneyInput inputSize="sm" inputMode="decimal" className="w-24"
                               aria-label={`${planLabel(plan.planCode, i)} ${FUNERAL_ROLE_LABELS[role]} ages ${b.from}–${b.to} yearly premium`}
                               aria-invalid={message ? true : undefined}
                               {...register(`funeralPlans.${i}.premiums.${b.key}`)} />

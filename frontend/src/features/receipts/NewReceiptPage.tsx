@@ -38,6 +38,7 @@ import {
   type PaysFor,
   type ReceiptFormValues,
 } from './receiptForm';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /** Invoices still owed: not paid, not waived. */
 const OPEN = new Set(['DUE', 'PARTIALLY_PAID', 'IN_GRACE', 'OVERDUE']);
@@ -472,7 +473,7 @@ export function NewReceiptPage({ realm = 'staff' }: { realm?: Realm } = {}) {
                   )
                 ) : (
                   <FormField required label={`Amount (${currency})`} hint={amountHint} error={errors.amount?.message}>
-                    <Input inputMode="decimal" {...register('amount')} />
+                    <MoneyInput inputMode="decimal" {...register('amount')} />
                   </FormField>
                 )}
               </>
@@ -483,7 +484,7 @@ export function NewReceiptPage({ realm = 'staff' }: { realm?: Realm } = {}) {
                 </FormField>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormField required label={`Amount (${currency})`} hint={amountHint} error={errors.amount?.message}>
-                    <Input inputMode="decimal" {...register('amount')} />
+                    <MoneyInput inputMode="decimal" {...register('amount')} />
                   </FormField>
                   <FormField required label="Received on" error={errors.receivedOn?.message}>
                     <Controller

@@ -69,6 +69,7 @@ import {
 } from './productKind';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { UnsavedGuard } from '@/components/UnsavedGuard';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /** An example shaped like the factor it belongs to. */
 const BAND_PLACEHOLDER: Record<(typeof RATING_FACTOR_TYPES)[number], string> = {
@@ -628,10 +629,10 @@ export function PublishVersionForm({
           {kind !== 'CREDIT_LIFE' && (
             <>
               <FormField label={`Minimum ${amount}`} error={errors.minSumAssured?.message}>
-                <Input inputMode="decimal" placeholder="500000.00" {...register('minSumAssured')} />
+                <MoneyInput inputMode="decimal" placeholder="500000.00" {...register('minSumAssured')} />
               </FormField>
               <FormField label={`Maximum ${amount}`} error={errors.maxSumAssured?.message}>
-                <Input inputMode="decimal" placeholder="300000000.00" {...register('maxSumAssured')} />
+                <MoneyInput inputMode="decimal" placeholder="300000000.00" {...register('maxSumAssured')} />
               </FormField>
             </>
           )}
@@ -820,7 +821,7 @@ export function PublishVersionForm({
                 {depositBands.fields.map((field, i) => (
                   <tr key={field.id}>
                     <td className="px-1 py-1">
-                      <Input inputSize="sm" inputMode="decimal" className="w-32 text-right" placeholder="500000"
+                      <MoneyInput inputSize="sm" inputMode="decimal" className="w-32 text-right" placeholder="500000"
                         aria-label={`Band ${i + 1} starts at`} {...register(`depositBands.${i}.minAmount`)} />
                     </td>
                     {depositTerms.fields.map((term, j) => (
@@ -881,7 +882,7 @@ export function PublishVersionForm({
           )}
           <FormField required label="Minimum balance after a withdrawal" hint="Enter 0 for no minimum."
             error={errors.minimumBalance?.message}>
-            <Input inputMode="decimal" {...register('minimumBalance')} />
+            <MoneyInput inputMode="decimal" {...register('minimumBalance')} />
           </FormField>
         </div>
       </Section>

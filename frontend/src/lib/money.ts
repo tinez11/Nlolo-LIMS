@@ -129,3 +129,28 @@ export function formatMoney(money: Money | null | undefined): string {
   if (!isValidAmount(amount)) return `${currencyCode} ${amount}`;
   return `${currencyCode} ${GROUPED_2DP.format(amount)}`;
 }
+
+const NUMBER_SHAPE = /^-?\d*(\.\d*)?$/;
+
+/** A typed amount without its thousands commas: `1,500,000.50` → `1500000.50`. */
+export function stripGrouping(shown: string): string {
+  return shown.replace(/,/g, '');
+}
+
+/**
+ * A typed amount with thousands commas, for showing in a money box: `1234567.5` →
+ * `1,234,567.5`. String work only, never a Number, for the reason at the top of this
+ * file. Only the whole part is grouped; the decimals stay as typed, so a half-typed
+ * `12.` is not rewritten under the cursor. Anything that is not a number shape (a stray
+ * letter) comes back without commas but otherwise unchanged, for validation to name.
+ */
+export function groupThousands(amount: string): string {
+  const plain = stripGrouping(amount);
+  if (plain === '' || !NUMBER_SHAPE.test(plain)) return plain;
+  const negative = plain.startsWith('-');
+  const unsigned = negative ? plain.slice(1) : plain;
+  const dot = unsigned.indexOf('.');
+  const whole = dot === -1 ? unsigned : unsigned.slice(0, dot);
+  const decimals = dot === -1 ? '' : unsigned.slice(dot);
+  return `${negative ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${decimals}`;
+}

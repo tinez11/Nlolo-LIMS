@@ -18,6 +18,8 @@ import { pricingBasis, type PricingBasis, type ProspectInputs } from './pricingB
 import { quotationRequest } from './quotationRequest';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { QuoteState } from './pricingBasis';
+import type { EducationQuoteView } from '@/api/types';
+import { useEducationQuotation, type EducationQuotationInputs } from './useEducationQuotation';
 
 /** Tells a listening screen where the server's answer stands, each time it moves. */
 function useReport(state: QuoteState, report: ((state: QuoteState) => void) | undefined) {
@@ -180,7 +182,16 @@ export function QuotationPreview({
   forCustomer = false,
   onResult,
   annuity,
+  education,
+  onEducationQuote,
 }: {
+  /**
+   * An education-formula plan (2026-12-17): its options, term, frequency, parent and commission basis. Present only for
+   * a version priced by the formula -- filed as an endowment, so the portfolio alone would send it to the rate table.
+   */
+  education?: EducationQuotationInputs | undefined;
+  /** Handed the education quote as it arrives, or null while there is none: the form opens the case at its target. */
+  onEducationQuote?: ((quote: EducationQuoteView | null) => void) | undefined;
   /**
    * Handed the server's answer as it arrives, or null while there is none (2026-10-23), so the calculator can draw it
    * over time and price alternatives beside it.
@@ -235,7 +246,7 @@ export function QuotationPreview({
       }
     | undefined;
 }) {
-  const basis: PricingBasis = pricingBasis(portfolioCode);
+  const basis: PricingBasis = education ? 'EDUCATION' : pricingBasis(portfolioCode);
   // Where the answer stands, kept here as well as told to the screen: the PDF is offered only on a priced quotation
   // (2026-10-22). It used to be offered on a refused one too, under "the figures above" when there were none.
   const [quoteState, setQuoteState] = useState<QuoteState>('incomplete');
@@ -255,9 +266,39 @@ export function QuotationPreview({
       subtitle={
         basis === 'SAVINGS'
           ? 'What this money would earn on the chosen product. Nothing is created by looking at it.'
-          : 'What this life would be charged on the chosen product. Nothing is created by looking at it.'
+          : basis === 'EDUCATION'
+            ? 'What this plan would cost and pay. Nothing is created by looking at it.'
+            : 'What this life would be charged on the chosen product. Nothing is created by looking at it.'
       }
     >
+      {basis === 'EDUCATION' && education && (
+        <EducationQuotation inputs={education} report={report} onQuote={onEducationQuote} />
+      )}
+
+      {/* The education quotation document (Step 5), on the agents' calculator only: the staff form prices from the
+          agent and life named on it, which the paper -- priced as the saved quotation and the case are -- may not. */}
+      {basis === 'EDUCATION' && education && forCustomer &&
+        (() => {
+          const request = quotationRequest('EDUCATION', {
+            inputs,
+            premiumPayingTermMonths,
+            commencementDate,
+            productVersionId,
+            applicantPartyId,
+            prospect,
+            education: education.choice,
+          });
+          return (
+            <DownloadQuotationButton
+              download={request && quoteState === 'quoted' ? () => downloadQuotation(request) : null}
+              fileName={`education-quotation-${productVersionId.slice(0, 8)}.pdf`}
+              {...(!applicantPartyId && prospect
+                ? { description: 'The figures above, for the prospect to take away and study.' }
+                : {})}
+            />
+          );
+        })()}
+
       {basis === 'PREMIUM' && (
         <PremiumQuotation
           inputs={inputs}
@@ -649,6 +690,84 @@ function FuneralQuotation({ inputs, report, rich = false, onResult }: {
         </table>
       </div>
     </div>
+    </>
+  );
+}
+
+/**
+ * An education plan priced by its formula (education formula cover, 2026-12-17). The headline is the answer to what was
+ * asked: the premium for a target, or the target a budget buys. Every figure is the server's; the actuary's present
+ * values and margin are not shown, because a customer is looking on.
+ */
+function EducationQuotation({ inputs, report, onQuote }: {
+  inputs: EducationQuotationInputs;
+  report?: ((state: QuoteState) => void) | undefined;
+  onQuote?: ((quote: EducationQuoteView | null) => void) | undefined;
+}) {
+  const quotation = useEducationQuotation(inputs);
+  useReport(quotation.state, report);
+  const answered = quotation.state === 'quoted' ? quotation.quote : null;
+  useEffect(() => {
+    onQuote?.(answered);
+  }, [answered, onQuote]);
+
+  if (quotation.state === 'incomplete') {
+    return (
+      <p className="px-4 pb-4 text-xs text-muted-foreground">
+        A quotation needs {quotation.missing.join(', ')}. Fill those in and it appears here.
+      </p>
+    );
+  }
+  if (quotation.state === 'loading') {
+    return <p className="px-4 pb-4 text-xs text-muted-foreground">Pricing…</p>;
+  }
+  if (quotation.state === 'refused') {
+    return (
+      <div className="px-4 pb-4">
+        <InlineError sticky error={quotation.error} lead="This plan cannot be priced as entered:" />
+      </div>
+    );
+  }
+
+  const quote = quotation.quote;
+  const budget = inputs.choice?.mode === 'BUDGET';
+  const each = PREMIUM_FREQUENCY_LABELS[inputs.frequency as keyof typeof PREMIUM_FREQUENCY_LABELS]?.toLowerCase() ?? '';
+  const grown = quote.maturityFund !== quote.originalSumAssured;
+  const instalments = quote.instalmentAmount !== null && quote.instalmentCount > 0;
+  const covers = ['death', inputs.choice?.ptd ? 'permanent disability' : null, inputs.choice?.ci ? 'critical illness' : null]
+    .filter(Boolean)
+    .join(', ')
+    .replace(/, ([^,]*)$/, ' or $1');
+  return (
+    <>
+      {budget ? (
+        <Headline
+          label="The education target this buys"
+          value={tzs(quote.originalSumAssured)}
+          valueLabel="Education target"
+          caption={`For ${tzs(quote.premium)} each ${each} payment`}
+        />
+      ) : (
+        <Headline
+          label={`Each ${each} payment`}
+          value={tzs(quote.premium)}
+          valueLabel="Premium"
+          caption={`For an education target of ${tzs(quote.originalSumAssured)}`}
+        />
+      )}
+      <div className="divide-y divide-border pb-2">
+        {grown && <Row label="Education money at the end of the term, with inflation protection" value={tzs(quote.maturityFund)} />}
+        {instalments ? (
+          <>
+            <Row label={`Paid as ${quote.instalmentCount} instalments of`} value={tzs(quote.instalmentAmount as number)} />
+            <Row label="In all, with interest" value={tzs(quote.totalMaturityPayments)} />
+          </>
+        ) : (
+          !grown && <Row label="Paid at once at the end of the term" value={tzs(quote.maturityFund)} />
+        )}
+        <Row label={`Paid at once on ${covers}, and premiums stop`} value={tzs(quote.immediateBenefit)} />
+        <Row label="Paid in over the whole term" value={tzs(quote.totalContributions)} />
+      </div>
     </>
   );
 }

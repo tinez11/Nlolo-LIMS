@@ -43,9 +43,8 @@ public class ClaimEventListener {
             if (!"DEATH".equals(p.get("claimType"))) {
                 return;
             }
-            api.cancelFuture((String) p.get("policyNumber"),
-                LocalDate.parse((String) p.get("dateOfEvent")),
-                "Death claim approved");
+            // An education plan keeps its maturity, for the beneficiary (Step 3); every other policy cancels what lay ahead.
+            api.onDeathClaimApproved((String) p.get("policyNumber"), LocalDate.parse((String) p.get("dateOfEvent")));
         });
     }
 }

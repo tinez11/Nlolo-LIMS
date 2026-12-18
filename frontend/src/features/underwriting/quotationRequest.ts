@@ -1,4 +1,5 @@
 import type { QuotationRequest } from '@/api/documents';
+import type { EducationChoiceView } from '@/api/types';
 import { normalisePhone } from '@/lib/patterns';
 import type { PricingBasis, ProspectInputs } from './pricingBasis';
 import type { FuneralDependantInput } from './useFuneralQuotation';
@@ -17,6 +18,8 @@ export interface QuotationForm {
     | undefined;
   /** A term account's rate (2026-10-21): it is quoted, and the proposal opened, at the rate the case names. */
   ratePercent?: string | undefined;
+  /** An education plan's options (2026-12-17): the saved quotation carries them into the proposal. */
+  education?: EducationChoiceView | null | undefined;
 }
 
 /**
@@ -74,6 +77,20 @@ export function quotationRequest(basis: PricingBasis, form: QuotationForm): Quot
           student: d.student,
         })),
       ],
+    };
+  }
+
+  // An education plan (2026-12-17): the options, the term and the frequency -- never a sum assured, which is the
+  // target the options price and is set by the server from its own quote.
+  if (basis === 'EDUCATION') {
+    const term = Number(inputs.policyTermMonths);
+    if (!form.education || !(form.education.amount > 0) || !inputs.frequency) return null;
+    if (!Number.isInteger(term) || term <= 0 || term % 12 !== 0) return null;
+    return {
+      ...base,
+      frequency: inputs.frequency,
+      policyTermMonths: term,
+      education: form.education,
     };
   }
 

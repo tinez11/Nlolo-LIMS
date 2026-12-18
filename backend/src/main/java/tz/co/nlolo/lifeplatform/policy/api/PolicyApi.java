@@ -574,6 +574,34 @@ public interface PolicyApi {
     void recordCoveredLives(String policyNumber, tz.co.nlolo.lifeplatform.underwriting.api.FuneralApplication application,
                             String recordedBy);
 
+    /**
+     * Education formula cover, Step 2: keep a newly issued education policy's terms -- the options it was accepted on,
+     * the commission basis and the formula's figures -- and remove the cover rows of riders the customer did not
+     * choose. Called by issuance, in its transaction, straight after issuePolicy.
+     *
+     * @throws InvalidPolicyStateException if the policy is not an education-formula plan or already has its terms
+     */
+    void recordEducationTerms(String policyNumber, PolicyEducationTermsView terms, String recordedBy);
+
+    /**
+     * Education formula cover, Step 4: how many instalments are still to pay on a matured plan paid in instalments, as
+     * the payout module counts them after each is paid. Publishes {@code policy.EducationInstalmentPaid} when the count
+     * changes and, at zero, {@code policy.EducationPayoutsEnded} -- the plan is finished then, not at its maturity.
+     * Idempotent; nothing for any other policy.
+     */
+    void recordEducationPayoutsRemaining(String policyNumber, int remaining, LocalDate asOf);
+
+    /**
+     * Education formula cover, Step 4: the parent died during the instalment years -- after maturity, when no claim is
+     * possible. Every unpaid instalment then goes to the beneficiary ({@code policy.EducationParentDied}).
+     *
+     * @throws InvalidPolicyStateException unless a matured education plan paid in instalments has instalments to pay
+     */
+    PolicyEducationTermsView recordEducationParentDeath(String policyNumber, LocalDate dateOfDeath, String recordedBy);
+
+    /** An education-formula policy's terms; empty for every other policy. */
+    java.util.Optional<PolicyEducationTermsView> educationTerms(String policyNumber);
+
     /** A funeral policy's lives, main member first; empty for every other policy -- asked of product first. */
     List<CoveredLifeView> coveredLives(String policyNumber);
 

@@ -13,6 +13,10 @@ import tz.co.nlolo.lifeplatform.omnichannel.domain.CustomerDocument.Field;
 import tz.co.nlolo.lifeplatform.omnichannel.domain.CustomerDocument.Kind;
 import tz.co.nlolo.lifeplatform.party.api.PartyApi;
 import tz.co.nlolo.lifeplatform.party.api.PartyDetailView;
+import tz.co.nlolo.lifeplatform.product.api.EducationBasis;
+import tz.co.nlolo.lifeplatform.product.api.EducationQuote;
+import tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput;
+import tz.co.nlolo.lifeplatform.product.api.EducationQuoteRefusedException;
 import tz.co.nlolo.lifeplatform.product.api.FuneralLifeInput;
 import tz.co.nlolo.lifeplatform.product.api.FuneralQuote;
 import tz.co.nlolo.lifeplatform.product.api.FuneralPlan;
@@ -29,9 +33,12 @@ import tz.co.nlolo.lifeplatform.product.api.ProductApi;
 import tz.co.nlolo.lifeplatform.product.api.ProductSummaryView;
 import tz.co.nlolo.lifeplatform.product.api.Sex;
 import tz.co.nlolo.lifeplatform.product.api.SmokerStatus;
+import tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice;
+import tz.co.nlolo.lifeplatform.underwriting.api.UnderwritingApi;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.Period;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -81,12 +88,16 @@ public class QuotationDocuments {
     /** The schedule issuance would store, previewed for a prospect's "what you get at the end". */
     private final BenefitPayoutApi benefitPayoutApi;
 
+    /** An education quotation's commission basis, on the rule its case is priced by. */
+    private final UnderwritingApi underwritingApi;
+
     public QuotationDocuments(ProductApi productApi, PartyApi partyApi, AccumulationApi accumulationApi,
-                              BenefitPayoutApi benefitPayoutApi) {
+                              BenefitPayoutApi benefitPayoutApi, UnderwritingApi underwritingApi) {
         this.productApi = productApi;
         this.partyApi = partyApi;
         this.accumulationApi = accumulationApi;
         this.benefitPayoutApi = benefitPayoutApi;
+        this.underwritingApi = underwritingApi;
     }
 
     /**
@@ -102,9 +113,22 @@ public class QuotationDocuments {
                           List<FuneralLifeInput> funeralLives, Prospect prospect, Preparer preparedBy,
                           /* A term account's rate, % a year (2026-10-21): it is quoted at the rate the case will
                              name, so the rate is an input like the term. Null for every other product. */
-                          BigDecimal ratePercent) {
+                          BigDecimal ratePercent,
+                          /* An education-formula plan's options (education formula cover, Step 2). The term and the
+                             frequency are the request's own. Null for every other product. */
+                          EducationChoice education) {
         public Request {
             funeralLives = funeralLives != null ? List.copyOf(funeralLives) : List.of();
+        }
+
+        /** Every product but an education-formula plan. */
+        public Request(UUID productId, UUID productVersionId, UUID applicantPartyId, BigDecimal sumAssured,
+                       String currency, String frequency, Integer policyTermMonths, Integer premiumPayingTermMonths,
+                       LocalDate commencement, String funeralPlanCode, List<FuneralLifeInput> funeralLives,
+                       Prospect prospect, Preparer preparedBy, BigDecimal ratePercent) {
+            this(productId, productVersionId, applicantPartyId, sumAssured, currency, frequency, policyTermMonths,
+                premiumPayingTermMonths, commencement, funeralPlanCode, funeralLives, prospect, preparedBy, ratePercent,
+                null);
         }
 
         /** Every product but a term account, which names no rate. */
@@ -163,6 +187,15 @@ public class QuotationDocuments {
 
     @Transactional(readOnly = true)
     public CustomerDocument quotation(Request in) {
+        return quotation(in, null);
+    }
+
+    /**
+     * As {@link #quotation(Request)}, priced on the commission basis the quoting agent's own party gives (null: none) --
+     * an education plan's, so the paper is priced as the saved quotation and the case are (education formula, Step 5).
+     */
+    @Transactional(readOnly = true)
+    public CustomerDocument quotation(Request in, UUID quotingAgentPartyId) {
         ProductSummaryView product = productApi.getProduct(in.productId());
         if ((in.applicantPartyId() == null) == (in.prospect() == null)) {
             throw new CustomerRequestRefusedException("A quotation is for a registered applicant or for a prospect: name one");
@@ -173,6 +206,10 @@ public class QuotationDocuments {
         String currency = in.currency() == null || in.currency().isBlank() ? product.defaultCurrency() : in.currency();
         PortfolioCode portfolio = product.portfolioCode();
 
+        // Before the portfolio: an education plan is filed END, which would fall to the rate table's quotation.
+        if (isEducation(in.productVersionId())) {
+            return education(in, product, applicant, currency, asOf, quotingAgentPartyId);
+        }
         if (portfolio == PortfolioCode.FUN) return funeral(in, product, applicant, currency, asOf);
         if (SAVINGS.contains(portfolio)) return savings(in, product, applicant, currency, asOf);
         if (PREMIUM_RATED.contains(portfolio)) return premium(in, product, applicant, currency, asOf);
@@ -195,7 +232,7 @@ public class QuotationDocuments {
      * quotation a customer can agree to must be one a proposal can be opened from.
      */
     @Transactional(readOnly = true)
-    public Priced price(Request in) {
+    public Priced price(Request in, UUID quotingAgentPartyId) {
         ProductSummaryView product = productApi.getProduct(in.productId());
         if ((in.applicantPartyId() == null) == (in.prospect() == null)) {
             throw new CustomerRequestRefusedException("A quotation is for a registered applicant or for a prospect: name one");
@@ -206,6 +243,12 @@ public class QuotationDocuments {
         String currency = in.currency() == null || in.currency().isBlank() ? product.defaultCurrency() : in.currency();
         PortfolioCode portfolio = product.portfolioCode();
 
+        // Before the portfolio, as in quotation(): an education plan is filed END but priced by its formula. The
+        // proposal opens at the target the quote shows -- in budget mode, the target the budget buys.
+        if (isEducation(in.productVersionId())) {
+            EducationQuote quote = educationQuote(in, applicant, asOf, quotingAgentPartyId);
+            return new Priced(in.productVersionId(), quote, quote.originalSumAssured(), currency);
+        }
         if (portfolio == PortfolioCode.FUN) {
             FuneralQuote quote = funeralQuote(in, asOf);
             BigDecimal main = quote.lines().stream().filter(l -> l.role() == tz.co.nlolo.lifeplatform.product.api.FuneralRole.MAIN_MEMBER)
@@ -241,6 +284,63 @@ public class QuotationDocuments {
             // UNKNOWN is a real row in the rate table; null means nobody asked, and the table prices it the same way.
             applicant.smokerStatus() == null ? SmokerStatus.UNKNOWN : applicant.smokerStatus(),
             applicant.occupationClass(), PremiumFrequency.valueOf(in.frequency()), asOf, in.policyTermMonths()));
+    }
+
+    private boolean isEducation(UUID productVersionId) {
+        EducationBasis basis = productApi.resolveEducationBasis(productVersionId);
+        return basis != null && basis.education();
+    }
+
+    /**
+     * An education plan's quote, on the rules its case will be priced by (underwriting's EducationChoices): whole years,
+     * paid for the whole term, the parent's age when cover starts.
+     */
+    private EducationQuote educationQuote(Request in, Proposer applicant, LocalDate asOf, UUID quotingAgentPartyId) {
+        EducationChoice choice = in.education();
+        if (choice == null || choice.mode() == null || choice.amount() == null || choice.payout() == null) {
+            throw new CustomerRequestRefusedException(
+                "An education quotation needs the options: target or budget, the amount, and how it is paid out");
+        }
+        Integer months = in.policyTermMonths();
+        if (months == null || months % 12 != 0) {
+            throw new CustomerRequestRefusedException("An education plan runs whole years: give the term as 12, 24 … 240"
+                + " months, not " + (months == null ? "nothing" : months));
+        }
+        if (in.premiumPayingTermMonths() != null && !in.premiumPayingTermMonths().equals(months)) {
+            throw new CustomerRequestRefusedException("An education plan is paid for its whole term: leave the"
+                + " premium-paying term empty or make it " + months + " months, not " + in.premiumPayingTermMonths());
+        }
+        if (applicant.dateOfBirth() == null) {
+            throw new CustomerRequestRefusedException(applicant.prospect()
+                ? "An education quotation needs the parent's date of birth"
+                : "An education quotation needs the parent's date of birth on their record");
+        }
+        PremiumFrequency frequency;
+        try {
+            frequency = in.frequency() == null ? null : PremiumFrequency.valueOf(in.frequency());
+        } catch (IllegalArgumentException e) {
+            frequency = null;
+        }
+        EducationChoice c = choice.normalised();
+        try {
+            return productApi.quoteEducation(in.productVersionId(), new EducationQuoteInput(c.mode(), c.amount(),
+                    months / 12, frequency, educationChannel(in, quotingAgentPartyId), c.ptd(), c.ci(), c.inflationPercent(),
+                    c.payout(), c.instalmentYears(), c.instalmentFrequency()),
+                Period.between(applicant.dateOfBirth(), asOf).getYears());
+        } catch (EducationQuoteRefusedException e) {
+            throw new CustomerRequestRefusedException(e.getMessage());
+        }
+    }
+
+    /**
+     * The commission basis the case will price on, so the quote and the proposal agree: a registered client's own
+     * registering agent; for a prospect, the quoting agent's party -- what registration will record on the client.
+     * An agent whose token names no party registers clients with no agent, and the policy then pays no commission.
+     */
+    private EducationQuoteInput.Channel educationChannel(Request in, UUID quotingAgentPartyId) {
+        UUID registrar = in.applicantPartyId() != null
+            ? partyApi.getPartyDetail(in.applicantPartyId()).registeredByPartyId() : quotingAgentPartyId;
+        return underwritingApi.educationChannelForRegistrar(registrar);
     }
 
     private FuneralQuote funeralQuote(Request in, LocalDate asOf) {
@@ -312,6 +412,89 @@ public class QuotationDocuments {
 
         return new CustomerDocument(ISSUER, "Premium quotation", header(applicant, product, extra), columns, rows,
             totals, signOff(applicant, notes), false);
+    }
+
+    /**
+     * An education plan's quotation (education formula cover, Step 5): the actuary's "Customer Quotation" sheet in this
+     * document's own layout -- what each payment is made of, what is paid at once if the parent dies or (where chosen)
+     * is disabled or critically ill, and how the education money is paid. Priced by the same rules and commission basis
+     * as the saved quotation and the case; the actuary's present values and margin are never printed.
+     */
+    private CustomerDocument education(Request in, ProductSummaryView product, Proposer applicant, String currency,
+                                       LocalDate asOf, UUID quotingAgentPartyId) {
+        EducationQuote quote = educationQuote(in, applicant, asOf, quotingAgentPartyId);
+        EducationChoice choice = in.education().normalised();
+        LocalDate maturity = asOf.plusMonths(in.policyTermMonths());
+
+        List<Field> extra = new ArrayList<>();
+        extra.add(new Field("Age at entry", String.valueOf(java.time.Period.between(applicant.dateOfBirth(), asOf).getYears())));
+        extra.add(new Field("Policy term", term(in.policyTermMonths())));
+        extra.add(new Field("Paid", frequency(in.frequency())));
+        extra.add(new Field("Cover from", DMY.format(asOf)));
+
+        List<Column> columns = List.of(new Column("Item", Kind.TEXT, 3.4f), new Column("Amount (" + currency + ")", Kind.MONEY, 1.4f));
+        List<List<Object>> rows = new ArrayList<>();
+        // What each payment is made of -- the sheet's "What you pay".
+        rows.add(java.util.Arrays.asList("Each payment: education savings", quote.savingsComponent()));
+        rows.add(java.util.Arrays.asList("Each payment: life protection", quote.deathComponent()));
+        if (choice.ptd()) rows.add(java.util.Arrays.asList("Each payment: permanent disability protection", quote.ptdComponent()));
+        if (choice.ci()) rows.add(java.util.Arrays.asList("Each payment: critical illness protection", quote.ciComponent()));
+        rows.add(java.util.Arrays.asList("Each payment: other costs", quote.otherCosts()));
+        // What is paid at once -- one benefit, whichever event comes first.
+        String events = choice.ptd() && choice.ci() ? "death, permanent disability or critical illness"
+            : choice.ptd() ? "death or permanent disability" : choice.ci() ? "death or critical illness" : "death";
+        rows.add(java.util.Arrays.asList("Paid at once on " + events + ", and premiums stop", quote.immediateBenefit()));
+        // How the education money is paid -- the sheet's "How you receive your education money".
+        boolean instalments = quote.instalmentAmount() != null && quote.instalmentCount() > 0;
+        if (instalments) {
+            rows.add(java.util.Arrays.asList("Education money: " + quote.instalmentCount() + " "
+                + instalmentWord(choice.instalmentFrequency()) + " instalments from " + DMY.format(maturity) + ", each",
+                quote.instalmentAmount()));
+            rows.add(java.util.Arrays.asList("Education money in all, with interest", quote.totalMaturityPayments()));
+        } else {
+            rows.add(java.util.Arrays.asList("Education money at the end of the term, on " + DMY.format(maturity),
+                quote.maturityFund()));
+        }
+
+        List<Field> totals = new ArrayList<>();
+        totals.add(new Field("Premium", money(quote.premium(), currency) + " " + frequency(in.frequency())));
+        totals.add(new Field("Annual equivalent", money(quote.annualPremium(), currency)));
+        totals.add(new Field("Paid in over " + term(in.policyTermMonths()), money(quote.totalContributions(), currency)));
+        totals.add(new Field("Education money at maturity", money(quote.maturityFund(), currency)));
+
+        List<String> notes = new ArrayList<>();
+        notes.add("If " + applicant.name() + " dies" + (choice.ptd() || choice.ci() ? " or a chosen cover applies" : "")
+            + ", the amount above is paid at once and premiums stop. Only one such payment is made. The education money"
+            + " is still paid at the end of the term, to the beneficiary named on the policy if " + applicant.name()
+            + " has died.");
+        BigDecimal inflation = choice.inflationPercent() == null ? BigDecimal.ZERO : choice.inflationPercent();
+        if (inflation.signum() > 0) {
+            notes.add("With inflation protection of " + inflation.stripTrailingZeros().toPlainString() + "% a year, the"
+                + " education money grows to " + money(quote.maturityFund(), currency) + " while the payment stays the"
+                + " same to the last.");
+        }
+        if (instalments) {
+            BigDecimal rate = productApi.resolveEducationBasis(in.productVersionId()).annuityCreditingRatePercent();
+            notes.add("The instalments include interest of " + rate.stripTrailingZeros().toPlainString() + "% a year on"
+                + " the part not yet paid out (" + money(quote.additionalInterest(), currency) + " in all).");
+        }
+        notes.add("The parts of each payment are a pricing breakdown, not a separate savings account.");
+        if (applicant.prospect()) {
+            notes.addAll(prospectNotes(productApi.resolvePayoutPlan(in.productVersionId()).terms()));
+        }
+        return new CustomerDocument(ISSUER, "Education quotation", header(applicant, product, extra), columns, rows,
+            totals, signOff(applicant, notes), false);
+    }
+
+    /** How often an instalment is paid, as a word for the line: yearly, half-yearly, quarterly, monthly. */
+    private static String instalmentWord(tz.co.nlolo.lifeplatform.product.api.PayoutFrequency frequency) {
+        if (frequency == null) return "";
+        return switch (frequency) {
+            case ANNUAL -> "yearly";
+            case SEMI_ANNUAL -> "half-yearly";
+            case QUARTERLY -> "quarterly";
+            case MONTHLY -> "monthly";
+        };
     }
 
     /**

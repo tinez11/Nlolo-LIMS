@@ -294,6 +294,14 @@ public class CustomerProducts {
         }
         LocalDate today = LocalDate.now(DAR);
         UUID versionId = productApi.getActiveSnapshot(request.productId(), today).productVersionId();
+        // An education-formula plan (education formula cover, Step 2) is proposed with the customer's options -- target
+        // or budget, riders, inflation, how it is paid -- which this page does not collect yet (Step 2c). Its case
+        // would open with no choice and could never be accepted, so it is refused here, not left to the adviser path.
+        tz.co.nlolo.lifeplatform.product.api.EducationBasis education = productApi.resolveEducationBasis(versionId);
+        if (education != null && education.education()) {
+            throw new CustomerRequestRefusedException("This education plan is sold through an agent or our office for"
+                + " now. Ask us and we will contact you.");
+        }
         // An adviser prices what is not offered here, and asks the health questions then.
         String kind = toView(listing, today).online() ? kindOf(listing.category(), versionId) : "ADVISER";
         List<BeneficiaryNomination> beneficiaries = nominations(request.beneficiaries());

@@ -57,6 +57,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static tz.co.nlolo.lifeplatform.ProductFilingFixture.ANY_FILING;
 import static tz.co.nlolo.lifeplatform.annuity.AnnuityTestFixtures.asTenant;
@@ -87,7 +88,9 @@ class AgentQuotationFlowIntegrationTest {
     static void applyMigrations() throws Exception {
         MigrationTestSupport.applyMigration(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(),
             Stream.concat(Stream.of(FuneralTestMigrations.ALL),
-                Stream.of("db-migrations/underwriting/V22__accepted_quotation.sql")).toArray(String[]::new));
+                Stream.of("db-migrations/underwriting/V22__accepted_quotation.sql",
+                    "db-migrations/product/V36__education_terms.sql",
+                    "db-migrations/underwriting/V25__education_choice.sql")).toArray(String[]::new));
     }
 
     private static final UUID TENANT = UUID.randomUUID();
@@ -323,6 +326,62 @@ class AgentQuotationFlowIntegrationTest {
         assertThat(application.dependants()).extracting(l -> l.fullName()).contains("Asha", "Neema", "Baraka", "Zawadi");
         UnderwritingCaseView opened = asTenant(TENANT, () -> underwritingApi.getCase(caseId));
         assertThat(opened.sumAssuredAmount()).isEqualByComparingTo("2000000");
+    }
+
+    /**
+     * Education formula cover, Step 2: an agent's education quotation is priced by the formula, saved with the options,
+     * and becomes a proposal opened at the target the quote showed -- in budget mode, the target the budget buys --
+     * with the options recorded and the case's own quote the saved one. The quote takes the commission basis the case
+     * will: this agent's token names no party, so its clients are registered with no agent and both are direct. The
+     * paper is not available yet.
+     */
+    @Test
+    void anEducationQuotationBecomesAProposalAtTheTargetItShowed() throws Exception {
+        UUID[] product = asTenant(TENANT, () -> tz.co.nlolo.lifeplatform.underwriting.EducationTestFixtures.publish(
+            productApi, tz.co.nlolo.lifeplatform.product.api.EducationBasis.bumacoSample()));
+        LocalDate born = TODAY.minusYears(30).minusDays(30);
+        java.util.function.Function<String, String> quote = options -> "{\"productId\":\"" + product[0]
+            + "\",\"productVersionId\":\"" + product[1] + "\",\"prospect\":{\"fullName\":\"Mzazi Elimu\",\"dateOfBirth\":\""
+            + born + "\"},\"currency\":\"TZS\",\"frequency\":\"MONTHLY\",\"policyTermMonths\":60,\"education\":" + options
+            + "}";
+
+        // The workbook's figures: a 100,000,000 target, five years, monthly, direct, paid as a lump sum.
+        JsonNode target = json(confirm("agent-a", quote.apply(
+                "{\"mode\":\"TARGET\",\"amount\":100000000,\"ptd\":false,\"ci\":false,\"payout\":\"LUMP_SUM\"}"))
+            .andExpect(status().isCreated()));
+        assertThat(target.path("quoted").path("quote").path("premium").decimalValue()).isEqualByComparingTo("1514453.23");
+        assertThat(target.path("quoted").path("sumAssured").decimalValue()).isEqualByComparingTo("100000000");
+
+        // A budget of 500,000 a month buys a target, and the proposal is opened at it.
+        JsonNode budget = json(confirm("agent-a", quote.apply(
+                "{\"mode\":\"BUDGET\",\"amount\":500000,\"ptd\":false,\"ci\":false,\"payout\":\"LUMP_SUM\"}"))
+            .andExpect(status().isCreated()));
+        java.math.BigDecimal bought = budget.path("quoted").path("sumAssured").decimalValue();
+        assertThat(bought).isEqualByComparingTo(budget.path("quoted").path("quote").path("originalSumAssured").decimalValue());
+        assertThat(bought).isEqualByComparingTo("32829923.64");
+
+        UUID client = asTenant(TENANT, () -> partyApi.registerIndividual("Mzazi Elimu", born, "+255713099077", null,
+            "agent-a").partyId());
+        JsonNode submitted = json(mvc.perform(post("/agent-quotations/" + budget.path("quotationId").asText()
+                    + "/proposal").with(agent("agent-a"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"applicantPartyId\":\"" + client + "\"}"))
+            .andExpect(status().isCreated()));
+        UUID caseId = UUID.fromString(submitted.path("caseId").asText());
+        UnderwritingCaseView opened = asTenant(TENANT, () -> underwritingApi.getCase(caseId));
+        assertThat(opened.sumAssuredAmount()).isEqualByComparingTo(bought);
+        assertThat(opened.requestedTermMonths()).isEqualTo(60);
+        var recorded = asTenant(TENANT, () -> underwritingApi.educationChoice(caseId)).orElseThrow();
+        assertThat(recorded.mode()).isEqualTo(tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Mode.BUDGET);
+        assertThat(recorded.amount()).isEqualByComparingTo("500000");
+        assertThat(asTenant(TENANT, () -> underwritingApi.educationQuote(caseId)).orElseThrow().premium())
+            .isEqualByComparingTo(budget.path("quoted").path("quote").path("premium").decimalValue());
+
+        // The paper (Step 5): the education quotation itself, never the rate table's.
+        mvc.perform(post("/quotations/pdf").with(agent("agent-a")).contentType(MediaType.APPLICATION_JSON)
+                .content(quote.apply("{\"mode\":\"TARGET\",\"amount\":100000000,\"ptd\":false,\"ci\":false,"
+                    + "\"payout\":\"LUMP_SUM\"}")))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType(MediaType.APPLICATION_PDF));
     }
 
     /** Only what reached the underwriter remains: the end-of-day sweep removes the rest and keeps the submitted. */

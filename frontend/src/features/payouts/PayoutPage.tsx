@@ -133,7 +133,8 @@ export function PayoutPage() {
             {/* A maturity repays the policy's loans first (2026-11-07, E7). */}
             {payout.kind === 'MATURITY' && <LoanRepaidField payout="MATURITY" payoutRef={payout.instalmentId} />}
             {payout.statusReason && <Field label="Why" value={payout.statusReason} />}
-            <Field label="Payee" value={payout.payeeRef ?? '—'} />
+            <Field label="Payee" value={payout.payeeRef ?? '—'}
+              {...(payout.paysBeneficiary ? { note: 'The beneficiary named on the policy: the parent has died' } : {})} />
             <Field label="Reviewed by" value={<StaffName subject={payout.reviewedBy} />} />
             <Field label="Approved by" value={<StaffName subject={payout.approvedBy} />} />
             <Field label="Payment attempts" value={payout.attempts} />
@@ -191,8 +192,11 @@ function ReviewAction({ payout }: { payout: PayoutInstalmentView }) {
   });
 
   // The client's number on record, offered first (finding 36, 2026-11-12): the reviewer confirms it or types another.
+  // Not on a beneficiary's payout (an education plan's maturity after the parent's death, 2026-12-17): the client on
+  // record is the parent who died, and their number is the one this payout must not go to.
   const [onRecord, setOnRecord] = useState<string | null>(null);
   useEffect(() => {
+    if (payout.paysBeneficiary) return undefined;
     let live = true;
     getPolicy(payout.policyNumber)
       .then((policy) => (policy.policyholderPartyId ? getParty(policy.policyholderPartyId) : null))
@@ -204,7 +208,7 @@ function ReviewAction({ payout }: { payout: PayoutInstalmentView }) {
       })
       .catch(() => undefined);
     return () => { live = false; };
-  }, [payout.policyNumber, form]);
+  }, [payout.policyNumber, payout.paysBeneficiary, form]);
 
   const onSubmit = form.handleSubmit((values) => {
     void review(
@@ -224,8 +228,19 @@ function ReviewAction({ payout }: { payout: PayoutInstalmentView }) {
       <div className="space-y-3 px-4 py-3">
         <GatePanel gates={gates} title="Before reviewing" />
         {acting?.status === 'error' && acting.error && <InlineError error={acting.error} />}
+        {payout.paysBeneficiary && (
+          <p className="text-sm">
+            The parent has died: pay this to the beneficiary named on the policy, on their own number.{' '}
+            <Link to={`/staff/policies/${encodeURIComponent(payout.policyNumber)}?tab=beneficiaries`}
+              className="underline underline-offset-2">
+              See the beneficiaries
+            </Link>
+          </p>
+        )}
         <form onSubmit={onSubmit} className="space-y-3">
-          <FormField required label="Mobile money number it is paid to" error={form.formState.errors.payeeRef?.message}>
+          <FormField required
+            label={payout.paysBeneficiary ? "The beneficiary's mobile money number" : 'Mobile money number it is paid to'}
+            error={form.formState.errors.payeeRef?.message}>
             <Input
               {...form.register('payeeRef')}
               inputMode="tel"

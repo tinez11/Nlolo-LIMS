@@ -16,6 +16,6 @@ final class Views {
             i.getStatusReason(), i.getStreamId(), i.getPayeeRef(),
             i.getProofOfLifeMethod() != null ? ProofOfLifeMethod.valueOf(i.getProofOfLifeMethod()) : null,
             i.getReviewedBy(), i.getApprovedBy(), i.getPaymentRunId(), i.getAttempts(),
-            i.getGrossAmount(), i.getWithheldAmount(), i.getNetAmount(), proofOfLifeRequired);
+            i.getGrossAmount(), i.getWithheldAmount(), i.getNetAmount(), proofOfLifeRequired, i.isPaysBeneficiary());
     }
 }

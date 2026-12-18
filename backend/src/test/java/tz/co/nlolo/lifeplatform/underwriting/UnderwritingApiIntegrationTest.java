@@ -85,7 +85,7 @@ class UnderwritingApiIntegrationTest {
             "db-migrations/benefitpayout/V1__create_benefitpayout_schema.sql",
             "db-migrations/benefitpayout/V2__annuity_streams.sql",
             "db-migrations/benefitpayout/V3__withholding.sql",
-            "db-migrations/benefitpayout/V4__withholding_rule_end.sql", "db-migrations/benefitpayout/V6__acted_alone.sql",
+            "db-migrations/benefitpayout/V4__withholding_rule_end.sql", "db-migrations/benefitpayout/V6__acted_alone.sql", "db-migrations/benefitpayout/V7__pays_beneficiary.sql",
             "db-migrations/accumulation/V1__create_accumulation_schema.sql",
             "db-migrations/accumulation/V6__withdrawal_payout_route.sql",
             "db-migrations/accumulation/V9__withdrawal_rejection.sql", "db-migrations/accumulation/V10__acted_alone.sql",
@@ -106,6 +106,7 @@ class UnderwritingApiIntegrationTest {
             "db-migrations/underwriting/V20__sale_lock_backfill.sql",
             "db-migrations/underwriting/V21__case_account_charges.sql",
             "db-migrations/underwriting/V24__term_account_rate.sql",
+            "db-migrations/underwriting/V25__education_choice.sql",
             "db-migrations/refdata/V1__create_refdata_schema.sql",
             "db-migrations/refdata/V8__ifrs17_branches_and_channels.sql",
             // This class validates a branch against the live set, so it needs the network as it stands:
@@ -130,34 +131,128 @@ class UnderwritingApiIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    /**
-     * BUMACO education cover (2026-12-17): an education-formula product is quotable but not proposable until Step 2,
-     * when the case carries the customer's choices and issuance prices by the formula. Until then issuance would price
-     * it at the flat reference rate and cover every rider, so the case is refused at opening.
-     */
+    // ---- Education formula cover, Step 2 (2026-12-17): the customer's options on the case ----
+
+    private static final BigDecimal HUNDRED_MILLION = new BigDecimal("100000000");
+
+    /** The workbook's sample version; {@code basis} lets a test switch an offer off. */
+    private UUID[] educationProduct(EducationBasis basis) {
+        return EducationTestFixtures.publish(productApi, basis);
+    }
+
+    /** A parent who turns 30 this year, insuring themselves; no registering agent, so sold direct. */
+    private UUID educationCase(UUID[] product, BigDecimal target, Integer termMonths, String frequency) {
+        var parent = partyApi.registerIndividual("Edu Parent", LocalDate.now().minusYears(30).minusDays(1),
+            "+255712345679", null, "test");
+        return underwritingApi.openCase(parent.partyId(), product[0], product[1], target, "TZS", null,
+            new ProposalDetails(null, null, "Test", null, termMonths, null, frequency, List.of(), null), "staff1").caseId();
+    }
+
+    private static EducationChoice lumpSum(EducationQuoteInput.Mode mode, String amount) {
+        return new EducationChoice(mode, new BigDecimal(amount), false, false, null, EducationQuoteInput.Payout.LUMP_SUM,
+            null, null);
+    }
+
     @Test
-    void aCaseOnAnEducationFormulaProductIsRefusedUntilItsCalculatorIsReady() {
-        var applicant = partyApi.registerIndividual("Edu Parent", LocalDate.of(1990, 1, 1), "+255712345679", null, "test");
-        var product = productApi.createProduct("UW-EDU-" + UUID.randomUUID().toString().substring(0, 8), "Elimu Cover",
-            ProductCategory.EDUCATION_SAVINGS, "TZS", "actuary");
-        BigDecimal p75 = new BigDecimal("75");
-        productApi.publishVersion(product.productId(), IfrsMeasurementModel.GMM, LocalDate.now(), null, List.of(),
-            List.of(new ProductApi.BenefitInput(BenefitType.DEATH, BenefitCalculationMethod.PERCENTAGE_OF_SUM_ASSURED, p75, null),
-                    new ProductApi.BenefitInput(BenefitType.DISABILITY, BenefitCalculationMethod.PERCENTAGE_OF_SUM_ASSURED, p75, null),
-                    new ProductApi.BenefitInput(BenefitType.CRITICAL_ILLNESS, BenefitCalculationMethod.PERCENTAGE_OF_SUM_ASSURED, p75, null)),
-            null, List.of(), new EligibilityBounds(20, 55, 60, 240, null, null), FrequencyLoading.none(), ANY_FILING,
-            CashValuePlan.none(),
-            PayoutPlan.authored(new PayoutTerms(15, null, null, null), List.of(new PayoutRowInput(PayoutKind.MATURITY,
-                null, null, PayoutAmountBasis.PERCENT_OF_SA, new BigDecimal("100"), null))),
-            AccumulationPlan.none(), DepositPlan.none(), BonusPlan.none(), AnnuityPlan.none(), FuneralPlan.none(),
-            UnitLinkedPlan.none(), Ifrs17Terms.DEFAULT, EducationBasis.bumacoSample(), "actuary");
-        UUID versionId = productApi.getActiveSnapshot(product.productId(), LocalDate.now()).productVersionId();
+    void aFormulaCaseRecordsItsChoiceAndIsPricedByTheFormula() {
+        UUID caseId = educationCase(educationProduct(EducationBasis.bumacoSample()), HUNDRED_MILLION, 60, "MONTHLY");
+
+        // Years and frequency on a lump sum are dropped, not stored; no inflation is 0.
+        EducationChoice recorded = underwritingApi.recordEducationChoice(caseId, new EducationChoice(
+            EducationQuoteInput.Mode.TARGET, HUNDRED_MILLION, false, false, null, EducationQuoteInput.Payout.LUMP_SUM,
+            4, PayoutFrequency.ANNUAL), "staff1");
+
+        assertNull(recorded.instalmentYears());
+        assertNull(recorded.instalmentFrequency());
+        assertEquals(0, recorded.inflationPercent().signum());
+        assertEquals(recorded, underwritingApi.educationChoice(caseId).orElseThrow());
+        // No registering agent and no agent of record: priced as a direct sale, the workbook's direct figure.
+        assertEquals(EducationQuoteInput.Channel.DIRECT, underwritingApi.educationChannel(caseId).orElseThrow());
+        assertEquals(0, new BigDecimal("1514453.23").compareTo(underwritingApi.educationQuote(caseId).orElseThrow().premium()));
+    }
+
+    @Test
+    void aBudgetChoiceMustOpenTheCaseAtTheTargetItSolves() {
+        UUID[] product = educationProduct(EducationBasis.bumacoSample());
+        UUID caseId = educationCase(product, new BigDecimal("50000000"), 60, "MONTHLY");
 
         UnderwritingValidationException refused = assertThrows(UnderwritingValidationException.class, () ->
-            underwritingApi.openCase(applicant.partyId(), product.productId(), versionId, new BigDecimal("100000000"),
-                "TZS", null, "agent1"));
-        assertEquals("This education product is priced by its formula and can be proposed once the education"
-            + " calculator is ready", refused.getMessage());
+            underwritingApi.recordEducationChoice(caseId, lumpSum(EducationQuoteInput.Mode.BUDGET, "500000"), "staff1"));
+
+        assertTrue(refused.getMessage().startsWith("The education target on this case is 50,000,000.00 TZS, but the choice prices "),
+            refused.getMessage());
+        assertTrue(underwritingApi.educationChoice(caseId).isEmpty());
+    }
+
+    @Test
+    void aChoiceNeedsWholeYearsAFormulaFrequencyAndTheWholeTermPaid() {
+        UUID[] product = educationProduct(EducationBasis.bumacoSample());
+        EducationChoice choice = lumpSum(EducationQuoteInput.Mode.TARGET, "100000000");
+
+        UnderwritingValidationException years = assertThrows(UnderwritingValidationException.class, () ->
+            underwritingApi.recordEducationChoice(educationCase(product, HUNDRED_MILLION, 66, "MONTHLY"), choice, "staff1"));
+        assertTrue(years.getMessage().startsWith("An education plan runs whole years"), years.getMessage());
+
+        UnderwritingValidationException single = assertThrows(UnderwritingValidationException.class, () ->
+            underwritingApi.recordEducationChoice(educationCase(product, HUNDRED_MILLION, 60, "SINGLE"), choice, "staff1"));
+        assertEquals("The premium is paid monthly, quarterly or yearly", single.getMessage());
+
+        var parent = partyApi.registerIndividual("Edu Parent", LocalDate.now().minusYears(30), "+255712345670", null, "test");
+        UUID shortPaying = underwritingApi.openCase(parent.partyId(), product[0], product[1], HUNDRED_MILLION, "TZS", null,
+            new ProposalDetails(null, null, "Test", null, 60, 36, "MONTHLY", List.of(), null), "staff1").caseId();
+        UnderwritingValidationException paying = assertThrows(UnderwritingValidationException.class, () ->
+            underwritingApi.recordEducationChoice(shortPaying, choice, "staff1"));
+        assertTrue(paying.getMessage().startsWith("An education plan is paid for its whole term"), paying.getMessage());
+    }
+
+    @Test
+    void aRiderTheProductDoesNotOfferIsRefusedInThePricersWords() {
+        EducationBasis s = EducationBasis.bumacoSample();
+        EducationBasis noCi = new EducationBasis(true, s.discountRatePercent(), s.profitMarginPercent(), s.initialExpense(),
+            s.monthlyAdminExpense(), s.expenseInflationPercent(), s.collectionExpensePercent(), s.deathProbabilityPercent(),
+            s.ptdProbabilityPercent(), s.ciProbabilityPercent(), s.immediateBenefitPercent(),
+            s.savingsCommissionFirstYearPercent(), s.savingsCommissionRenewalPercent(),
+            s.protectionCommissionFirstYearPercent(), s.protectionCommissionRenewalPercent(), s.capitalAllowancePercent(),
+            s.annuityCreditingRatePercent(), true, false, true, true);
+        UUID caseId = educationCase(educationProduct(noCi), HUNDRED_MILLION, 60, "MONTHLY");
+
+        UnderwritingValidationException refused = assertThrows(UnderwritingValidationException.class, () ->
+            underwritingApi.recordEducationChoice(caseId, new EducationChoice(EducationQuoteInput.Mode.TARGET,
+                HUNDRED_MILLION, false, true, null, EducationQuoteInput.Payout.LUMP_SUM, null, null), "staff1"));
+        assertEquals("This product does not offer critical illness cover", refused.getMessage());
+    }
+
+    @Test
+    void acceptanceNeedsAChoiceThatStillPricesAndALoadingIsAllowed() {
+        UUID[] product = educationProduct(EducationBasis.bumacoSample());
+        UUID bare = educationCase(product, HUNDRED_MILLION, 60, "MONTHLY");
+        underwritingApi.submitAssessment(bare, AssessmentType.MEDICAL, "Normal findings", new BigDecimal("10"), "underwriter1");
+        UnderwritingValidationException refused = assertThrows(UnderwritingValidationException.class, () ->
+            underwritingApi.decide(bare, new UnderwritingApi.DecisionInput(DecisionOutcome.ACCEPT, null, "Agreed"),
+                "decider1", false));
+        assertEquals("An education case must record its education choice before it is accepted", refused.getMessage());
+
+        UUID chosen = educationCase(product, HUNDRED_MILLION, 60, "MONTHLY");
+        underwritingApi.recordEducationChoice(chosen, lumpSum(EducationQuoteInput.Mode.TARGET, "100000000"), "staff1");
+        underwritingApi.submitAssessment(chosen, AssessmentType.MEDICAL, "Raised blood pressure", new BigDecimal("40"),
+            "underwriter1");
+        UnderwritingCaseView loaded = underwritingApi.decide(chosen,
+            new UnderwritingApi.DecisionInput(DecisionOutcome.LOADED, new BigDecimal("50"), "Blood pressure"), "decider1", false);
+        assertEquals(DecisionOutcome.LOADED, loaded.decisionOutcome());
+        // Decided: the choice is fixed now.
+        assertThrows(UnderwritingCaseAlreadyDecidedException.class, () ->
+            underwritingApi.recordEducationChoice(chosen, lumpSum(EducationQuoteInput.Mode.TARGET, "100000000"), "staff1"));
+    }
+
+    @Test
+    void anotherProductsCaseHasNoEducationChoice() {
+        UUID caseId = openTestCase(new BigDecimal("1000000"));
+
+        assertTrue(underwritingApi.educationChoice(caseId).isEmpty());
+        assertTrue(underwritingApi.educationQuote(caseId).isEmpty());
+        UnderwritingValidationException refused = assertThrows(UnderwritingValidationException.class, () ->
+            underwritingApi.recordEducationChoice(caseId, lumpSum(EducationQuoteInput.Mode.TARGET, "1000000"), "staff1"));
+        assertEquals("Only an education-formula case records an education choice", refused.getMessage());
     }
 
     private UUID openTestCase(BigDecimal sumAssured) {

@@ -39,6 +39,14 @@ public interface NotificationApi {
     void notify(UUID eventId, UUID partyId, String policyNumber, String templateKey, Map<String, String> values);
 
     /**
+     * As {@link #notify}, but sent by SMS to {@code phoneNumber} rather than the party's own number: a benefit paid to
+     * a beneficiary after the policyholder's death (education formula cover, Step 4). Recorded under the holder, worded
+     * in the holder's language; once per event.
+     */
+    void notifyNumber(UUID eventId, UUID holderPartyId, String phoneNumber, String policyNumber, String templateKey,
+                      Map<String, String> values);
+
+    /**
      * Sends one SMS now, outside the templates, recording {@code loggedBody} in place of {@code body} -- for a message
      * carrying a secret the message log must never hold, such as a portal one-time password (2026-10-13, the
      * deployment pilot design §6). The ordinary path keeps every body it sends, which is right for a premium reminder

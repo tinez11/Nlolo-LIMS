@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { toApiError, type ApiError } from '@/lib/apiError';
 import { CHARGE_WHEN, PERCENT_OF, chargeLine } from './chargeText';
+import { MoneyInput } from '@/components/ui/money-input';
 
 const WHENS = Object.keys(CHARGE_WHEN) as ChargeWhen[];
 
@@ -182,7 +183,7 @@ export function NewCharge({ onCreated, onCancel }: {
           </FormField>
           <FormField required label={amountType === 'PERCENT' ? 'Percentage' : 'Amount'}
             hint={amountType === 'PERCENT' ? `Percent ${PERCENT_OF[when]}` : `In ${currency || 'the currency below'}`}>
-            <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <MoneyInput inputMode="decimal" value={amount} onValueChange={setAmount} />
           </FormField>
           <FormField required label="From policy year">
             <Input inputMode="numeric" value={fromYear} onChange={(e) => setFromYear(e.target.value)} />

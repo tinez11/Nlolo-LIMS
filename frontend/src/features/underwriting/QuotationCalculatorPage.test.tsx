@@ -7,6 +7,7 @@ import { registerIndividual } from '@/api/party';
 import { openCase } from '@/api/underwriting';
 import { renderScreen } from '@/test/renderScreen';
 import { acceptQuotation } from '@/api/agentQuotations';
+import { getEducationTerms, quoteEducation } from '@/api/education';
 import { Route, Routes, useSearchParams } from 'react-router-dom';
 import { QuotationCalculatorPage } from './QuotationCalculatorPage';
 
@@ -17,6 +18,8 @@ vi.mock('@/api/documents');
 vi.mock('@/api/party');
 vi.mock('@/api/underwriting');
 vi.mock('@/api/agentQuotations');
+// Every endowment's version is asked whether it is an education-formula plan; null is "no", as the 404 is.
+vi.mock('@/api/education');
 vi.mock('@/lib/download', () => ({ saveBlob: vi.fn() }));
 // The segmented date control is tested on its own; a plain input stands in for it here.
 vi.mock('@/components/DatePicker', () => ({
@@ -71,6 +74,7 @@ beforeEach(() => {
     instalmentsOverTerm: 240,
   } as never);
   vi.mocked(downloadQuotation).mockResolvedValue(new Blob(['%PDF']));
+  vi.mocked(getEducationTerms).mockResolvedValue(null);
 });
 
 /** Nested as App.tsx nests a realm, so the page's relative navigation lands where it does in the app. */
@@ -172,6 +176,63 @@ describe('QuotationCalculatorPage', { timeout: 20_000 }, () => {
     expect(await screen.findByText('onboarding q-1')).toBeInTheDocument();
   });
 
+  it('an education plan: the options replace the sum assured, are priced by the formula, and are saved as asked', async () => {
+    vi.mocked(getEducationTerms).mockResolvedValue({
+      immediateBenefitPercent: 75, offersPtd: true, offersCi: false, offersInflation: true, offersInstalments: true,
+    } as never);
+    vi.mocked(quoteEducation).mockResolvedValue({
+      premium: 1514453.23, annualPremium: 18173438.76, totalContributions: 90867195.8, savingsComponent: 1, deathComponent: 1,
+      ptdComponent: 0, ciComponent: 0, otherCosts: 1, originalSumAssured: 100000000, maturityFund: 100000000,
+      immediateBenefit: 75000000, instalmentAmount: null, instalmentCount: 0, totalMaturityPayments: 100000000,
+      additionalInterest: 0, pvProfit: 1, pvProfitMarginPercent: 5,
+    } as never);
+    vi.mocked(acceptQuotation).mockResolvedValue({ quotationId: 'q-edu' } as never);
+    renderScreen(<QuotationCalculatorPage />, { route: '/agents/quotation' });
+    await screen.findByRole('group', { name: 'Product category' });
+    await userEvent.type(screen.getByLabelText('Full name'), 'Mzazi Elimu');
+    await userEvent.type(screen.getAllByLabelText('date')[0]!, '1996-01-01');
+    await chooseProduct(/^Endowment/, 'Prospect Endowment (END1)');
+
+    // The options, as the version offers them: disability, but no critical illness; no sum assured to type.
+    expect(await screen.findByRole('radiogroup', { name: 'What the customer wants' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Permanent disability')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Critical illness')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Sum assured or amount')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Premium-paying term (months)')).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Education target (TZS)'), '100000000');
+    await userEvent.type(screen.getByLabelText('Term (months)'), '60');
+    await userEvent.selectOptions(screen.getByLabelText('Premium frequency'), 'MONTHLY');
+
+    expect((await screen.findAllByText('TZS 1,514,453.23')).length).toBeGreaterThan(0);
+    const asked = vi.mocked(quoteEducation).mock.calls.at(-1)!;
+    expect(asked[0]).toBe('prod-end');
+    expect(asked[2]).toMatchObject({ dateOfBirth: '1996-01-01', mode: 'TARGET', amount: 100000000, termYears: 5,
+      frequency: 'MONTHLY', payout: 'LUMP_SUM', ptd: false, ci: false });
+    // The paper (Step 5): asked for with the options, never a figure from the screen.
+    await userEvent.click(screen.getByRole('button', { name: 'Download the quotation as PDF' }));
+    await waitFor(() => expect(downloadQuotation).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(downloadQuotation).mock.calls[0]![0]).toMatchObject({
+      productVersionId: 'ver-end', frequency: 'MONTHLY', policyTermMonths: 60, prospect: { fullName: 'Mzazi Elimu' },
+      education: { mode: 'TARGET', amount: 100000000, payout: 'LUMP_SUM' },
+    });
+    expect(vi.mocked(downloadQuotation).mock.calls[0]![0]).not.toHaveProperty('sumAssured');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Proceed to onboarding' }));
+    expect(within(screen.getByRole('group', { name: 'Has the customer agreed to this quotation?' }))
+      .getByText(/an education target of TZS 100,000,000/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm and start onboarding' }));
+    await waitFor(() => expect(acceptQuotation).toHaveBeenCalledTimes(1));
+    const request = vi.mocked(acceptQuotation).mock.calls[0]![0];
+    expect(request).toMatchObject({
+      productVersionId: 'ver-end', frequency: 'MONTHLY', policyTermMonths: 60,
+      education: { mode: 'TARGET', amount: 100000000, ptd: false, ci: false, inflationPercent: 0, payout: 'LUMP_SUM',
+        instalmentYears: null, instalmentFrequency: null },
+    });
+    // The target is the server's to set from its own quote, never sent.
+    expect(request).not.toHaveProperty('sumAssured');
+  });
+
   it('proceed, then cancel: sends nothing and returns to the calculator', async () => {
     await fillProspectAndPlan();
     await screen.findAllByText('TZS 1,000.00');
@@ -193,12 +254,12 @@ describe('QuotationCalculatorPage', { timeout: 20_000 }, () => {
     await userEvent.selectOptions(screen.getByLabelText('Sex'), 'MALE');
     await chooseProduct(/^Endowment/, 'Prospect Endowment (END1)');
     await userEvent.selectOptions(screen.getByLabelText('Premium frequency'), 'MONTHLY');
-    await userEvent.type(screen.getByLabelText('Sum assured or amount'), '1,000,000');
+    await userEvent.type(screen.getByLabelText('Sum assured or amount'), '1 million');
     await userEvent.type(screen.getByLabelText('Term (months)'), '10 years');
 
-    expect(screen.getByText(/Digits only, e.g. 1500000/)).toBeInTheDocument();
+    expect(screen.getByText(/An amount in digits, e.g. 1,500,000/)).toBeInTheDocument();
     expect(screen.getAllByText(/A whole number of months/).length).toBeGreaterThan(0);
-    // Typing "1,000,000" passes through "1", a real amount, on the way -- what matters is that nothing malformed
+    // Typing "1 million" passes through "1", a real amount, on the way -- what matters is that nothing malformed
     // ever went out: every amount sent was a number.
     for (const [, request] of vi.mocked(quotePremium).mock.calls) {
       expect(Number.isFinite(request.sumAssuredAmount)).toBe(true);
@@ -206,6 +267,16 @@ describe('QuotationCalculatorPage', { timeout: 20_000 }, () => {
     }
     expect(screen.getByRole('button', { name: 'Download the quotation as PDF' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Proceed to onboarding' })).toBeDisabled();
+  });
+
+  it('shows the amount with commas as it is typed, and sends the plain number', async () => {
+    renderScreen(<QuotationCalculatorPage />, { route: '/agents/quotation' });
+    await screen.findByRole('group', { name: 'Product category' });
+    await chooseProduct(/^Endowment/, 'Prospect Endowment (END1)');
+    const amount = screen.getByLabelText('Sum assured or amount');
+    await userEvent.type(amount, '1000000');
+    expect(amount).toHaveValue('1,000,000');
+    expect(screen.queryByText(/An amount in digits/)).not.toBeInTheDocument();
   });
 
   it('takes a phone written the everyday way and sends it as +255; holds back one that is not Tanzanian', async () => {

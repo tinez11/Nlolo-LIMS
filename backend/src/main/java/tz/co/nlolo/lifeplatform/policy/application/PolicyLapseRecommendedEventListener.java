@@ -38,10 +38,15 @@ public class PolicyLapseRecommendedEventListener {
     private final ProductApi productApi;
     private final TransactionTemplate requiresNewTransactionTemplate;
 
+    /** Whether an education plan has paid its one claim (Step 3): it then owes no premium, so nothing lapses it. */
+    private final EducationTerms educationTerms;
+
     public PolicyLapseRecommendedEventListener(PolicyApi policyApi, ProductApi productApi,
-                                               PlatformTransactionManager transactionManager) {
+                                               PlatformTransactionManager transactionManager,
+                                               EducationTerms educationTerms) {
         this.policyApi = policyApi;
         this.productApi = productApi;
+        this.educationTerms = educationTerms;
         this.requiresNewTransactionTemplate = new TransactionTemplate(transactionManager);
         this.requiresNewTransactionTemplate.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
     }
@@ -70,6 +75,14 @@ public class PolicyLapseRecommendedEventListener {
                     return;
                 }
                 UUID versionId = policyApi.getPolicy(policyNumber).productVersionId();
+                // An education plan that paid its claim (Step 3) owes no premium -- those after the event stopped and
+                // those before it were waived -- and its education money is still due at maturity. A lapse racing the
+                // waiver would cancel that money, so it never applies.
+                if (productApi.resolveEducationBasis(versionId).education() && educationTerms.eventPaid(policyNumber)) {
+                    log.warn("Not lapsing education policy {} on billing's recommendation: it paid its claim, owes no"
+                        + " premium and runs on to its maturity", policyNumber);
+                    return;
+                }
                 if (productApi.resolveAccumulationPlan(versionId).isAccount()) {
                     log.info("Not lapsing policy {} on billing's recommendation: it is valued by its account", policyNumber);
                     return;

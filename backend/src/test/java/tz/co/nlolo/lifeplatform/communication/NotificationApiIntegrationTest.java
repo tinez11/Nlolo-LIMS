@@ -231,6 +231,34 @@ class NotificationApiIntegrationTest {
             .contains("TZS 2,000,000.00").contains(policy);
     }
 
+    /**
+     * Education formula cover, Step 4 (user 5a): a benefit paid to the beneficiary after the parent's death is texted to
+     * the number it was paid to -- never the dead parent's -- and kept in the policy's history under the holder.
+     */
+    @Test
+    void aBeneficiarysPayoutIsTextedToTheNumberItWasPaidToNotTheHolders() {
+        UUID holder = registerParty("PARENT", "+255713000171", null);
+        String policy = "POL-BENEF" + (System.nanoTime() % 100);
+        publish("policy.PolicyholderChanged", Map.of("policyNumber", policy, "policyholderPartyId", holder));
+        smsGateway.resetRequests();
+
+        publish("benefitpayout.PayoutPaid", Map.of("instalmentId", UUID.randomUUID().toString(), "policyNumber", policy,
+            "kind", "MATURITY", "paidAmount", Map.of("amount", "27591412.77", "currencyCode", "TZS"),
+            "paysBeneficiary", true, "payeeRef", "+255713000172"));
+
+        smsGateway.verify(1, com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor(
+            urlPathEqualTo("/api/sms/v1/text/single"))
+            .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock.containing("713000172")));
+        smsGateway.verify(0, com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor(
+            urlPathEqualTo("/api/sms/v1/text/single"))
+            .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock.containing("713000171")));
+        assertThat(dispatchRepository.findByTenantIdAndPartyIdOrderByCreatedAtDesc(SEEDED_TENANT, holder))
+            .singleElement().satisfies(d -> {
+                assertThat(d.getTemplateKey()).isEqualTo("BENEFIT_PAID");
+                assertThat(d.getBody()).contains("27,591,412.77").contains(policy);
+            });
+    }
+
     // 2026-11-08: every message went out in Swahili; the English templates were never used.
     @Test
     void aClientWhoReadsEnglishIsWrittenToInEnglishAndEveryoneElseInSwahili() {

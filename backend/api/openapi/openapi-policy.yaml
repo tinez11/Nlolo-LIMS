@@ -522,6 +522,62 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CoverageStatusView' }
+  /policies/{policyNumber}/education-parent-death:
+    post:
+      summary: Record the parent's death during an education plan's instalment years
+      description: >-
+        Education formula cover, Step 4. After the plan matured, while instalments are still paid, no claim is
+        possible; recording the death sends every unpaid instalment to the beneficiary named on the policy. 422
+        for a plan that has not matured (a death then is a claim), is not paid in instalments, or has paid them all.
+      security:
+        - staffAuth: []
+      parameters:
+        - name: policyNumber
+          in: path
+          required: true
+          schema: { $ref: 'openapi-common.yaml#/components/schemas/PolicyNumberRef' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dateOfDeath]
+              properties:
+                dateOfDeath: { type: string, format: date }
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PolicyEducationTermsView' }
+        '403': { $ref: 'openapi-common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'openapi-common.yaml#/components/responses/NotFound' }
+        '422': { $ref: 'openapi-common.yaml#/components/responses/UnprocessableEntity' }
+  /policies/{policyNumber}/education-terms:
+    get:
+      summary: An education-formula policy's terms
+      description: >-
+        Education formula cover, Step 2. The options the policy was accepted on, the commission basis it was
+        priced on and the formula's figures at issue. 404 EDUCATION_TERMS_NOT_FOUND for any policy that is not
+        an education-formula plan. Scoped as GET /policies/{policyNumber}.
+      security:
+        - customersAuth: [profile]
+        - agentsAuth: [agent]
+        - staffAuth: []
+      parameters:
+        - name: policyNumber
+          in: path
+          required: true
+          schema: { $ref: 'openapi-common.yaml#/components/schemas/PolicyNumberRef' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PolicyEducationTermsView' }
+        '403': { $ref: 'openapi-common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'openapi-common.yaml#/components/responses/NotFound' }
   /policies/{policyNumber}/covered-lives:
     get:
       summary: A funeral policy's covered lives, main member first
@@ -1930,6 +1986,46 @@ components:
         idNumber: { type: [string, "null"], maxLength: 50 }
         phoneNumber: { type: [string, "null"] }
         sex: { type: [string, "null"], enum: [FEMALE, MALE, null] }
+    PolicyEducationTermsView:
+      description: >-
+        An education-formula policy's terms (education formula cover, Step 2; policy V46). formulaPremium is the
+        formula's premium before any underwriting loading; the policy's own premium is after it. maturityFund is
+        what the maturity pays: the target grown by inflation protection. instalmentAmount is null and
+        instalmentCount 0 on a lump sum.
+      type: object
+      additionalProperties: false
+      required: [policyNumber, mode, amount, ptd, ci, inflationPercent, payout, channel, originalSumAssured,
+        maturityFund, immediateBenefit, instalmentCount, formulaPremium]
+      properties:
+        policyNumber: { type: string }
+        mode: { type: string, enum: [TARGET, BUDGET] }
+        amount: { type: number, description: "The target, or in budget mode the premium the customer chose" }
+        ptd: { type: boolean }
+        ci: { type: boolean }
+        inflationPercent: { type: number }
+        payout: { type: string, enum: [LUMP_SUM, INSTALMENTS] }
+        instalmentYears: { type: [integer, "null"] }
+        instalmentFrequency: { type: [string, "null"], enum: [ANNUAL, SEMI_ANNUAL, QUARTERLY, MONTHLY, null] }
+        channel: { type: string, enum: [AGENT, DIRECT] }
+        originalSumAssured: { type: number }
+        maturityFund: { type: number }
+        immediateBenefit: { type: number, description: "What the first insured event pays now (75% of the target)" }
+        instalmentAmount: { type: [number, "null"] }
+        instalmentCount: { type: integer }
+        formulaPremium: { type: number }
+        eventDate:
+          type: [string, "null"]
+          format: date
+          description: The date of the event the plan's one claim was paid for (Step 3); null until then
+        eventClaimId: { type: [string, "null"], format: uuid }
+        payoutsRemaining:
+          type: [integer, "null"]
+          description: Instalments still to pay after maturity (Step 4); null before the plan matures
+        payoutsEndedOn: { type: [string, "null"], format: date, description: The day the last instalment was paid }
+        parentDiedOn:
+          type: [string, "null"]
+          format: date
+          description: The parent died during the instalment years; every unpaid instalment goes to the beneficiary
     CoveredLifeView:
       type: object
       additionalProperties: false

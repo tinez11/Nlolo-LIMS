@@ -85,6 +85,7 @@ public class UnderwritingApiImpl implements UnderwritingApi {
     private final DeferredAnnuityChoiceRepository deferredAnnuityChoiceRepository;
     private final FuneralApplications funeralApplications;
     private final UnitLinkedChoices unitLinkedChoices;
+    private final EducationChoices educationChoices;
     /** "Today" is the civil date here, never UTC's (the UTC-vs-civil day bug). */
     private static final java.time.ZoneId CIVIL_ZONE = java.time.ZoneId.of("Africa/Dar_es_Salaam");
     /** Serialises the disclosure Q&A set into its JSONB column -- see recordDisclosures. */
@@ -105,7 +106,9 @@ public class UnderwritingApiImpl implements UnderwritingApi {
                                 ProposalGroupLifeRepository proposalGroupLifeRepository,
                                 tz.co.nlolo.lifeplatform.underwriting.infrastructure.CaseAccountChargeRepository caseAccountCharges,
                                 tz.co.nlolo.lifeplatform.product.api.AccountChargeApi accountChargeApi,
-                                tz.co.nlolo.lifeplatform.approvals.api.OwnWork ownWork) {
+                                tz.co.nlolo.lifeplatform.approvals.api.OwnWork ownWork,
+                                EducationChoices educationChoices) {
+        this.educationChoices = educationChoices;
         this.ownWork = ownWork;
         this.caseAccountCharges = caseAccountCharges;
         this.accountChargeApi = accountChargeApi;
@@ -212,22 +215,6 @@ public class UnderwritingApiImpl implements UnderwritingApi {
     }
 
     /**
-     * An education-formula product (BUMACO education cover, 2026-12-17) is quotable but not yet proposable: until its
-     * choices ride on the case and issuance prices by ProductApi.quoteEducation (Step 2), issuance would price it at
-     * the flat reference rate and cover every rider whatever the customer chose. Refused at opening, the deposit
-     * rule's reason. Category-gated inside resolveEducationBasis, so no other product reads the education table.
-     * Not applied on amendment: a case on such a product can never have been opened.
-     */
-    void refuseAnEducationFormulaCase(UUID productVersionId) {
-        // Null-safe: a Mockito ProductApi in the unit tests answers null, and none of them is an education product.
-        tz.co.nlolo.lifeplatform.product.api.EducationBasis basis = productApi.resolveEducationBasis(productVersionId);
-        if (basis != null && basis.education()) {
-            throw new UnderwritingValidationException("This education product is priced by its formula and can be"
-                + " proposed once the education calculator is ready");
-        }
-    }
-
-    /**
      * A term account's case (2026-10-21) names its rate inside the version's band, and a term -- its maturity date comes
      * from nothing else. Refused here, at opening and amendment, for the reason the deposit's rule above is: issuance
      * refuses both, and a case decided on them could never issue. A rate on any other product is refused too, so a
@@ -282,7 +269,6 @@ public class UnderwritingApiImpl implements UnderwritingApi {
         ProposalDetails details = proposal != null ? proposal : ProposalDetails.selfInsured();
         refuseAnUnissuableDeposit(productVersionId, sumAssuredAmount, details);
         refuseAnUnissuableTermAccount(productVersionId, details);
-        refuseAnEducationFormulaCase(productVersionId);
         // The SINGLE arm of Policy.applyTerm, on every product. Left to issuance it refused only after the
         // decision, leaving a decided case with no policy (PRO-9A26219C, 2026-10-09: SINGLE over 3 months, paying 3).
         if ("SINGLE".equals(details.premiumFrequency()) && details.premiumPayingTermMonths() != null
@@ -324,7 +310,11 @@ public class UnderwritingApiImpl implements UnderwritingApi {
         if (memberEvidence) {
             underwritingCase.recordEvidenceFor(evidenceForPolicyNumber, evidenceForMemberId);
         }
-        defaultSale(underwritingCase, agentOfRecordId, category);
+        // The sale's channel follows the agent issuance will pay (PolicyApiImpl.agentOfRecordFor): the named agent of
+        // record, else the agent who registered the client. An agent's saved quotation opens its case naming no agent,
+        // and was filed DIRECT while its policy paid the agent -- an agency sale reported as direct (IFRS 17 I2).
+        defaultSale(underwritingCase, agentOfRecordId != null || memberEvidence ? agentOfRecordId
+            : registeringAgentOf(applicantPartyId), category);
         underwritingCaseRepository.save(underwritingCase);
 
         for (BeneficiaryNomination nomination : details.beneficiaries()) {
@@ -346,7 +336,6 @@ public class UnderwritingApiImpl implements UnderwritingApi {
         // Same check as the individual path: a broker named on a scheme must be a real agent,
         // or the scheme is decided and can then never be issued.
         requireRealAgent(agentOfRecordId);
-        refuseAnEducationFormulaCase(productVersionId);
 
         ProductCategory category = productApi.getSnapshotByVersionId(productVersionId).category();
         boolean funeralPlan = proposal != null && proposal.benefitBasis() == GroupBenefitBasis.FUNERAL_PLAN;
@@ -710,6 +699,10 @@ public class UnderwritingApiImpl implements UnderwritingApi {
         if (!annuity && unitLinkedChoices.isUnitLinked(underwritingCase)) {
             unitLinkedChoices.checkDecision(underwritingCase, decision.outcome());
         }
+        // An education plan is accepted -- plain or loaded -- only with a choice that still prices at the case's target.
+        if (!annuity && educationChoices.isEducation(underwritingCase)) {
+            educationChoices.checkDecision(underwritingCase, decision.outcome());
+        }
         // Evidence first. Nothing structural stopped a case being decided the instant it was
         // opened, and "accepted, nothing assessed" is not a decision anyone can defend later.
         if (!annuity && riskAssessmentRepository.countByTenantIdAndCaseId(tenantId, caseId) == 0) {
@@ -1006,6 +999,53 @@ public class UnderwritingApiImpl implements UnderwritingApi {
             return java.util.Optional.empty();
         }
         return unitLinkedChoices.read(underwritingCase.get());
+    }
+
+    @Override
+    @Transactional
+    public tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice recordEducationChoice(UUID caseId,
+            tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice choice, String recordedBy) {
+        UnderwritingCase underwritingCase = findOrThrow(caseId, TenantContext.get());
+        if (!educationChoices.isEducation(underwritingCase)) {
+            throw new UnderwritingValidationException("Only an education-formula case records an education choice");
+        }
+        if (isDecided(underwritingCase)) {
+            throw new UnderwritingCaseAlreadyDecidedException(caseId);
+        }
+        return educationChoices.record(underwritingCase, choice, recordedBy);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<tz.co.nlolo.lifeplatform.underwriting.api.EducationChoice> educationChoice(UUID caseId) {
+        // Empty, never a throw -- unitLinkedChoice's reason: callers ask inside their own transaction.
+        return educationCase(caseId).flatMap(educationChoices::read);
+    }
+
+    @Override
+    @Transactional(readOnly = true, noRollbackFor = UnderwritingValidationException.class)
+    public java.util.Optional<tz.co.nlolo.lifeplatform.product.api.EducationQuote> educationQuote(UUID caseId) {
+        return educationCase(caseId).flatMap(educationChoices::quote);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Channel> educationChannel(UUID caseId) {
+        return educationCase(caseId).map(educationChoices::channelOf);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Channel educationChannelForRegistrar(
+            UUID registeringAgentPartyId) {
+        return educationChoices.isAgent(registeringAgentPartyId)
+            ? tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Channel.AGENT
+            : tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Channel.DIRECT;
+    }
+
+    private java.util.Optional<UnderwritingCase> educationCase(UUID caseId) {
+        return underwritingCaseRepository.findByCaseIdAndTenantId(caseId, TenantContext.get())
+            .filter(educationChoices::isEducation);
     }
 
     @Override
@@ -1467,6 +1507,12 @@ public class UnderwritingApiImpl implements UnderwritingApi {
      * a credit-life product is the lender's (BANCASSURANCE) and anything else DIRECT, with no branch until somebody
      * names one (the controller fills the opening staff member's).
      */
+    /** The agent who registered this client, if an agent did; null when staff or the client themselves did. */
+    private UUID registeringAgentOf(UUID partyId) {
+        UUID registeredBy = partyApi.getPartyDetail(partyId).registeredByPartyId();
+        return registeredBy == null ? null : distributionApi.agentIdForParty(registeredBy).orElse(null);
+    }
+
     private void defaultSale(UnderwritingCase underwritingCase, UUID agentOfRecordId, ProductCategory category) {
         if (agentOfRecordId != null) {
             var agent = distributionApi.getAgent(agentOfRecordId);

@@ -575,6 +575,11 @@ components:
             Whether a review must say how the life assured was confirmed alive. True for SURVIVAL,
             INCOME and ANNUITY instalments, except on an annuity stream redirected to beneficiaries
             after the annuitant's death (product step 5), which owes none. The same rule review enforces.
+        paysBeneficiary:
+          type: boolean
+          description: >-
+            Paid to the beneficiary named on the policy, not the policyholder: an education plan's
+            maturity after the parent's death (education formula cover, Step 3).
     WithholdingRule:
       type: object
       additionalProperties: false

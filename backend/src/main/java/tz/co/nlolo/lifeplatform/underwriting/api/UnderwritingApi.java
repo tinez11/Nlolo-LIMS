@@ -168,6 +168,33 @@ public interface UnderwritingApi {
     java.util.Optional<UnitLinkedChoice> unitLinkedChoice(UUID caseId);
 
     /**
+     * Record (or replace, until decided) an education-formula case's options (education formula cover, Step 2). Priced
+     * by ProductApi.quoteEducation on the case's term, frequency and commission basis, and refused in the pricer's
+     * words; the case's sum assured must be the target the choice prices.
+     */
+    EducationChoice recordEducationChoice(UUID caseId, EducationChoice choice, String recordedBy);
+
+    /** An education-formula case's choice; empty for every other case -- never a throw. */
+    java.util.Optional<EducationChoice> educationChoice(UUID caseId);
+
+    /**
+     * An education-formula case's choice priced today; empty when it is another product's or has no choice yet.
+     *
+     * @throws UnderwritingValidationException when the choice no longer prices (the case was amended, say)
+     */
+    java.util.Optional<tz.co.nlolo.lifeplatform.product.api.EducationQuote> educationQuote(UUID caseId);
+
+    /** The commission basis an education case is priced on -- issuance keeps it on the policy; empty for any other. */
+    java.util.Optional<tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Channel> educationChannel(UUID caseId);
+
+    /**
+     * The commission basis for a client registered by {@code registeringAgentPartyId} (null: nobody's) -- the rule an
+     * education case is priced on, for a quotation that has no case yet. AGENT only when that party is an agent.
+     */
+    tz.co.nlolo.lifeplatform.product.api.EducationQuoteInput.Channel educationChannelForRegistrar(
+        UUID registeringAgentPartyId);
+
+    /**
      * Record a human underwriting decision, and publish {@code UnderwritingDecisionMade}.
      *
      * <p>The only thing that settles a case, and therefore the only thing that puts a policy in

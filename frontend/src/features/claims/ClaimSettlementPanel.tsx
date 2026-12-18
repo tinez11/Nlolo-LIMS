@@ -38,6 +38,7 @@ import {
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { InlineError } from '@/components/InlineError';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * `POST /claims/{claimId}/settlement-decision` -- `CLAIMS_MANAGER` role only,
@@ -313,7 +314,7 @@ export function ClaimSettlementPanel({
                     : undefined
               }
             >
-              <Input {...register('approvedAmount')} />
+              <MoneyInput {...register('approvedAmount')} />
             </FormField>
             <FormField required label="Currency" error={fieldError(errors, 'approvedCurrency')}>
               <Input

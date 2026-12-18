@@ -81,10 +81,11 @@ class UnderwritingContractTest {
             "db-migrations/product/V33__term_account_rate_band.sql",
             "db-migrations/product/V34__version_account_charges.sql",
             "db-migrations/product/V35__product_description.sql",
+            "db-migrations/product/V36__education_terms.sql",
             "db-migrations/benefitpayout/V1__create_benefitpayout_schema.sql",
             "db-migrations/benefitpayout/V2__annuity_streams.sql",
             "db-migrations/benefitpayout/V3__withholding.sql",
-            "db-migrations/benefitpayout/V4__withholding_rule_end.sql", "db-migrations/benefitpayout/V6__acted_alone.sql",
+            "db-migrations/benefitpayout/V4__withholding_rule_end.sql", "db-migrations/benefitpayout/V6__acted_alone.sql", "db-migrations/benefitpayout/V7__pays_beneficiary.sql",
             "db-migrations/accumulation/V1__create_accumulation_schema.sql",
             "db-migrations/accumulation/V6__withdrawal_payout_route.sql",
             "db-migrations/accumulation/V9__withdrawal_rejection.sql", "db-migrations/accumulation/V10__acted_alone.sql",
@@ -106,6 +107,7 @@ class UnderwritingContractTest {
             "db-migrations/underwriting/V20__sale_lock_backfill.sql",
             "db-migrations/underwriting/V21__case_account_charges.sql",
             "db-migrations/underwriting/V24__term_account_rate.sql",
+            "db-migrations/underwriting/V25__education_choice.sql",
             "db-migrations/refdata/V1__create_refdata_schema.sql",
             "db-migrations/refdata/V8__ifrs17_branches_and_channels.sql",
             // This class validates a branch against the live set, so it needs the network as it stands:
@@ -120,6 +122,9 @@ class UnderwritingContractTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private tz.co.nlolo.lifeplatform.product.api.ProductApi productApi;
 
     /**
      * Opened by STAFF (2026-10-20): an agent may now open a case only for a client it registered, and the scoping tests
@@ -420,6 +425,63 @@ class UnderwritingContractTest {
             .andReturn().getResponse().getContentAsString();
         // PartyView's JSON field is "partyId" (party/api/PartyView.java), not "id".
         return UUID.fromString(JsonPath.read(response, "$.partyId"));
+    }
+
+    /**
+     * Education formula cover, Step 2: the options open with the case, read back as recorded, price on the formula
+     * (staff-opened, no agent: the direct commission basis), and a choice that prices another target is a 422.
+     */
+    @Test
+    void anEducationCasesOptionsAndQuoteMatchTheContract() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID applicantId = registerTestApplicant(tenantId);
+        UUID[] education = tz.co.nlolo.lifeplatform.annuity.AnnuityTestFixtures.asTenant(tenantId,
+            () -> EducationTestFixtures.publish(productApi,
+                tz.co.nlolo.lifeplatform.product.api.EducationBasis.bumacoSample()));
+        var staff = jwt().authorities(new SimpleGrantedAuthority("ROLE_REALM_STAFF"))
+            .jwt(builder -> builder.claim("tenant_id", tenantId.toString()));
+
+        String opened = mockMvc.perform(post("/underwriting/cases").with(staff)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"applicantPartyId":"%s","productId":"%s","productVersionId":"%s",
+                     "sumAssured":{"amount":"100000000.00","currencyCode":"TZS"},"requestedTermMonths":60,"premiumFrequency":"MONTHLY",
+                     "education":{"mode":"TARGET","amount":100000000,"ptd":false,"ci":false,"payout":"LUMP_SUM"}}
+                    """.formatted(applicantId, education[0], education[1])))
+            .andExpect(status().isCreated())
+            .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH))
+            .andReturn().getResponse().getContentAsString();
+        String caseId = JsonPath.read(opened, "$.caseId");
+
+        mockMvc.perform(get("/underwriting/cases/" + caseId + "/education-choice").with(staff))
+            .andExpect(status().isOk())
+            .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH))
+            .andExpect(jsonPath("$.mode").value("TARGET"))
+            .andExpect(jsonPath("$.payout").value("LUMP_SUM"));
+
+        mockMvc.perform(get("/underwriting/cases/" + caseId + "/education-quote").with(staff))
+            .andExpect(status().isOk())
+            .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH))
+            .andExpect(jsonPath("$.premium").value(1514453.23))
+            .andExpect(jsonPath("$.originalSumAssured").value(100000000.00));
+
+        // A budget of 500,000 buys another target than the 100,000,000 the case was opened at.
+        mockMvc.perform(put("/underwriting/cases/" + caseId + "/education-choice").with(staff)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"mode":"BUDGET","amount":500000,"ptd":false,"ci":false,"payout":"LUMP_SUM"}"""))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH))
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("open the case at the target")));
+
+        // Every other product's case has none.
+        ProductFixture term = publishTestProduct(tenantId);
+        String termCase = JsonPath.read(openCaseViaHttp(tenantId, applicantId, term.productId(), term.productVersionId()),
+            "$.caseId");
+        mockMvc.perform(get("/underwriting/cases/" + termCase + "/education-choice").with(staff))
+            .andExpect(status().isNotFound())
+            .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH))
+            .andExpect(jsonPath("$.errorCode").value("EDUCATION_CHOICE_NOT_FOUND"));
     }
 
     @Test

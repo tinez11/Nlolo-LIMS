@@ -176,9 +176,33 @@ public class BenefitPayoutApiImpl implements BenefitPayoutApi {
                 streamByRow.put(order, stream.getStreamId());
             }
         }
+        // AN EDUCATION PLAN MATURES AT ITS FUND (education formula cover, Step 2): the target grown by inflation
+        // protection, as the formula priced it and the policy keeps it -- read, never recomputed. Asked of the product
+        // first: this runs on every issue, and only an education policy has terms to read. Its version has exactly one
+        // MATURITY row at 100% (the publish rule), so the fund is that row's amount.
+        //
+        // IN INSTALMENTS (Step 4, user 2026-12-17): the fund is paid as the fixed instalments the formula priced -- the
+        // first on the maturity date, then every 12/f months, N in all -- each an ordinary MATURITY row, so the ledger,
+        // withholding, claims and the death rule treat it as the maturity it is. Dated from the maturity date each time
+        // (k x months from one base, never stepped), as billing counts.
+        java.util.Optional<tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView> education =
+            productApi.resolveEducationBasis(productVersionId).education()
+                ? policyApi.educationTerms(policyNumber) : java.util.Optional.empty();
+        java.util.Optional<BigDecimal> educationFund =
+            education.map(tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView::maturityFund);
         for (ScheduleExpander.Planned p : ScheduleExpander.expand(plan, start, policy.maturityDate(), policy.sumAssuredAmount())) {
+            if (p.kind() == PayoutKind.MATURITY && education.filter(t -> "INSTALMENTS".equals(t.payout())).isPresent()) {
+                tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView terms = education.get();
+                int months = tz.co.nlolo.lifeplatform.product.api.PayoutFrequency.valueOf(terms.instalmentFrequency()).monthsApart();
+                for (int k = 0; k < terms.instalmentCount(); k++) {
+                    instalments.save(new PayoutInstalment(tenantId, policyNumber, p.kind(), p.rowOrder(), null,
+                        p.dueDate().plusMonths((long) k * months), terms.instalmentAmount(), policy.sumAssuredCurrency()));
+                }
+                continue;
+            }
+            BigDecimal amount = p.kind() == PayoutKind.MATURITY ? educationFund.orElse(p.amount()) : p.amount();
             instalments.save(new PayoutInstalment(tenantId, policyNumber, p.kind(), p.rowOrder(),
-                streamByRow.get(p.rowOrder()), p.dueDate(), p.amount(), policy.sumAssuredCurrency()));
+                streamByRow.get(p.rowOrder()), p.dueDate(), amount, policy.sumAssuredCurrency()));
         }
     }
 
@@ -225,7 +249,7 @@ public class BenefitPayoutApiImpl implements BenefitPayoutApi {
             // the drain cancels it then.
             return;
         }
-        if (!PAYABLE.contains(policyStatus)) {
+        if (!PAYABLE.contains(policyStatus) && !isEducationInstalment(policy, i)) {
             // Lapsed, surrendered, cancelled: nothing is owed and nothing will be.
             i.cancel("Policy is " + policyStatus + " on the due date");
             instalments.save(i);
@@ -288,6 +312,16 @@ public class BenefitPayoutApiImpl implements BenefitPayoutApi {
             .get(i.getRowOrder()).amountValue();
         BigDecimal collected = tally != null ? tally.getPremiumsCollected() : BigDecimal.ZERO;
         return PayoutArithmetic.percentOf(collected, percent);
+    }
+
+    /**
+     * An education plan paid in instalments (Step 4) matures on its first instalment and pays the rest on the MATURED
+     * policy: those rows are still owed. Asked of the product first, as every education read is.
+     */
+    private boolean isEducationInstalment(PolicyView policy, PayoutInstalment i) {
+        return policy.status() == PolicyStatus.MATURED && i.kind() == PayoutKind.MATURITY
+            && productApi.resolveEducationBasis(policy.productVersionId()).education()
+            && policyApi.educationTerms(i.getPolicyNumber()).map(t -> "INSTALMENTS".equals(t.payout())).orElse(false);
     }
 
     /**
@@ -415,7 +449,44 @@ public class BenefitPayoutApiImpl implements BenefitPayoutApi {
             paid.put("grossAmount", Map.of("amount", i.getGrossAmount().toPlainString(), "currencyCode", i.getCurrency()));
             paid.put("withheldAmount", Map.of("amount", i.getWithheldAmount().toPlainString(), "currencyCode", i.getCurrency()));
         }
+        // Paid to the beneficiary (Step 3/4): the notice goes to the number it was paid to, not the parent's (user, 5a).
+        if (i.isPaysBeneficiary()) {
+            paid.put("paysBeneficiary", true);
+            if (i.getPayeeRef() != null) paid.put("payeeRef", i.getPayeeRef());
+        }
         eventPublisher.publishEvent(DomainEventEnvelope.of("benefitpayout.PayoutPaid", TenantContext.get(), paid));
+        countEducationInstalmentsLeft(i);
+    }
+
+    /**
+     * After an education instalment is paid (Step 4): how many are still to pay, told to the policy, which keeps the
+     * plan "in payment" for the reports until the last. Counted from the rows, so a redelivery tells the same number.
+     */
+    private void countEducationInstalmentsLeft(PayoutInstalment paidRow) {
+        if (paidRow.kind() != PayoutKind.MATURITY) return;
+        UUID versionId = policyApi.getPolicy(paidRow.getPolicyNumber()).productVersionId();
+        if (!productApi.resolveEducationBasis(versionId).education()) return;
+        long left = instalments.findByPolicyNumberAndDueDateGreaterThanEqual(paidRow.getPolicyNumber(), BEGINNING).stream()
+            .filter(r -> r.kind() == PayoutKind.MATURITY)
+            .filter(r -> r.status() != InstalmentStatus.PAID && r.status() != InstalmentStatus.CANCELLED)
+            .count();
+        policyApi.recordEducationPayoutsRemaining(paidRow.getPolicyNumber(), (int) left,
+            LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")));
+    }
+
+    /**
+     * policy.EducationParentDied (Step 4): the parent died during the instalment years. Every instalment not yet paid
+     * goes to the beneficiary named on the policy.
+     */
+    @Transactional
+    public void payBeneficiaryFromNowOn(String policyNumber) {
+        for (PayoutInstalment i : instalments.findByPolicyNumberAndDueDateGreaterThanEqual(policyNumber, BEGINNING)) {
+            if (i.kind() == PayoutKind.MATURITY && i.status() != InstalmentStatus.PAID
+                    && i.status() != InstalmentStatus.CANCELLED && !i.isPaysBeneficiary()) {
+                i.payBeneficiary();
+                instalments.save(i);
+            }
+        }
     }
 
     /**
@@ -898,6 +969,46 @@ public class BenefitPayoutApiImpl implements BenefitPayoutApi {
         streams.findByPolicyNumber(policyNumber).stream().filter(s -> !s.isOpenEnded()).forEach(s -> {
             s.end();
             streams.save(s);
+        });
+    }
+
+    /**
+     * A death claim was approved (claims.ClaimApproved). On an education plan (Step 3) the education money is still
+     * owed: its MATURITY stays and is paid to the beneficiary named on the policy, and only what else lay ahead is
+     * cancelled. Every other policy: cancelFuture, as before.
+     */
+    @Transactional
+    public void onDeathClaimApproved(String policyNumber, LocalDate dateOfDeath) {
+        UUID versionId = policyApi.getPolicy(policyNumber).productVersionId();
+        if (!productApi.resolveEducationBasis(versionId).education()) {
+            cancelFuture(policyNumber, dateOfDeath, "Death claim approved");
+            return;
+        }
+        for (PayoutInstalment i : instalments.findByPolicyNumberAndDueDateGreaterThanEqual(policyNumber, dateOfDeath)) {
+            if (i.kind() == PayoutKind.MATURITY) {
+                i.payBeneficiary();
+                instalments.save(i);
+            } else if (i.kind() != PayoutKind.ANNUITY && i.cancel("Death claim approved")) {
+                instalments.save(i);
+            }
+        }
+    }
+
+    /**
+     * policy.PremiumsEnded: no premium counts after {@code after}, and anything held for premiums is released once paid
+     * up. {@code arrearsWaived} (an education plan's claim, Step 3): the premiums before it were waived as well.
+     */
+    @Transactional
+    public void endPremiumsAfter(String policyNumber, LocalDate after, boolean arrearsWaived) {
+        tallies.findById(policyNumber).ifPresent(tally -> {
+            tally.endPremiumsAfter(after, arrearsWaived);
+            tallies.save(tally);
+            for (PayoutInstalment held : instalments.findByPolicyNumberAndStatus(policyNumber, InstalmentStatus.ON_HOLD.name())) {
+                if (tally.isPaidUpTo(held.getDueDate()) && streamAllowsRelease(held)) {
+                    held.release();
+                    instalments.save(held);
+                }
+            }
         });
     }
 

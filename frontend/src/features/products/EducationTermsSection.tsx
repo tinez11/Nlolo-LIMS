@@ -2,6 +2,7 @@ import { useWatch, type Control, type FieldErrors, type UseFormRegister } from '
 import { FormField } from '@/components/FormField';
 import { CheckboxField } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import type { EducationFields } from './educationSchema';
 import type { PublishVersionFormInput, PublishVersionFormValues } from './publishVersionSchema';
 import { Section } from './StepSection';
@@ -78,9 +79,10 @@ export function EducationTermsSection({
   const offersCi = useWatch({ control, name: 'eduOffersCi' });
   const offersInstalments = useWatch({ control, name: 'eduOffersInstalments' });
 
-  const field = (name: Field, label: string, hint?: string) => (
+  // A money figure gets the thousands commas; a percentage stays as typed.
+  const field = (name: Field, label: string, hint?: string, money = false) => (
     <FormField required label={label} hint={hint} error={errors[name]?.message}>
-      <Input inputMode="decimal" {...register(name)} />
+      {money ? <MoneyInput {...register(name)} /> : <Input inputMode="decimal" {...register(name)} />}
     </FormField>
   );
 
@@ -94,8 +96,8 @@ export function EducationTermsSection({
         <div className="grid grid-cols-2 gap-3">
           {field('eduDiscountRate', 'Interest rate %', 'What the money is assumed to earn each year.')}
           {field('eduProfitMargin', 'Profit margin %', 'Kept from each premium.')}
-          {field('eduInitialExpense', 'Set-up cost', 'Once, when the policy starts.')}
-          {field('eduMonthlyAdmin', 'Admin cost a month')}
+          {field('eduInitialExpense', 'Set-up cost', 'Once, when the policy starts.', true)}
+          {field('eduMonthlyAdmin', 'Admin cost a month', undefined, true)}
           {field('eduExpenseInflation', 'Cost growth % a year', 'How fast the admin cost rises.')}
           {field('eduCollection', 'Collection cost %', 'Of each premium collected.')}
         </div>

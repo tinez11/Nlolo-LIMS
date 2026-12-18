@@ -87,7 +87,7 @@ public class AgentQuotationController {
         }
         if (body.applicantPartyId() != null) requireOwnClient(body.applicantPartyId(), jwt);
 
-        QuotationDocuments.Priced priced = quotations.price(body.toRequest(null));
+        QuotationDocuments.Priced priced = quotations.price(body.toRequest(null), AgentParty.of(jwt));
         Map<String, Object> quoted = new LinkedHashMap<>();
         quoted.put("sumAssured", priced.sumAssured());
         quoted.put("currency", priced.currency());
@@ -148,6 +148,10 @@ public class AgentQuotationController {
                 .toList();
             underwritingApi.recordFuneralApplication(opened.caseId(), inputs.funeralPlanCode(), dependants,
                 jwt.getSubject());
+        }
+        if (inputs.education() != null) {
+            // The case opened at the target the quote showed; the options travel as they were quoted.
+            underwritingApi.recordEducationChoice(opened.caseId(), inputs.education(), jwt.getSubject());
         }
         AcceptedQuotationView submitted = accepted.markSubmitted(quotationId, jwt.getSubject(), opened.caseId(),
             body.applicantPartyId());

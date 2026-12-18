@@ -77,7 +77,13 @@ class CustomerNoticeListener {
                 .ifPresentOrElse(loan -> toHolder(envelope, t, loan.policyNumber(), "LOAN_PAID_OUT", p.get("amount")),
                     () -> log.warn("Loan {} paid out, but its policy is not known here; nobody told", p.get("loanId"))));
             case "benefitpayout.PayoutPaid" -> handle(envelope, (t, p) -> {
-                if (ANNOUNCED_BENEFITS.contains(str(p.get("kind")))) {
+                if (!ANNOUNCED_BENEFITS.contains(str(p.get("kind")))) return;
+                // Paid to the beneficiary after the policyholder's death (education formula cover, Step 4; user 5a):
+                // told at the number it was paid to -- never the dead parent's.
+                if (Boolean.TRUE.equals(p.get("paysBeneficiary")) && str(p.get("payeeRef")) != null) {
+                    toPayee(envelope, t, str(p.get("policyNumber")), str(p.get("payeeRef")), "BENEFIT_PAID",
+                        p.get("paidAmount"));
+                } else {
                     toHolder(envelope, t, str(p.get("policyNumber")), "BENEFIT_PAID", p.get("paidAmount"));
                 }
             });
@@ -92,6 +98,20 @@ class CustomerNoticeListener {
             return;
         }
         send(envelope, holder.get(), policyNumber, key, money);
+    }
+
+    /** To the number a payout went to, recorded under the policy's holder (Step 4, user 5a). */
+    private void toPayee(DomainEventEnvelope<?> envelope, UUID tenantId, String policyNumber, String phoneNumber,
+                         String key, Object money) {
+        Optional<UUID> holder = recipients.holderOf(tenantId, policyNumber);
+        if (holder.isEmpty()) {
+            log.warn("{} on policy {}: its holder is not known here; nobody told", key, policyNumber);
+            return;
+        }
+        Map<String, String> values = money == null
+            ? Map.of("policyNumber", policyNumber)
+            : Map.of("policyNumber", policyNumber, "amount", money(money));
+        notifications.notifyNumber(envelope.eventId(), holder.get(), phoneNumber, policyNumber, key, values);
     }
 
     private void toClaimant(DomainEventEnvelope<?> envelope, UUID tenantId, Map<String, Object> p, String key, Object money) {

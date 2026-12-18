@@ -37,6 +37,7 @@ import { InlineError } from '@/components/InlineError';
 import { CheckboxField } from '@/components/ui/checkbox';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { UnsavedGuard } from '@/components/UnsavedGuard';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * `POST /claims` is one of only six endpoints on the platform that HARD-REQUIRES
@@ -667,14 +668,14 @@ export function RegisterClaimPage() {
           >
             <div className="grid gap-3 p-4 sm:grid-cols-2">
               <FormField required label="Principal still owed" error={errors.loanPrincipalOutstanding?.message}>
-                <Input inputMode="decimal" placeholder="1600000.00" {...register('loanPrincipalOutstanding')} />
+                <MoneyInput inputMode="decimal" placeholder="1600000.00" {...register('loanPrincipalOutstanding')} />
               </FormField>
               <FormField
                 label="Interest owed"
                 error={errors.loanInterestOutstanding?.message}
                 hint="Paid only where the lender's agreement covers interest."
               >
-                <Input inputMode="decimal" placeholder="96000.00" {...register('loanInterestOutstanding')} />
+                <MoneyInput inputMode="decimal" placeholder="96000.00" {...register('loanInterestOutstanding')} />
               </FormField>
             </div>
           </Panel>

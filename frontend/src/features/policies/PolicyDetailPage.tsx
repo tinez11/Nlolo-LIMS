@@ -40,6 +40,7 @@ import { MessagesPanel } from '@/features/communications/MessagesPanel';
 import { CessionsPanel } from '@/features/reinsurance/CessionsPanel';
 import { BeneficiariesPanel } from './BeneficiariesPanel';
 import { CoveredLivesPanel } from './CoveredLivesPanel';
+import { EducationTermsPanel } from './EducationTermsPanel';
 import { Ifrs17Classification } from './Ifrs17Classification';
 import { BalancePanel, BalanceStatementPanel } from './BalancePanel';
 import { InvoicesPanel } from './InvoicesPanel';
@@ -351,6 +352,12 @@ export function PolicyDetailPage({ realm = 'staff' }: { realm?: Realm } = {}) {
           </p>
         </Panel>,
       );
+    }
+    // An education plan (2026-12-17): what the customer chose and what the formula fixed at issue. The panel reads its
+    // own terms and draws nothing for an endowment that is not an education-formula plan.
+    if (policy?.productCategory === 'EDUCATION_SAVINGS') {
+      overview.push(<EducationTermsPanel key="education" policyNumber={policyNumber} matured={policy.status === 'MATURED'}
+        canRecordDeath={isStaff && can('policies.service')} />);
     }
     if (policy?.status === 'NOT_TAKEN_UP') {
       overview.push(

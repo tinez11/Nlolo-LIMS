@@ -43,6 +43,7 @@ import { QuotationPreview } from './QuotationPreview';
 import { useTermAccountTerms } from './useTermAccountTerms';
 import { isAmount, isWholeMonths } from './useQuotation';
 import { PERSON_CONFLICT_FIELDS, placeConflictOnField } from '@/features/party/conflictField';
+import { MoneyInput } from '@/components/ui/money-input';
 
 /**
  * One of the agent's proposals (2026-10-20): what the underwriter asked, the plan and the client's details to correct,
@@ -194,7 +195,7 @@ function PlanForm({ view, versionId, onSaved }: {
   const termAccountTerms = useTermAccountTerms(view.productId, versionId, product?.portfolioCode);
 
   // The calculator's own checks, beside each field: a malformed number is not sent to come back as a 400.
-  const sumError = sum && !isAmount(sum) ? 'Digits only, e.g. 1500000 — no commas, spaces or currency' : undefined;
+  const sumError = sum && !isAmount(sum) ? 'An amount in digits, e.g. 1,500,000' : undefined;
   const termError = term && !isWholeMonths(term) ? 'A whole number of months, e.g. 120' : undefined;
   const pptError = ppt && !isWholeMonths(ppt)
     ? 'A whole number of months, e.g. 120'
@@ -227,7 +228,7 @@ function PlanForm({ view, versionId, onSaved }: {
       <div className="space-y-4 px-4 pb-4">
         <div className="grid grid-cols-2 gap-3">
           <FormField required label={termAccountTerms ? 'Contribution per payment' : 'Sum assured or amount'} error={sumError}>
-            <Input value={sum} readOnly={!!termAccountTerms && target.trim() !== ''} onChange={(e) => setSum(e.target.value)} />
+            <MoneyInput value={sum} readOnly={!!termAccountTerms && target.trim() !== ''} onValueChange={setSum} />
           </FormField>
           {termAccountTerms && (
             <>
@@ -238,7 +239,7 @@ function PlanForm({ view, versionId, onSaved }: {
                 <Input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
               </FormField>
               <FormField label="Wanted at maturity">
-                <Input inputMode="decimal" placeholder="5000000" value={target} onChange={(e) => setTarget(e.target.value)} />
+                <MoneyInput inputMode="decimal" placeholder="5000000" value={target} onValueChange={setTarget} />
               </FormField>
             </>
           )}

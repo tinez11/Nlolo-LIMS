@@ -1208,6 +1208,14 @@ components:
         ratePercent:
           type: [number, "null"]
           description: "A term account's rate, % a year, inside its version's band (2026-10-21). Null on any other product."
+        education:
+          description: >-
+            An education-formula plan's options (education formula cover, Step 2); the term and frequency are this
+            request's own, and the term is whole years. The quote's originalSumAssured is what the proposal opens at.
+            Null on any other product. The document itself is not available for an education plan yet.
+          anyOf:
+            - { $ref: 'openapi-underwriting.yaml#/components/schemas/EducationChoice' }
+            - { type: "null" }
         currency: { type: [string, "null"] }
         frequency:
           type: [string, "null"]

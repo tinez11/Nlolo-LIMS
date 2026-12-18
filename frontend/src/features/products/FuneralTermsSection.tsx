@@ -21,6 +21,7 @@ import {
 } from './funeralSchema';
 import { PremiumGrid } from './PremiumGrid';
 import type { PublishVersionFormInput, PublishVersionFormValues } from './publishVersionSchema';
+import { MoneyInput } from '@/components/ui/money-input';
 
 function Alert({ message }: { message: string | undefined }) {
   return message ? <p role="alert" className="mt-1 text-xs text-status-danger-fg">{message}</p> : null;
@@ -90,7 +91,7 @@ export function FuneralTermsSection({
               {toGroups && (
                 <>
                   <FormField required label="Group rate per member" error={errors.funeralPlans?.[i]?.groupRate?.message}>
-                    <Input inputSize="sm" inputMode="decimal" placeholder="3000" {...register(`funeralPlans.${i}.groupRate`)} />
+                    <MoneyInput inputSize="sm" inputMode="decimal" placeholder="3000" {...register(`funeralPlans.${i}.groupRate`)} />
                   </FormField>
                   {/* Yearly (2026-10-08): one bill a year at members x rate, and the member list fixed while the scheme is in force. */}
                   <FormField required label="Charged">
@@ -109,7 +110,7 @@ export function FuneralTermsSection({
               {FUNERAL_ROLES.map((role, r) => (
                 <FormField key={role} required={r === 0} label={`${FUNERAL_ROLE_LABELS[role]} benefit`}
                   error={errors.funeralPlans?.[i]?.benefits?.[r]?.message}>
-                  <Input inputSize="sm" inputMode="decimal" {...register(`funeralPlans.${i}.benefits.${r}`)} />
+                  <MoneyInput inputSize="sm" inputMode="decimal" {...register(`funeralPlans.${i}.benefits.${r}`)} />
                 </FormField>
               ))}
             </div>

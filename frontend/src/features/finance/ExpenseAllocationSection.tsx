@@ -7,6 +7,7 @@ import { LoadingBlock } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { CheckboxField } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { formatInstant } from '@/lib/dates';
 import { isInitialLoad } from '@/store/createResourceSlice';
 import { useExpenseAllocationStore } from '@/store/expenseAllocationStore';
@@ -127,12 +128,12 @@ export function ExpenseAllocationSection({ period }: { period: string }) {
                       label={label}
                       error={parseAmount(totals[field]) === null ? 'Up to two decimals, not negative' : undefined}
                     >
-                      <Input
+                      <MoneyInput
                         inputSize="sm"
                         inputMode="decimal"
                         placeholder="0.00"
                         value={totals[field]}
-                        onChange={(e) => change(field, e.target.value)}
+                        onValueChange={(v) => change(field, v)}
                       />
                     </FormField>
                   </div>

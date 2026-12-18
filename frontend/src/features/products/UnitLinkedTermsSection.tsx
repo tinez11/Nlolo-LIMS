@@ -8,6 +8,7 @@ import type { PublishVersionFormInput, PublishVersionFormValues } from './publis
 import { UL_FREQUENCIES, UL_FREQUENCY_LABELS } from './unitLinkedSchema';
 import { BandTable } from './BandTable';
 import { continueFrom } from './bandRows';
+import { MoneyInput } from '@/components/ui/money-input';
 
 function Alert({ message }: { message: string | undefined }) {
   return message ? <p role="alert" className="mt-1 text-xs text-status-danger-fg">{message}</p> : null;
@@ -106,7 +107,7 @@ export function UnitLinkedTermsSection({
           )}
         />
         <FormField label={`Monthly policy fee${currency ? ` (${currency})` : ''}`} error={errors.ulPolicyFee?.message}>
-          <Input inputSize="sm" inputMode="decimal" {...register('ulPolicyFee')} />
+          <MoneyInput inputSize="sm" inputMode="decimal" {...register('ulPolicyFee')} />
         </FormField>
       </fieldset>
 
@@ -175,7 +176,7 @@ export function UnitLinkedTermsSection({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {UL_FREQUENCIES.map((f, i) => (
             <FormField key={f} label={`${UL_FREQUENCY_LABELS[f]} minimum`} error={errors.ulMinimums?.[i]?.message}>
-              <Input inputSize="sm" inputMode="decimal" {...register(`ulMinimums.${i}`)} />
+              <MoneyInput inputSize="sm" inputMode="decimal" {...register(`ulMinimums.${i}`)} />
             </FormField>
           ))}
         </div>
@@ -199,19 +200,19 @@ export function UnitLinkedTermsSection({
             <Input inputSize="sm" inputMode="numeric" {...register('ulFreeSwitches')} />
           </FormField>
           <FormField label={`Fee per extra switch${currency ? ` (${currency})` : ''}`} error={errors.ulSwitchFee?.message}>
-            <Input inputSize="sm" inputMode="decimal" {...register('ulSwitchFee')} />
+            <MoneyInput inputSize="sm" inputMode="decimal" {...register('ulSwitchFee')} />
           </FormField>
           <FormField label="Minimum withdrawal" error={errors.ulMinWithdrawal?.message}>
-            <Input inputSize="sm" inputMode="decimal" {...register('ulMinWithdrawal')} />
+            <MoneyInput inputSize="sm" inputMode="decimal" {...register('ulMinWithdrawal')} />
           </FormField>
           <FormField label="Minimum value left after a withdrawal" error={errors.ulMinRemaining?.message}>
-            <Input inputSize="sm" inputMode="decimal" {...register('ulMinRemaining')} />
+            <MoneyInput inputSize="sm" inputMode="decimal" {...register('ulMinRemaining')} />
           </FormField>
           <FormField label="Top-up allocation (%)" error={errors.ulTopUpPercent?.message}>
             <Input inputSize="sm" inputMode="decimal" {...register('ulTopUpPercent')} />
           </FormField>
           <FormField label="Minimum top-up" error={errors.ulMinTopUp?.message}>
-            <Input inputSize="sm" inputMode="decimal" {...register('ulMinTopUp')} />
+            <MoneyInput inputSize="sm" inputMode="decimal" {...register('ulMinTopUp')} />
           </FormField>
         </div>
         <CheckboxField label="A withdrawal reduces the sum assured" {...register('ulWithdrawalCutsCover')} />

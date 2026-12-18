@@ -119,6 +119,8 @@ public class PolicyApiImpl implements PolicyApi {
     private final CreditLifeAgreements creditLifeAgreements;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    /** An education-formula policy's terms (education formula cover, Step 2). */
+    private final EducationTerms educationTerms;
 
     public PolicyApiImpl(PolicyRepository policyRepository, PolicyAccountRepository policyAccountRepository,
                           EndorsementRepository endorsementRepository, BeneficiaryRepository beneficiaryRepository,
@@ -133,6 +135,7 @@ public class PolicyApiImpl implements PolicyApi {
                           CoveredLives coveredLives,
                           GroupFuneralFamilies groupFuneralFamilies,
                           CreditLifeAgreements creditLifeAgreements,
+                          EducationTerms educationTerms,
                           PartyApi partyApi, ProductApi productApi, ReferenceDataApi referenceDataApi,
                           DistributionApi distributionApi, UnderwritingApi underwritingApi,
                           ApplicationEventPublisher eventPublisher, ObjectMapper objectMapper,
@@ -142,6 +145,7 @@ public class PolicyApiImpl implements PolicyApi {
         this.coveredLives = coveredLives;
         this.groupFuneralFamilies = groupFuneralFamilies;
         this.creditLifeAgreements = creditLifeAgreements;
+        this.educationTerms = educationTerms;
         this.annuityVestingRepository = annuityVestingRepository;
         this.policyBonusRepository = policyBonusRepository;
         this.policyAccountRepository = policyAccountRepository;
@@ -542,6 +546,80 @@ public class PolicyApiImpl implements PolicyApi {
             throw new InvalidPolicyStateException("Policy " + policyNumber + " is not a funeral plan, so it covers no family");
         }
         coveredLives.recordAtIssue(policy, application, recordedBy);
+    }
+
+    @Override
+    @Transactional
+    public void recordEducationTerms(String policyNumber, tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView terms,
+                                     String recordedBy) {
+        Policy policy = findPolicyOrThrow(policyNumber, TenantContext.get());
+        if (!productApi.resolveEducationBasis(policy.getProductVersionId()).education()) {
+            throw new InvalidPolicyStateException("Policy " + policyNumber + " is not an education-formula plan");
+        }
+        if (!policyNumber.equals(terms.policyNumber())) {
+            throw new IllegalArgumentException("Education terms for " + terms.policyNumber() + " sent to " + policyNumber);
+        }
+        educationTerms.recordAtIssue(TenantContext.get(), terms, recordedBy);
+    }
+
+    @Override
+    @Transactional
+    public void recordEducationPayoutsRemaining(String policyNumber, int remaining, LocalDate asOf) {
+        UUID tenantId = TenantContext.get();
+        Policy policy = findPolicyOrThrow(policyNumber, tenantId);
+        if (!productApi.resolveEducationBasis(policy.getProductVersionId()).education()) return;
+        educationTerms.row(policyNumber).filter(PolicyEducationTerms::paysInstalments).ifPresent(row -> {
+            if (!row.recordPayoutsRemaining(remaining, asOf)) return;   // a redelivered payment: already counted
+            educationTerms.save(row);
+            eventPublisher.publishEvent(DomainEventEnvelope.of("policy.EducationInstalmentPaid", tenantId,
+                Map.of("policyNumber", policyNumber, "remaining", remaining, "paidAt", asOf.toString(),
+                       "instalmentAmount", Map.of("amount", row.getInstalmentAmount().toPlainString(),
+                           "currencyCode", policy.getSumAssuredCurrency()))));
+            if (remaining == 0) {
+                // The plan is finished now, not at its maturity: the reports stop counting it as owed from here.
+                eventPublisher.publishEvent(DomainEventEnvelope.of("policy.EducationPayoutsEnded", tenantId,
+                    Map.of("policyNumber", policyNumber, "endedAt", Instant.now().toString())));
+            }
+        });
+    }
+
+    @Override
+    @Transactional
+    public tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView recordEducationParentDeath(String policyNumber,
+            LocalDate dateOfDeath, String recordedBy) {
+        UUID tenantId = TenantContext.get();
+        Policy policy = findPolicyOrThrow(policyNumber, tenantId);
+        if (dateOfDeath == null || dateOfDeath.isAfter(LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")))) {
+            throw new InvalidPolicyStateException("Give the date the parent died: today or earlier");
+        }
+        PolicyEducationTerms row = productApi.resolveEducationBasis(policy.getProductVersionId()).education()
+            ? educationTerms.row(policyNumber).filter(PolicyEducationTerms::paysInstalments).orElse(null) : null;
+        if (row == null) {
+            throw new InvalidPolicyStateException("Policy " + policyNumber
+                + " is not an education plan paid in instalments, so there is no parent's death to record here");
+        }
+        if (!PolicyStatus.MATURED.name().equals(policy.getStatus())) {
+            throw new InvalidPolicyStateException("Policy " + policyNumber + " has not matured: a death before maturity"
+                + " is a death claim, which pays 75% of the target and keeps the education money");
+        }
+        if (row.getPayoutsRemaining() != null && row.getPayoutsRemaining() == 0) {
+            throw new InvalidPolicyStateException("Policy " + policyNumber + " has paid all its instalments already");
+        }
+        if (row.recordParentDeath(dateOfDeath)) {
+            educationTerms.save(row);
+            eventPublisher.publishEvent(DomainEventEnvelope.of("policy.EducationParentDied", tenantId,
+                Map.of("policyNumber", policyNumber, "dateOfDeath", dateOfDeath.toString(), "recordedBy", recordedBy)));
+        }
+        return row.toView();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<tz.co.nlolo.lifeplatform.policy.api.PolicyEducationTermsView> educationTerms(String policyNumber) {
+        Policy policy = findPolicyOrThrow(policyNumber, TenantContext.get());
+        // Asked of the product first, so every other policy is answered without touching the education table.
+        return productApi.resolveEducationBasis(policy.getProductVersionId()).education()
+            ? educationTerms.read(policyNumber) : java.util.Optional.empty();
     }
 
     @Override
@@ -2112,9 +2190,22 @@ public class PolicyApiImpl implements PolicyApi {
         if (alreadyClosed) {
             return; // idempotent on repeat -- no second event
         }
-        eventPublisher.publishEvent(DomainEventEnvelope.of("policy.PolicyMatured", tenantId,
-            Map.of("policyNumber", policyNumber,
-                   "maturedAt", Instant.now().toString())));
+        Map<String, Object> matured = new java.util.HashMap<>(Map.of("policyNumber", policyNumber,
+            "maturedAt", Instant.now().toString()));
+        // An education plan paid in instalments (Step 4) matures on its first instalment but is not finished: the
+        // instalments are still owed. Said on the event, so the IFRS 17 extract and the regulator's returns keep it as
+        // in payment until policy.EducationPayoutsEnded, instead of reading "matured" as "ended".
+        if (productApi.resolveEducationBasis(policy.getProductVersionId()).education()) {
+            educationTerms.row(policyNumber).filter(PolicyEducationTerms::paysInstalments).ifPresent(row -> {
+                matured.put("inPayment", true);
+                matured.put("payoutsRemaining", row.getPayoutsRemaining() != null ? row.getPayoutsRemaining()
+                    : row.getInstalmentCount());
+                matured.put("instalmentFrequency", row.getInstalmentFrequency());
+                matured.put("instalmentAmount", Map.of("amount", row.getInstalmentAmount().toPlainString(),
+                    "currencyCode", policy.getSumAssuredCurrency()));
+            });
+        }
+        eventPublisher.publishEvent(DomainEventEnvelope.of("policy.PolicyMatured", tenantId, Map.copyOf(matured)));
     }
 
     @Override
@@ -2161,6 +2252,14 @@ public class PolicyApiImpl implements PolicyApi {
             if (policyMemberId != null) {
                 throw new InvalidPolicyStateException("Policy " + policyNumber
                     + " is not a group scheme, so a claim on it cannot name a member");
+            }
+            // An education plan pays one event (Step 3): once paid, its own claim still reads the cover it was paid on,
+            // and any other is refused by name.
+            if (productApi.resolveEducationBasis(policy.getProductVersionId()).education()) {
+                Optional<Coverage> paid = educationTerms.coverAfterEvent(policyNumber, asOf, benefitType);
+                if (paid.isPresent()) {
+                    return new ClaimableCoverView(paid.get().getSumAssuredAmount(), paid.get().getSumAssuredCurrency(), null);
+                }
             }
             // The coverage for THIS benefit, not the policy's single sum assured. Returning the
             // latter is how a critical-illness claim came to be valued at the full death benefit.
@@ -2299,6 +2398,20 @@ public class PolicyApiImpl implements PolicyApi {
                     Map.of("policyNumber", policyNumber, "after", dateOfEvent.toString(),
                            "reason", "The main member died on " + dateOfEvent + "; the family is covered free to the next premium date")));
                 default -> { /* a dependant ended, a takeover waits, or a redelivery */ }
+            }
+            policyRepository.save(policy);
+            return;
+        }
+        // AN EDUCATION PLAN IS NOT DISCHARGED BY ITS CLAIM (education formula cover, Step 3). The claim paid 75% of the
+        // target; premiums stop -- with any still unpaid from before the event waived (user, 2026-12-17) -- the other
+        // covers end (one event is ever paid), and the policy runs on so the education money is still paid at maturity.
+        // Closing it here would cancel that maturity.
+        if (productApi.resolveEducationBasis(policy.getProductVersionId()).education()) {
+            if (educationTerms.dischargeForEvent(policyNumber, claimId, dateOfEvent)) {
+                eventPublisher.publishEvent(DomainEventEnvelope.of("policy.PremiumsEnded", tenantId,
+                    Map.of("policyNumber", policyNumber, "after", dateOfEvent.toString(), "waiveArrears", true,
+                           "reason", "The education plan's claim was paid for an event on " + dateOfEvent
+                               + "; premiums stop and the education money is still paid at the end of the term")));
             }
             policyRepository.save(policy);
             return;

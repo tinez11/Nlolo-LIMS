@@ -41,6 +41,7 @@ public class ProposalAmendments implements ProposalAmendmentApi {
     private final UnderwritingApi underwritingApi;
     private final UnderwritingApiImpl rules;
     private final FuneralApplications funeralApplications;
+    private final EducationChoices educationChoices;
     private final PartyApi partyApi;
     private final ObjectMapper objectMapper;
     private final ProposalArrivals arrivals;
@@ -50,7 +51,9 @@ public class ProposalAmendments implements ProposalAmendmentApi {
                               UnderwritingApi underwritingApi, UnderwritingApiImpl rules,
                               FuneralApplications funeralApplications, PartyApi partyApi, ObjectMapper objectMapper,
                               ProposalArrivals arrivals,
-                              org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate jdbc) {
+                              org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate jdbc,
+                              EducationChoices educationChoices) {
+        this.educationChoices = educationChoices;
         this.cases = cases;
         this.events = events;
         this.underwritingApi = underwritingApi;
@@ -182,6 +185,11 @@ public class ProposalAmendments implements ProposalAmendmentApi {
         }
         c.amendTerms(a.sumAssured(), a.requestedTermMonths(), a.premiumPayingTermMonths(), a.premiumFrequency(),
             a.proposedCommencementDate(), a.proposedRatePercent());
+        // An education plan's recorded choice must still price at the amended term, frequency, start and target; a
+        // refusal here rolls the amendment back with it.
+        if (educationChoices.isEducation(c)) {
+            educationChoices.checkAmendment(c);
+        }
         cases.save(c);
         events.save(new CaseEvent(c.getTenantId(), caseId, CaseEvent.Kind.AMENDED, round(c), amendedBy, null,
             json(changes), null, null));
