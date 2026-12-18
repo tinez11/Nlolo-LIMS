@@ -131,7 +131,10 @@ test.describe('family funeral cover', () => {
     await expect(page.getByText('Resolving product version…')).not.toBeVisible();
     await page.getByLabel('Plan', { exact: true }).selectOption('B');
     // The sum assured is the plan's main-member benefit, filled for staff (R3).
-    await expect(page.getByLabel(/^Sum assured/)).toHaveValue(mainBenefit.toFixed(2));
+    // Shown with thousands commas (the money box); the form still holds the plain digits.
+    await expect(page.getByLabel(/^Sum assured/)).toHaveValue(
+      mainBenefit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    );
     await page.getByLabel('Premium frequency').selectOption('MONTHLY');
     // A new row arrives as the first role the plan covers (6e725c5b), which here is a spouse -- so each is set.
     await page.getByRole('button', { name: 'Add dependant' }).click();
