@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProductSummary } from '@/api/types';
+import { InlineError } from './InlineError';
 import { ProductChooser } from './ProductChooser';
 import { ProductFilter } from './ProductFilter';
 
@@ -69,6 +70,26 @@ describe('ProductChooser', () => {
     await user.click(screen.getByRole('button', { name: 'Keep Family Funeral' }));
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /Change product/ })).toBeInTheDocument();
+  });
+
+  /**
+   * 2026-12-18: a refusal stays while the person only browses -- a category chip filters, it chooses nothing -- and
+   * goes once a product is chosen, which as a plain button raised no change the form could hear.
+   */
+  it('a refusal in its form stays while browsing categories and goes once a product is chosen', async () => {
+    const user = userEvent.setup();
+    render(
+      <form>
+        <Harness />
+        <InlineError error={{ title: 'Unprocessable Entity', detail: 'This product is not sold to this client', traceId: 't1' }} />
+      </form>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Term life/ }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Term Plus (TERM-02)' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
 

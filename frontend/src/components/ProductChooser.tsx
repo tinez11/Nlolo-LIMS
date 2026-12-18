@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { PRODUCT_CATEGORIES, type ProductCategory, type ProductSummary } from '@/api/types';
 import { FilterChip } from '@/components/FilterChip';
 import { Input } from '@/components/ui/input';
+import { announceEdit } from '@/lib/announceEdit';
 import { cn } from '@/lib/cn';
 import { humanizeStatus } from '@/lib/status';
 import { useFieldControl } from './fieldControl';
@@ -64,6 +65,8 @@ export function ProductChooser({ products, value, onChange, allow, disabled = fa
   function choose(p: ProductSummary) {
     if (!p.productId) return;
     onChange(p.productId, p);
+    // A product row is a plain button, so the choice raises no change of its own: tell the form (see announceEdit).
+    announceEdit(root.current);
     setBrowsing(false);
     setQuery('');
     setCategory(null);

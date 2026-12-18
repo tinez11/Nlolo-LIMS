@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as partyApi from '@/api/party';
 import type { Page, PartyView } from '@/api/types';
+import { InlineError } from './InlineError';
 import { PartyPicker } from './PartyPicker';
 
 vi.mock('@/api/party');
@@ -162,6 +163,28 @@ describe('PartyPicker', () => {
 
     expect(onChange).toHaveBeenCalledWith(aminaOwner.partyId, aminaOwner);
     expect(screen.queryByPlaceholderText('Type a name to search')).not.toBeInTheDocument();
+  });
+
+  /** 2026-12-18: the list opens outside the form, so a choice from it must still clear the form's refusal. */
+  it('a refusal in its form goes away once a client is chosen', async () => {
+    vi.spyOn(partyApi, 'searchParties').mockResolvedValue({
+      items: [aminaOwner],
+      page: { page: 0, pageSize: 10, totalElements: 1 },
+    });
+    const user = userEvent.setup();
+    render(
+      <form>
+        <PartyPicker value={null} onChange={vi.fn()} />
+        <InlineError error={{ title: 'Unprocessable Entity', detail: 'The client is not verified', traceId: 't1' }} />
+      </form>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /search by name/i }));
+    await user.type(screen.getByPlaceholderText('Type a name to search'), 'Amina');
+    await waitFor(() => screen.getByText('Amina Owner'));
+    await user.click(screen.getByText('Amina Owner'));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('resolves and shows a label for a pre-existing value on mount, instead of the placeholder', async () => {

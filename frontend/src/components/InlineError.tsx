@@ -59,16 +59,22 @@ export function InlineError({
     if (sticky) return undefined;
     // The form it answers for: a real <form>, else a container marked as one, else the panel it sits in.
     const here = ref.current;
-    const scope = here?.closest('form') ?? here?.closest('[data-edit-scope]') ?? here?.closest('section');
+    const form = here?.closest('form') ?? here?.closest('[data-edit-scope]');
+    const scope = form ?? here?.closest('section');
     if (!scope) return undefined;
     // Only an edit the person makes: typing, choosing, ticking. Pressing Submit again is not an
     // edit, so a refusal stays put while the same form is resent.
     const onEdit = () => setDismissed(identity);
-    // A choice made by clicking -- a pressed toggle, a radio-style chip, a switch -- raises no input or change, so it
-    // is heard as the click on that control (2026-12-18). A plain button (Submit, Cancel, Add) is not a choice.
+    // A choice made by clicking -- a radio-style chip, a switch, a pressed toggle -- raises no input or change, so it
+    // is heard as the click on that control (2026-12-18). A plain button (Submit, Cancel, Add) is not a choice, nor is
+    // a filter chip (`data-filter`): it narrows a list and sets nothing. A pressed toggle counts only in a real form:
+    // in the panel fallback it is a view switch or filter beside a row's error, not the input that was refused.
+    const choice = form
+      ? '[role="radio"],[role="switch"],[role="checkbox"],[aria-pressed]:not([data-filter])'
+      : '[role="radio"],[role="switch"],[role="checkbox"]';
     const onClick = (e: Event) => {
       const target = e.target instanceof Element ? e.target : null;
-      if (target?.closest('[aria-pressed],[role="radio"],[role="switch"],[role="checkbox"],[role="option"]')) {
+      if (target?.closest(choice)) {
         onEdit();
       }
     };
