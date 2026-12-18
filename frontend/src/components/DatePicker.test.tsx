@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { DatePicker, type DatePickerProps } from './DatePicker';
+import { InlineError } from './InlineError';
 
 /**
  * The field is controlled, so a parent that ignores `onChange` would revert every
@@ -308,6 +309,25 @@ describe('DatePicker', () => {
     expect(field()).toHaveValue(
       `${reported.slice(8, 10)}/${reported.slice(5, 7)}/${reported.slice(0, 4)}`,
     );
+  });
+
+  /** 2026-12-18: the calendar opens outside the form, so a day chosen in it must still clear the form's refusal. */
+  it('a refusal in its form goes away once a day is chosen in the calendar', async () => {
+    const user = userEvent.setup();
+    render(
+      <form>
+        <DatePicker value={null} onChange={vi.fn()} />
+        <InlineError error={{ title: 'Unprocessable Entity', detail: 'The start date is in a closed month', traceId: 't1' }} />
+      </form>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Choose date' }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: DAY_BUTTON_NAME }).length).toBeGreaterThan(0),
+    );
+    await user.click(screen.getAllByRole('button', { name: DAY_BUTTON_NAME })[10]!);
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('disables a day before the given "before" bound', async () => {

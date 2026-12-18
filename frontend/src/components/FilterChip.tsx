@@ -43,6 +43,8 @@ export function FilterChip({
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      // A filter narrows what is shown and sets no value, so a form's refusal stays (InlineError).
+      data-filter=""
       className={cn(
         // Ink-filled when active, not a faint ring: three inactive chips beside one active
         // one have to be distinguishable at a glance from across a desk. `aria-pressed`

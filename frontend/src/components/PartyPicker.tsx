@@ -2,6 +2,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { Command as CommandPrimitive } from 'cmdk';
 import { Loader2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { announceEdit } from '@/lib/announceEdit';
 import { getParty, searchParties } from '@/api/party';
 import type { KycStatus, PartyView } from '@/api/types';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -133,9 +134,13 @@ export function PartyPicker({ value, onChange, kycStatus, placeholder = 'Search 
     };
   }, [value]);
 
+  // The trigger sits inside the form; the list does not (a portal). See announceEdit.
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
   function select(party: PartyView) {
     resolvedForValue.current = party.partyId ?? null;
     onChange(party.partyId ?? null, party);
+    announceEdit(triggerRef.current);
     setSelectedLabel(party.displayName ?? party.partyId ?? null);
     setOpen(false);
     setQuery('');
@@ -145,6 +150,7 @@ export function PartyPicker({ value, onChange, kycStatus, placeholder = 'Search 
     e.stopPropagation();
     resolvedForValue.current = null;
     onChange(null, null);
+    announceEdit(e.currentTarget);
     setSelectedLabel(null);
   }
 
@@ -170,6 +176,7 @@ export function PartyPicker({ value, onChange, kycStatus, placeholder = 'Search 
       <div className="relative">
         <Popover.Trigger asChild>
           <button
+            ref={triggerRef}
             type="button"
             // The id FormField's `<label htmlFor>` points at. A <button> is a
             // labelable element, so the field's caption names this trigger --

@@ -1,7 +1,8 @@
 import * as Popover from '@radix-ui/react-popover';
 import { Command as CommandPrimitive } from 'cmdk';
 import { Loader2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { announceEdit } from '@/lib/announceEdit';
 import { getAgent, listAgents } from '@/api/distribution';
 import type { AgentView } from '@/api/types';
 import { AgentName } from '@/components/AgentName';
@@ -111,8 +112,12 @@ export function AgentPicker({
     };
   }, [open, trimmed, isUuid]);
 
+  // The trigger sits inside the form; the list does not (a portal). See announceEdit.
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
   function select(agent: AgentView) {
     onChange(agent.agentId ?? null, agent);
+    announceEdit(triggerRef.current);
     setOpen(false);
     setQuery('');
   }
@@ -120,6 +125,7 @@ export function AgentPicker({
   function clear(e: React.MouseEvent) {
     e.stopPropagation();
     onChange(null, null);
+    announceEdit(e.currentTarget);
   }
 
   return (
@@ -130,6 +136,7 @@ export function AgentPicker({
       <div className="relative">
         <Popover.Trigger asChild>
           <button
+            ref={triggerRef}
             type="button"
             {...(fieldId ? { id: fieldId } : {})}
             // The placeholder is the accessible name whether or not something is

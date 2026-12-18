@@ -118,6 +118,36 @@ describe('InlineError', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
+  it('goes away when a choice is made by clicking a toggle, but not on a plain button', async () => {
+    render(
+      <form>
+        <button type="button">Add a life</button>
+        <button type="button" aria-pressed="false">Budget</button>
+        <InlineError error={refused} />
+      </form>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Add a life' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Budget' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('outside a form, a view switch or filter beside a row error leaves it up; a radio choice still clears it', async () => {
+    render(
+      <section>
+        <button type="button" aria-pressed="false">Overdue only</button>
+        <button type="button" role="radio" aria-checked="false">Mobile money</button>
+        <InlineError error={refused} />
+      </section>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Overdue only' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Mobile money' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('an edit in a different form leaves it alone', async () => {
     render(
       <>

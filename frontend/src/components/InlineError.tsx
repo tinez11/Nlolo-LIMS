@@ -21,7 +21,10 @@ import { faultOnOurSide } from '@/lib/apiError';
  * container (a form laid out without one), else the panel it sits in -- hides it; submitting again shows the server's answer to the
  * corrected form, which is the only way to know it is now acceptable. A different error -- told
  * apart by its words and its reference, never by object identity, which a re-render changes --
- * always shows. Every form in the console gets this from here rather than one at a time.
+ * always shows. Every form in the console gets this from here rather than one at a time. A picker chosen in a portal
+ * outside the form (agent, client, date) tells the form through `announceEdit`, and a click-chosen toggle counts as an
+ * edit, since neither raises an input or change the form hears (2026-12-18: an agent was named and the refusal asking
+ * for one stayed).
  *
  * `sticky` is for an error that is not the result of the form's own submission -- a product
  * version or a list that could not be READ while the form is open -- which typing elsewhere
@@ -56,16 +59,32 @@ export function InlineError({
     if (sticky) return undefined;
     // The form it answers for: a real <form>, else a container marked as one, else the panel it sits in.
     const here = ref.current;
-    const scope = here?.closest('form') ?? here?.closest('[data-edit-scope]') ?? here?.closest('section');
+    const form = here?.closest('form') ?? here?.closest('[data-edit-scope]');
+    const scope = form ?? here?.closest('section');
     if (!scope) return undefined;
     // Only an edit the person makes: typing, choosing, ticking. Pressing Submit again is not an
     // edit, so a refusal stays put while the same form is resent.
     const onEdit = () => setDismissed(identity);
+    // A choice made by clicking -- a radio-style chip, a switch, a pressed toggle -- raises no input or change, so it
+    // is heard as the click on that control (2026-12-18). A plain button (Submit, Cancel, Add) is not a choice, nor is
+    // a filter chip (`data-filter`): it narrows a list and sets nothing. A pressed toggle counts only in a real form:
+    // in the panel fallback it is a view switch or filter beside a row's error, not the input that was refused.
+    const choice = form
+      ? '[role="radio"],[role="switch"],[role="checkbox"],[aria-pressed]:not([data-filter])'
+      : '[role="radio"],[role="switch"],[role="checkbox"]';
+    const onClick = (e: Event) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest(choice)) {
+        onEdit();
+      }
+    };
     scope.addEventListener('input', onEdit);
     scope.addEventListener('change', onEdit);
+    scope.addEventListener('click', onClick);
     return () => {
       scope.removeEventListener('input', onEdit);
       scope.removeEventListener('change', onEdit);
+      scope.removeEventListener('click', onClick);
     };
   }, [identity, sticky]);
 
