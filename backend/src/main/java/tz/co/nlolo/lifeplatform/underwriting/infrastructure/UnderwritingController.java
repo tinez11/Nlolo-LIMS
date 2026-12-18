@@ -250,6 +250,7 @@ public class UnderwritingController {
      */
     @PostMapping("/cases/group")
     @PreAuthorize("@access.can('schemes.manage')")
+    @org.springframework.transaction.annotation.Transactional // a refused sale opens no case, as POST /cases
     public ResponseEntity<UnderwritingCaseView> openGroupCase(@Valid @RequestBody OpenGroupCaseRequest request,
                                                                @AuthenticationPrincipal Jwt jwt) {
         UnderwritingCaseView view = underwritingApi.openCase(request.policyholderPartyId(),

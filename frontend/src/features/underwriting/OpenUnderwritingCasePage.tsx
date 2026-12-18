@@ -538,7 +538,7 @@ export function OpenUnderwritingCasePage() {
               />
             </FormField>
 
-            <FormField label="Sales channel" hint="Blank takes the agent's channel, or Direct.">
+            <FormField label="Sales channel" hint="Follows the agent who sold it. With no agent, Direct or Digital.">
               <Select {...register('salesChannel')}>
                 <option value="">Default</option>
                 {Object.keys(CHANNEL_LABEL).map((c) => (

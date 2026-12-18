@@ -28,6 +28,7 @@ import tz.co.nlolo.lifeplatform.underwriting.api.NominationType;
 import tz.co.nlolo.lifeplatform.underwriting.api.ProposalDetails;
 import tz.co.nlolo.lifeplatform.underwriting.api.UnderwritingApi;
 import tz.co.nlolo.lifeplatform.underwriting.api.UnderwritingCaseView;
+import tz.co.nlolo.lifeplatform.underwriting.api.UnderwritingValidationException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -1182,6 +1183,46 @@ class PolicyApiIntegrationTest {
         UnderwritingCaseView direct = underwritingApi.openCase(fixture.applicantId(), fixture.productId(),
             fixture.productVersionId(), new BigDecimal("1000000"), "TZS", null, ProposalDetails.selfInsured(), "staff");
         assertThat(direct.salesChannel()).isEqualTo("DIRECT");
+
+        // The channel says who is paid (2026-12-18): the broker's sale cannot be filed as direct or as a bank's...
+        assertThatThrownBy(() -> underwritingApi.recordSale(opened.caseId(), "DIRECT", "ARU", "uw"))
+            .isInstanceOf(UnderwritingValidationException.class)
+            .hasMessage("This sale is made by Broker Who Registered (Broker), so its sales channel is Broker, not Direct");
+        assertThatThrownBy(() -> underwritingApi.recordSale(opened.caseId(), "BANCASSURANCE", "ARU", "uw"))
+            .isInstanceOf(UnderwritingValidationException.class);
+        assertThat(underwritingApi.recordSale(opened.caseId(), "BROKER", "DSM", "uw").branchCode()).isEqualTo("DSM");
+        // ...and a sale nobody made cannot name a channel that pays somebody.
+        for (String intermediary : List.of("AGENT", "BROKER", "BANCASSURANCE")) {
+            assertThatThrownBy(() -> underwritingApi.recordSale(direct.caseId(), intermediary, "DSM", "uw"))
+                .isInstanceOf(UnderwritingValidationException.class)
+                .hasMessageStartingWith("No agent, broker or bank is named on this sale, so it is Direct or Digital.");
+        }
+        assertThat(underwritingApi.recordSale(direct.caseId(), "DIGITAL", "DSM", "uw").salesChannel()).isEqualTo("DIGITAL");
+    }
+
+    /** The agent a policy pays decides its channel, even when the case recorded another before that agent was named. */
+    @Test
+    void anIssueNamingAnAgentTakesThatAgentsChannelOverTheCases() {
+        UUID tenantId = UUID.randomUUID();
+        Fixture fixture = buildFixture(tenantId, "IFRS-SALE-05");
+        TenantContext.set(tenantId);
+        PartyView bankParty = partyApi.registerIndividual("Bank Named At Issue", LocalDate.of(1985, 1, 1),
+            "+255713990051", null, "test-staff");
+        partyApi.submitKycEvidence(bankParty.partyId(), KycStatus.VERIFIED, "doc-sale-05", "kyc-officer");
+        AgentView bank = distributionApi.onboardAgent(new DistributionApi.OnboardAgentRequest(
+            bankParty.partyId(), "LIC-SALE-05", LocalDate.now().plusYears(1), null,
+            tz.co.nlolo.lifeplatform.distribution.api.SalesChannel.BANCASSURANCE, "ARU"), "test-staff");
+        TenantContext.set(tenantId);
+        UnderwritingCaseView opened = underwritingApi.openCase(fixture.applicantId(), fixture.productId(),
+            fixture.productVersionId(), new BigDecimal("1000000"), "TZS", null, ProposalDetails.selfInsured(), "staff");
+        underwritingApi.recordSale(opened.caseId(), "DIGITAL", "TGA", "uw");
+
+        PolicyView view = policyApi.issuePolicy(opened.caseId(), new PolicyApi.IssueRequest(fixture.applicantId(),
+            fixture.productId(), fixture.productVersionId(), new BigDecimal("1000000"), "TZS", new BigDecimal("50000.00"),
+            "TZS", "MONTHLY", bank.agentId(), List.of(), "Issued naming the bank"), "test-staff");
+
+        assertThat(view.salesChannel()).isEqualTo("BANCASSURANCE");
+        assertThat(view.branchCode()).as("the case's branch stands").isEqualTo("TGA");
     }
 
     @Test

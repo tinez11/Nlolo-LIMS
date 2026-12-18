@@ -1513,6 +1513,52 @@ public class UnderwritingApiImpl implements UnderwritingApi {
         return registeredBy == null ? null : distributionApi.agentIdForParty(registeredBy).orElse(null);
     }
 
+    /**
+     * The intermediary whose sale this is -- the one {@link #defaultSale} takes the channel from: the case's agent of
+     * record (an evidence case's, even none), else the agent who registered the client. Null is nobody: a direct sale.
+     */
+    private UUID sellerOf(UnderwritingCase underwritingCase) {
+        if (underwritingCase.getAgentOfRecordId() != null || underwritingCase.getEvidenceForPolicyNumber() != null) {
+            return underwritingCase.getAgentOfRecordId();
+        }
+        return registeringAgentOf(underwritingCase.getApplicantPartyId());
+    }
+
+    /**
+     * The sales channel says who sold, and who is paid for it (the user, 2026-12-18): a sale an agent, broker or bank
+     * made is recorded through that intermediary's own channel, since its commission is booked by it; a sale nobody
+     * made is DIRECT or DIGITAL and pays no commission. One exception: a credit-life book is the lender's business, so
+     * it is BANCASSURANCE even when no lender commission is set up. Without this a case could say BANCASSURANCE while
+     * no bank was paid, or DIRECT while an agent was -- the reports and the IFRS 17 groups then disagreed with the
+     * money.
+     */
+    private void requireChannelMatchesSeller(UnderwritingCase underwritingCase, String salesChannel) {
+        UUID sellerId = sellerOf(underwritingCase);
+        if (sellerId != null) {
+            var seller = distributionApi.getAgent(sellerId);
+            String own = seller.salesChannel() != null ? seller.salesChannel().name() : "AGENT";
+            if (!own.equals(salesChannel)) {
+                throw new UnderwritingValidationException("This sale is made by "
+                    + partyApi.getParty(seller.partyId()).displayName() + " (" + channelLabel(own)
+                    + "), so its sales channel is " + channelLabel(own) + ", not " + channelLabel(salesChannel));
+            }
+            return;
+        }
+        boolean direct = "DIRECT".equals(salesChannel) || "DIGITAL".equals(salesChannel);
+        boolean lendersBook = "BANCASSURANCE".equals(salesChannel)
+            && productApi.getSnapshotByVersionId(underwritingCase.getProductVersionId()).category() == ProductCategory.CREDIT_LIFE;
+        if (!direct && !lendersBook) {
+            throw new UnderwritingValidationException("No agent, broker or bank is named on this sale, so it is "
+                + channelLabel("DIRECT") + " or " + channelLabel("DIGITAL") + ". To record " + channelLabel(salesChannel)
+                + ", name who sold it as the agent of record: they are then paid its commission");
+        }
+    }
+
+    private String channelLabel(String code) {
+        return referenceDataApi.getCodes("SALES_CHANNEL").stream().filter(c -> c.code().equals(code)).findFirst()
+            .map(c -> c.label()).orElse(code);
+    }
+
     private void defaultSale(UnderwritingCase underwritingCase, UUID agentOfRecordId, ProductCategory category) {
         if (agentOfRecordId != null) {
             var agent = distributionApi.getAgent(agentOfRecordId);
@@ -1577,6 +1623,9 @@ public class UnderwritingApiImpl implements UnderwritingApi {
         }
         if (branchCode == null || !knownBranch(branchCode)) {
             throw new UnderwritingValidationException("Unknown branch " + branchCode);
+        }
+        if (underwritingCase.getSaleLockedAt() == null) { // a fixed sale is refused as fixed, by recordSale
+            requireChannelMatchesSeller(underwritingCase, salesChannel);
         }
         underwritingCase.recordSale(salesChannel, branchCode);
         underwritingCaseRepository.save(underwritingCase);

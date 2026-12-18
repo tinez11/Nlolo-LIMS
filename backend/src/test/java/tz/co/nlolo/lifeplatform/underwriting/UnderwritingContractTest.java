@@ -533,11 +533,22 @@ class UnderwritingContractTest {
                     .jwt(builder -> builder.claim("tenant_id", tenantId.toString())))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"salesChannel":"BROKER","branchCode":"MOS"}"""))
+                    {"salesChannel":"DIRECT","branchCode":"MOS"}"""))
             .andExpect(status().isOk())
             .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH))
-            .andExpect(jsonPath("$.salesChannel").value("BROKER"))
+            .andExpect(jsonPath("$.salesChannel").value("DIRECT"))
             .andExpect(jsonPath("$.branchCode").value("MOS"));
+
+        // No agent is named, so the sale pays nobody and cannot be a broker's (2026-12-18).
+        mockMvc.perform(put("/underwriting/cases/" + caseId + "/sale")
+                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_REALM_STAFF"))
+                    .jwt(builder -> builder.claim("tenant_id", tenantId.toString())))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"salesChannel":"BROKER","branchCode":"MOS"}"""))
+            .andExpect(status().isUnprocessableEntity())
+            .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH))
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.startsWith("No agent, broker or bank is named")));
 
         mockMvc.perform(put("/underwriting/cases/" + caseId + "/sale")
                 .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_REALM_STAFF"))
