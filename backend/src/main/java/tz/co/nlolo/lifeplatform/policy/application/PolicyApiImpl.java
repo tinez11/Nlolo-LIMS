@@ -2987,14 +2987,19 @@ public class PolicyApiImpl implements PolicyApi {
                 // a case id with no case is refused elsewhere; here it only means no sale was recorded
             }
         }
-        if (agentOfRecordId != null && (channel == null || branch == null)) {
+        // The channel says who is paid for the sale (the user, 2026-12-18), so the agent this policy pays decides it: a
+        // case recorded before a different agent was named at issue, or a manual issue naming one, keeps its branch but
+        // not a channel that disagrees. With no agent paid, an intermediary's channel is not kept -- except BANCASSURANCE
+        // on a lender's credit life, which is the lender's sale whether or not it earns.
+        if (agentOfRecordId != null) {
             var agent = distributionApi.getAgent(agentOfRecordId);
-            if (channel == null && agent.salesChannel() != null) {
-                channel = agent.salesChannel().name();
-            }
+            channel = agent.salesChannel() != null ? agent.salesChannel().name() : "AGENT";
             if (branch == null) {
                 branch = agent.homeBranch();
             }
+        } else if ("AGENT".equals(channel) || "BROKER".equals(channel)
+                || ("BANCASSURANCE".equals(channel) && version.category() != ProductCategory.CREDIT_LIFE)) {
+            channel = null;
         }
         if (channel == null) {
             channel = version.category() == ProductCategory.CREDIT_LIFE ? "BANCASSURANCE" : "DIRECT";
