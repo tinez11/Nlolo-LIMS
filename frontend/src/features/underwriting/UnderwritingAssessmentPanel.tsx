@@ -78,7 +78,7 @@ export function UnderwritingAssessmentPanel({ caseId, isPostponed }: { caseId: s
                   }]
                 : []),
             ]}
-            note="Next, the case is decided under Decide this case."
+            note="Next, the case is decided below."
             onward={
               <Button type="button" size="sm" variant="outline"
                 onClick={() => { setSent(null); resetSubmitAssessment(caseId); }}>

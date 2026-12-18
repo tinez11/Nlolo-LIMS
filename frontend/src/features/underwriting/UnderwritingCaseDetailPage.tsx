@@ -423,6 +423,14 @@ export function UnderwritingCaseDetailPage() {
           </Panel>
         )}
 
+        {/* Shown while the case is undecided AND when it is POSTPONED, which is a decision
+            in status only: it means "come back with more evidence", so refusing further
+            assessments made it the one outcome that could never resolve.
+            Before the decision (the user, 2026-12-18): the assessment is the next step, and deciding follows it. */}
+        {(view?.status !== 'DECIDED' || isPostponed) && can('underwriting.assess') ? (
+          <UnderwritingAssessmentPanel caseId={caseId} isPostponed={isPostponed} />
+        ) : null}
+
         {view && !isReturned && (view.status !== 'DECIDED' || isPostponed) && choicesRead && (
           <DecisionPanel
             key={annuityCase ? 'annuity' : 'risk'}
@@ -435,13 +443,6 @@ export function UnderwritingCaseDetailPage() {
             onDecide={(request) => void commitDecision(request)}
           />
         )}
-
-        {/* Shown while the case is undecided AND when it is POSTPONED, which is a decision
-            in status only: it means "come back with more evidence", so refusing further
-            assessments made it the one outcome that could never resolve. */}
-        {(view?.status !== 'DECIDED' || isPostponed) && can('underwriting.assess') ? (
-          <UnderwritingAssessmentPanel caseId={caseId} isPostponed={isPostponed} />
-        ) : null}
 
         {/* Back to the agent for corrections, where the case is still the underwriter's to decide (2026-10-20). Only
             on a case that came from an agent (2026-11-07): there is nobody to return any other one to. */}

@@ -143,6 +143,29 @@ export function DecisionPanel({
 
   if (!canDecide) return null;
 
+  /*
+    Nothing here is this person's to do yet, so it is one line under the assessment, not a panel above it (the user,
+    2026-12-18: the page led with "Decide this case" and a refusal, while the assessment they could do sat below).
+    The advice stays: whoever assessed may still read what they are handing over.
+  */
+  if (conflict || awaitingAssessment) {
+    return (
+      <div role="status" className="space-y-1 rounded-xl border border-border bg-surface px-4 py-3 text-sm">
+        <p>
+          {conflict
+            ? `You ${conflict === 'opened' ? 'opened this case' : 'recorded an assessment on this case'}, so another underwriter must decide it.`
+            : 'Record an assessment first, then this case can be decided.'}
+        </p>
+        {conflict && recommendation && (
+          <p className="text-xs text-muted-foreground">
+            The rules engine recommends <strong className="text-foreground">{recommendation}</strong>
+            {view.recommendationLoadingPercent != null && ` at ${view.recommendationLoadingPercent}%`}.
+          </p>
+        )}
+      </div>
+    );
+  }
+
   return (
     <Panel
       emphasis
@@ -174,8 +197,6 @@ export function DecisionPanel({
             <p className="text-xs text-muted-foreground">
               {annuity
                 ? 'No engine opinion on an annuity — it is accepted on proof of age, and the income is priced from the rate table when the premium arrives.'
-                : awaitingAssessment
-                ? 'No recommendation yet — the engine runs when an assessment is submitted.'
                 : /*
                      Assessed, and still no advice: this is a group scheme, where the engine
                      deliberately has no opinion. Saying "not yet" here would be waiting for
@@ -187,37 +208,10 @@ export function DecisionPanel({
         </div>
 
         {/*
-          The form is withheld rather than disabled: nothing on it is theirs to fill in, whatever
-          outcome they pick, and seniority does not lift it -- the senior rule is about
-          overriding the engine, this one is about marking one's own work.
+          The form is withheld, not disabled, from whoever opened or assessed the case and from a case nobody has
+          assessed (the line returned above): `UnderwritingApiImpl.decide` refuses both, and a form offered and then
+          refused invited a raw validation error for doing exactly what the screen asked.
         */}
-        {conflict ? (
-          <p
-            role="status"
-            className="rounded-md bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg"
-          >
-            You {conflict === 'opened' ? 'opened this case' : 'recorded an assessment on this case'},
-            so another underwriter must decide it. Separation of duties: whoever takes or assesses
-            a proposal does not also accept it.
-          </p>
-        ) : awaitingAssessment ? (
-          /*
-            Withheld, like the separation-of-duties branch above, rather than offered and
-            refused. `UnderwritingApiImpl.decide` throws "there is nothing to decide on" when a
-            case carries no assessment -- "accepted, nothing assessed" is not a decision anyone
-            can defend later -- and this panel used to say the opposite in as many words: "You
-            can still decide, and it will not count as an override." The second half was true
-            and the first was not, so an underwriter filled the form, submitted, and got a raw
-            validation error for doing exactly what the screen invited.
-          */
-          <p
-            role="status"
-            className="rounded-md bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg"
-          >
-            Record an assessment first. A case with no evidence on it cannot be decided — an
-            acceptance nobody assessed is not a decision that can be defended later.
-          </p>
-        ) : (
           <form className="space-y-4" onSubmit={(e) => void handleSubmit((v) => setPending(v))(e)}>
             <FormField required label="Decision" error={errors.outcome?.message}>
               <Select {...register('outcome')}>
@@ -348,7 +342,6 @@ export function DecisionPanel({
               </Button>
             )}
           </form>
-        )}
       </div>
     </Panel>
   );

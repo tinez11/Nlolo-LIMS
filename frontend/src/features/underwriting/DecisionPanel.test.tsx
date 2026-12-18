@@ -60,7 +60,16 @@ describe('the engine recommendation', () => {
 
   it('says plainly when there is none, rather than rendering an empty box', () => {
     renderPanel({ view: { recommendationOutcome: null, recommendationReason: null, assessedBy: [] } });
-    expect(screen.getByText(/No recommendation yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Record an assessment first, then this case can be decided/)).toBeInTheDocument();
+  });
+
+  /** 2026-12-18, the user: nothing to decide yet is a line under the assessment, not a "Decide this case" panel. */
+  it('is one line, not a panel, while there is nothing this person can decide', () => {
+    renderPanel({ view: { recommendationOutcome: null, assessedBy: [] } });
+    expect(screen.queryByText('Decide this case')).not.toBeInTheDocument();
+    renderPanel({ view: { openedBy: 'me-sub', assessedBy: ['other-sub'] }, callerSubject: 'me-sub' });
+    expect(screen.queryByText('Decide this case')).not.toBeInTheDocument();
+    expect(screen.getByText(/opened this case, so another underwriter must decide it/)).toBeInTheDocument();
   });
 });
 
@@ -187,7 +196,7 @@ describe('the senior underwriter gate', () => {
   it('no longer claims an unassessed case can be decided', () => {
     renderPanel({ view: { recommendationOutcome: null, recommendationReason: null, assessedBy: [] } });
 
-    expect(screen.getByText(/No recommendation yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Record an assessment first/)).toBeInTheDocument();
     expect(screen.queryByText(/You can\s+still decide/)).not.toBeInTheDocument();
   });
 
