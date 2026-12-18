@@ -91,7 +91,10 @@ export function EducationChoiceFields({
       <FormField
         required
         label={mode === 'BUDGET' ? `Premium they can pay, each time (${currency})` : `Education target (${currency})`}
-        error={errors.eduAmount?.message}
+        // The case's sum assured is this plan's priced target, filled from the live quote and not shown as a box of
+        // its own: when it is missing, the plan was not priced, and this is the field that says so.
+        error={errors.eduAmount?.message
+          ?? (errors.sumAssuredAmount ? 'Not priced yet: the figures appear once every option below is filled in' : undefined)}
       >
         <MoneyInput inputMode="decimal" placeholder={mode === 'BUDGET' ? '500000' : '100000000'} {...register('eduAmount')} />
       </FormField>

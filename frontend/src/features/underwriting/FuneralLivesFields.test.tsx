@@ -71,6 +71,14 @@ beforeEach(() => {
  * alone that produced "This product does not cover a child" about a row nobody had chosen.
  */
 describe('FuneralLivesFields', () => {
+  /** The sum assured is the plan's, so it is said beside the plan, not shown in a box nobody can type in (2026-12-18). */
+  it('says the main member’s benefit beside the plan chosen', () => {
+    render(<Host terms={terms(['MAIN_MEMBER'], ['MAIN_MEMBER'])} planCode="A" />);
+
+    expect(screen.getByText('The main member’s benefit on this plan: TZS 1,000,000.00')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /Sum assured/ })).not.toBeInTheDocument();
+  });
+
   it('offers no family at all on a cover that takes only the main member', () => {
     render(<Host terms={terms(['MAIN_MEMBER'], ['MAIN_MEMBER'])} planCode="A" />);
 

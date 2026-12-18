@@ -651,17 +651,18 @@ export function QuotationCalculatorPage() {
               currency={watch('sumAssuredCurrency') || 'TZS'} />
           )}
 
-          {!isEducation && (
+          {/* A box nobody can type in is not shown (the user, 2026-12-18): an education plan's target comes from its
+              options, a funeral plan's from the plan chosen (shown beside it). */}
+          {!isEducation && !isFuneral && (
           <div className="grid grid-cols-[1fr_auto] gap-2">
             <FormField required
-              label={isFuneral ? "Sum assured (the main member's benefit on the plan)"
-                : isTermAccount ? 'Contribution per payment' : isAnnuity ? 'Purchase price' : 'Sum assured or amount'}
+              label={isTermAccount ? 'Contribution per payment' : isAnnuity ? 'Purchase price' : 'Sum assured or amount'}
               error={amountError}
               hint={isTermAccount && leads === 'target' && (watch('sumAssuredAmount') ?? '').trim() !== ''
                 ? 'Worked out from the amount wanted at maturity.'
                 : undefined}
             >
-              <MoneyInput placeholder="1500000.00" readOnly={isFuneral}
+              <MoneyInput placeholder="1500000.00"
                 {...register('sumAssuredAmount', {
                   onChange: (e: { target: { value: string } }) => {
                     if (!isTermAccount) return;

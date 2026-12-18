@@ -132,6 +132,10 @@ export function MoneyInput({ ref, value, onValueChange, onChange, onKeyDown, ...
       type="text"
       inputMode={props.inputMode ?? 'decimal'}
       autoComplete={props.autoComplete ?? 'off'}
+      // The example reads the way the typed amount will: 100,000,000, not 100000000. A worded one is left as it is.
+      placeholder={props.placeholder !== undefined && /^-?[\d,]+(\.\d*)?$/.test(props.placeholder)
+        ? groupThousands(props.placeholder)
+        : props.placeholder}
       {...(value !== undefined ? { value: groupThousands(value) } : {})}
       onChange={handleChange}
     />

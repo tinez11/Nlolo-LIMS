@@ -441,12 +441,14 @@ export function OpenUnderwritingCasePage() {
           </FormField>
         )}
 
+        {/* A box nobody can type in is not shown (the user, 2026-12-18). An education plan's target comes from its
+            options below, and a funeral plan's from the plan chosen (shown beside it); both still fill the form. */}
+        {!isEducation && !isFuneral && (
         <div className="grid grid-cols-[1fr_auto] gap-2">
           <FormField required
             label={isDeferredAnnuity || isTermAccount ? 'Contribution per payment'
               : isSavingsAccount ? 'Opening deposit, or contribution per payment' : isAnnuity ? 'Purchase price'
-              : isFuneral ? "Sum assured (the main member's benefit on the plan)"
-              : isEducation ? 'Education target' : 'Sum assured'}
+              : 'Sum assured'}
             // A worked-out contribution has nothing to correct by hand: what is missing is what it is worked out from.
             error={isTermAccount && leads === 'target'
               ? (errors.sumAssuredAmount && targetSet ? 'Not worked out yet: choose the rate, term and how often it is paid' : undefined)
@@ -454,12 +456,10 @@ export function OpenUnderwritingCasePage() {
             hint={isTermAccount && leads === 'target' && contributionSet
               ? 'Worked out from the amount wanted at maturity.'
               : isSavingsAccount ? 'Billed exactly as typed: once if paid once, or each time at the frequency chosen. At least the account’s minimum balance.'
-                : isEducation ? 'Worked out from the education options below.'
                 : undefined}
           >
             <MoneyInput
-              placeholder={isEducation ? 'From the quotation' : '1500000.00'}
-              readOnly={isFuneral || isEducation}
+              placeholder="1500000.00"
               {...register('sumAssuredAmount', {
                 onChange: (e: { target: { value: string } }) => {
                   if (!isTermAccount) return;
@@ -478,6 +478,7 @@ export function OpenUnderwritingCasePage() {
             />
           </FormField>
         </div>
+        )}
 
         {/*
           THE INTRODUCING AGENT WINS, so this field is replaced rather than silently overridden.

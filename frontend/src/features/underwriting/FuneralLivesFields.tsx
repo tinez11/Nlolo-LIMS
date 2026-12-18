@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { CheckboxField } from '@/components/ui/checkbox';
 import { Input, Select } from '@/components/ui/input';
 import { FUNERAL_ROLE_LABELS, type FuneralRoleName } from '@/features/products/funeralSchema';
+import { formatMoney } from '@/lib/money';
 import { blankFuneralDependant, type OpenCaseFormInput, type OpenCaseFormValues } from './openCaseForm';
 
 /** Every role but the main member's: the main member is the applicant, never a row in the family list. */
@@ -37,6 +38,7 @@ export function FuneralLivesFields({
   const dependants = useFieldArray({ control, name: 'funeralDependants' });
   const planCode = useWatch({ control, name: 'funeralPlanCode' });
   const rows = useWatch({ control, name: 'funeralDependants' });
+  const currency = useWatch({ control, name: 'sumAssuredCurrency' });
 
   // The sum assured follows the plan: it IS the main member's benefit (R3).
   const mainBenefit = terms.benefits.find((b) => b.planCode === planCode && b.role === 'MAIN_MEMBER')?.benefit;
@@ -80,7 +82,14 @@ export function FuneralLivesFields({
 
   return (
     <div className="space-y-4">
-      <FormField required label="Plan" error={errors.funeralPlanCode?.message}>
+      {/* The main member's benefit is shown here, as words, not in a sum-assured box nobody can type in. */}
+      <FormField required label="Plan"
+        error={errors.funeralPlanCode?.message
+          ?? (errors.sumAssuredAmount ? 'This plan pays the main member no benefit: choose another plan' : undefined)}
+        hint={mainBenefit != null
+          ? `The main member’s benefit on this plan: ${formatMoney({ amount: mainBenefit.toFixed(2), currencyCode: currency || 'TZS' })}`
+          : undefined}
+      >
         <Select {...register('funeralPlanCode')}>
           <option value="">Choose the plan</option>
           {terms.plans.map((p) => (

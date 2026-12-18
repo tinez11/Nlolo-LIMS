@@ -106,6 +106,19 @@ function StateForm({ onAmount }: { onAmount: (v: string) => void }) {
   );
 }
 
+describe('MoneyInput examples', () => {
+  it('shows a number example with commas and leaves a worded one alone', () => {
+    render(
+      <>
+        <MoneyInput aria-label="Target" placeholder="100000000" />
+        <MoneyInput aria-label="Fee" placeholder="Optional, like 5,000" />
+      </>,
+    );
+    expect(screen.getByRole('textbox', { name: 'Target' })).toHaveAttribute('placeholder', '100,000,000');
+    expect(screen.getByRole('textbox', { name: 'Fee' })).toHaveAttribute('placeholder', 'Optional, like 5,000');
+  });
+});
+
 describe('MoneyInput with useState', () => {
   it('holds the plain digits while showing commas', async () => {
     const onAmount = vi.fn();
