@@ -32,6 +32,7 @@ function renderPanel(over: {
   view?: Partial<UnderwritingCaseView>;
   isSenior?: boolean;
   canDecide?: boolean;
+  canAssess?: boolean;
   deciding?: Resource<UnderwritingCaseView>;
   onDecide?: (r: unknown) => void;
   callerSubject?: string | null;
@@ -42,6 +43,7 @@ function renderPanel(over: {
       view={decidedCase(over.view)}
       deciding={over.deciding ?? idle<UnderwritingCaseView>()}
       canDecide={over.canDecide ?? true}
+      canAssess={over.canAssess ?? true}
       isSenior={over.isSenior ?? false}
       callerSubject={over.callerSubject ?? 'decider-sub'}
       onDecide={onDecide}
@@ -60,7 +62,27 @@ describe('the engine recommendation', () => {
 
   it('says plainly when there is none, rather than rendering an empty box', () => {
     renderPanel({ view: { recommendationOutcome: null, recommendationReason: null, assessedBy: [] } });
-    expect(screen.getByText(/No recommendation yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Record an assessment first, then this case can be decided/)).toBeInTheDocument();
+  });
+
+  /** 2026-12-18, the user: nothing to decide yet is a line under the assessment, not a "Decide this case" panel. */
+  it('is one line, not a panel, while there is nothing this person can decide', () => {
+    renderPanel({ view: { recommendationOutcome: null, assessedBy: [] } });
+    expect(screen.queryByText('Decide this case')).not.toBeInTheDocument();
+    renderPanel({ view: { openedBy: 'me-sub', assessedBy: ['other-sub'] }, callerSubject: 'me-sub' });
+    expect(screen.queryByText('Decide this case')).not.toBeInTheDocument();
+    expect(screen.getByText(/opened this case, so another underwriter must decide it/)).toBeInTheDocument();
+  });
+
+  it('tells a decider who cannot assess that the case waits, rather than to do what they may not', () => {
+    renderPanel({ view: { recommendationOutcome: null, assessedBy: [] }, canAssess: false });
+    expect(screen.getByText('Waiting for an assessment. The case can be decided once one is recorded.')).toBeInTheDocument();
+    expect(screen.queryByText(/Record an assessment first/)).not.toBeInTheDocument();
+  });
+
+  it('shows the assessor the engine’s reason with its advice', () => {
+    renderPanel({ view: { openedBy: 'agent-sub', assessedBy: ['me-sub'] }, callerSubject: 'me-sub' });
+    expect(screen.getByText('Standard risk profile')).toBeInTheDocument();
   });
 });
 
@@ -187,7 +209,7 @@ describe('the senior underwriter gate', () => {
   it('no longer claims an unassessed case can be decided', () => {
     renderPanel({ view: { recommendationOutcome: null, recommendationReason: null, assessedBy: [] } });
 
-    expect(screen.getByText(/No recommendation yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Record an assessment first/)).toBeInTheDocument();
     expect(screen.queryByText(/You can\s+still decide/)).not.toBeInTheDocument();
   });
 

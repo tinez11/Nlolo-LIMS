@@ -187,6 +187,25 @@ export function UnderwritingCaseDetailPage() {
     );
   }
 
+  /*
+    The decision: an undecided case, or a POSTPONED one, which is a decision in status only and can be decided again
+    once the evidence it asked for arrives. Waits for the choice read: the form's outcomes and checks differ on an
+    annuity, and a form opened before the answer would keep the wrong ones. Keyed so it rebuilds if it changes.
+  */
+  const decisionPanel = view && !isReturned && (view.status !== 'DECIDED' || isPostponed) && choicesRead && (
+    <DecisionPanel
+      key={annuityCase ? 'annuity' : 'risk'}
+      annuity={annuityCase}
+      view={view}
+      deciding={deciding}
+      canDecide={can('underwriting.decide')}
+      canAssess={can('underwriting.assess')}
+      isSenior={can('underwriting.decide-against-recommendation')}
+      callerSubject={identity.subject}
+      onDecide={(request) => void commitDecision(request)}
+    />
+  );
+
   return (
     <>
       <PageHeader
@@ -404,16 +423,6 @@ export function UnderwritingCaseDetailPage() {
           </Panel>
         )}
 
-        {/*
-          The decision, after the proposal and its declarations, in the order the work happens:
-          read, assess, then decide.
-
-          Same visibility rule as the assessment form -- an undecided case, or a POSTPONED
-          one, which is a decision in status only. A POSTPONED case can be decided again once
-          the evidence it asked for arrives.
-        */}
-        {/* Waits for the choice read: the form's outcomes and checks differ on an annuity, and a
-            form opened before the answer would keep the wrong ones. Keyed so it rebuilds if it changes. */}
         {/* With the agent: nothing to decide until it comes back (the server refuses a decision on it too). */}
         {isReturned && (
           <Panel title="With the agent" subtitle="Returned for corrections.">
@@ -423,25 +432,18 @@ export function UnderwritingCaseDetailPage() {
           </Panel>
         )}
 
-        {view && !isReturned && (view.status !== 'DECIDED' || isPostponed) && choicesRead && (
-          <DecisionPanel
-            key={annuityCase ? 'annuity' : 'risk'}
-            annuity={annuityCase}
-            view={view}
-            deciding={deciding}
-            canDecide={can('underwriting.decide')}
-            isSenior={can('underwriting.decide-against-recommendation')}
-            callerSubject={identity.subject}
-            onDecide={(request) => void commitDecision(request)}
-          />
-        )}
-
+        {/* An annuity is decided on proof of age with no assessment, so its decision stays first. */}
+        {annuityCase && decisionPanel}
         {/* Shown while the case is undecided AND when it is POSTPONED, which is a decision
             in status only: it means "come back with more evidence", so refusing further
-            assessments made it the one outcome that could never resolve. */}
+            assessments made it the one outcome that could never resolve.
+            Before the decision (the user, 2026-12-18): read, assess, then decide. It leads until the case is
+            assessed; after that the decision is the act the page is for. */}
         {(view?.status !== 'DECIDED' || isPostponed) && can('underwriting.assess') ? (
-          <UnderwritingAssessmentPanel caseId={caseId} isPostponed={isPostponed} />
+          <UnderwritingAssessmentPanel caseId={caseId} isPostponed={isPostponed}
+            emphasis={!annuityCase && (view?.assessedBy ?? []).length === 0} />
         ) : null}
+        {!annuityCase && decisionPanel}
 
         {/* Back to the agent for corrections, where the case is still the underwriter's to decide (2026-10-20). Only
             on a case that came from an agent (2026-11-07): there is nobody to return any other one to. */}

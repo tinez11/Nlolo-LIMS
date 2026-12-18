@@ -29,7 +29,12 @@ import {
  * The risk score says its scale and bands, and what the typed score alone would recommend: the underwriter was given
  * a bare "Risk score" box with a grey 10 in it.
  */
-export function UnderwritingAssessmentPanel({ caseId, isPostponed }: { caseId: string; isPostponed: boolean }) {
+export function UnderwritingAssessmentPanel({ caseId, isPostponed, emphasis = true }: {
+  caseId: string;
+  isPostponed: boolean;
+  /** The act the page is for: until the case is assessed. After that the decision leads (DESIGN.md, one acting panel). */
+  emphasis?: boolean;
+}) {
   const submitAssessment = useUnderwritingStore((s) => s.submitAssessment);
   const resetSubmitAssessment = useUnderwritingStore((s) => s.resetSubmitAssessment);
   const submitting = useUnderwritingStore(selectSubmittingAssessment(caseId));
@@ -78,7 +83,7 @@ export function UnderwritingAssessmentPanel({ caseId, isPostponed }: { caseId: s
                   }]
                 : []),
             ]}
-            note="Next, the case is decided under Decide this case."
+            note="Next, an underwriter decides the case."
             onward={
               <Button type="button" size="sm" variant="outline"
                 onClick={() => { setSent(null); resetSubmitAssessment(caseId); }}>
@@ -92,7 +97,7 @@ export function UnderwritingAssessmentPanel({ caseId, isPostponed }: { caseId: s
   }
 
   return (
-    <Panel emphasis title={title}>
+    <Panel emphasis={emphasis} title={title}>
       <form className="space-y-4 p-4" onSubmit={(e) => void handleSubmit(commit)(e)}>
         <FormField required label="Assessment type">
           <Select {...register('assessmentType')}>
