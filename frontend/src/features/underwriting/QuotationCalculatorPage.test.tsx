@@ -181,8 +181,9 @@ describe('QuotationCalculatorPage', { timeout: 20_000 }, () => {
       immediateBenefitPercent: 75, offersPtd: true, offersCi: false, offersInflation: true, offersInstalments: true,
     } as never);
     vi.mocked(quoteEducation).mockResolvedValue({
-      premium: 1514453.23, annualPremium: 18173438.76, totalContributions: 90867195.8, savingsComponent: 1, deathComponent: 1,
-      ptdComponent: 0, ciComponent: 0, otherCosts: 1, originalSumAssured: 100000000, maturityFund: 100000000,
+      premium: 1514453.23, annualPremium: 18173438.76, totalContributions: 90867195.8, savingsComponent: 1400000,
+      deathComponent: 60000, ptdComponent: 0, ciComponent: 0, otherCosts: 54453.23, originalSumAssured: 100000000,
+      maturityFund: 100000000,
       immediateBenefit: 75000000, instalmentAmount: null, instalmentCount: 0, totalMaturityPayments: 100000000,
       additionalInterest: 0, pvProfit: 1, pvProfitMarginPercent: 5,
     } as never);
@@ -205,6 +206,18 @@ describe('QuotationCalculatorPage', { timeout: 20_000 }, () => {
     await userEvent.selectOptions(screen.getByLabelText('Premium frequency'), 'MONTHLY');
 
     expect((await screen.findAllByText('TZS 1,514,453.23')).length).toBeGreaterThan(0);
+    // The sheet's three parts, to explain the plan to the customer (2026-12-18).
+    const made = screen.getByRole('region', { name: 'What each payment is made of' });
+    expect(made).toHaveTextContent('Education savingsTZS 1,400,000.00');
+    expect(made).toHaveTextContent('Life protectionTZS 60,000.00');
+    expect(made).toHaveTextContent('Other costsTZS 54,453.23');
+    expect(made).toHaveTextContent('Each yearTZS 18,173,438.76');
+    expect(made).toHaveTextContent('Paid in over 5 yearsTZS 90,867,195.80');
+    expect(made).not.toHaveTextContent('Permanent disability protection');
+    expect(screen.getByRole('region', { name: 'Protection for the family' }))
+      .toHaveTextContent(/Paid at once on death, and premiums stopTZS 75,000,000.00.*still paid at the end of the term/);
+    expect(screen.getByRole('region', { name: 'How the education money is paid' }))
+      .toHaveTextContent('Paid at once at the end of the termTZS 100,000,000.00');
     const asked = vi.mocked(quoteEducation).mock.calls.at(-1)!;
     expect(asked[0]).toBe('prod-end');
     expect(asked[2]).toMatchObject({ dateOfBirth: '1996-01-01', mode: 'TARGET', amount: 100000000, termYears: 5,
