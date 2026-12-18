@@ -75,6 +75,7 @@ export function DecisionPanel({
   view,
   deciding,
   canDecide,
+  canAssess = true,
   isSenior,
   callerSubject,
   onDecide,
@@ -84,6 +85,8 @@ export function DecisionPanel({
   deciding: Resource<UnderwritingCaseView>;
   /** Holds UNDERWRITER. Without it the endpoint is closed regardless of anything here. */
   canDecide: boolean;
+  /** May record an assessment: told to, while none exists, only when they can (grants are add-only). */
+  canAssess?: boolean;
   isSenior: boolean;
   /** The signed-in user's subject, compared with who opened and assessed the case. */
   callerSubject: string | null;
@@ -150,17 +153,25 @@ export function DecisionPanel({
   */
   if (conflict || awaitingAssessment) {
     return (
-      <div role="status" className="space-y-1 rounded-xl border border-border bg-surface px-4 py-3 text-sm">
+      // A page-level box is a card (DESIGN.md, the Card Rule): the panel's radius, hairline and shadow.
+      <div role="status" className="space-y-1 rounded-xl border border-border bg-surface px-4 py-3 text-sm shadow-card">
         <p>
           {conflict
             ? `You ${conflict === 'opened' ? 'opened this case' : 'recorded an assessment on this case'}, so another underwriter must decide it.`
-            : 'Record an assessment first, then this case can be decided.'}
+            : canAssess
+              ? 'Record an assessment first, then this case can be decided.'
+              : 'Waiting for an assessment. The case can be decided once one is recorded.'}
         </p>
         {conflict && recommendation && (
-          <p className="text-xs text-muted-foreground">
-            The rules engine recommends <strong className="text-foreground">{recommendation}</strong>
-            {view.recommendationLoadingPercent != null && ` at ${view.recommendationLoadingPercent}%`}.
-          </p>
+          <>
+            <p className="text-xs text-muted-foreground">
+              The rules engine recommends <strong className="text-foreground">{recommendation}</strong>
+              {view.recommendationLoadingPercent != null && ` at ${view.recommendationLoadingPercent}%`}.
+            </p>
+            {view.recommendationReason && (
+              <p className="text-xs text-muted-foreground">{view.recommendationReason}</p>
+            )}
+          </>
         )}
       </div>
     );
@@ -212,136 +223,136 @@ export function DecisionPanel({
           assessed (the line returned above): `UnderwritingApiImpl.decide` refuses both, and a form offered and then
           refused invited a raw validation error for doing exactly what the screen asked.
         */}
-          <form className="space-y-4" onSubmit={(e) => void handleSubmit((v) => setPending(v))(e)}>
-            <FormField required label="Decision" error={errors.outcome?.message}>
-              <Select {...register('outcome')}>
-                {/* No loading on a member's evidence case -- one member of a scheme has no
-                    premium of their own, and the server refuses it. */}
-                {DECISION_OUTCOMES.filter(
-                  (o) =>
-                    !(view.evidenceForPolicyNumber && o.value === 'LOADED') &&
-                    // An annuity is accepted or declined; its premium is the purchase price.
-                    !(annuity && (o.value === 'LOADED' || o.value === 'POSTPONED')),
-                ).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Select>
+        <form className="space-y-4" onSubmit={(e) => void handleSubmit((v) => setPending(v))(e)}>
+          <FormField required label="Decision" error={errors.outcome?.message}>
+            <Select {...register('outcome')}>
+              {/* No loading on a member's evidence case -- one member of a scheme has no
+                  premium of their own, and the server refuses it. */}
+              {DECISION_OUTCOMES.filter(
+                (o) =>
+                  !(view.evidenceForPolicyNumber && o.value === 'LOADED') &&
+                  // An annuity is accepted or declined; its premium is the purchase price.
+                  !(annuity && (o.value === 'LOADED' || o.value === 'POSTPONED')),
+              ).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+
+          {outcome === 'LOADED' && (
+            <FormField required label="Loading (%)" error={errors.loadingPercent?.message}>
+              <Input className="w-32" placeholder="25" {...register('loadingPercent')} />
             </FormField>
+          )}
 
-            {outcome === 'LOADED' && (
-              <FormField required label="Loading (%)" error={errors.loadingPercent?.message}>
-                <Input className="w-32" placeholder="25" {...register('loadingPercent')} />
-              </FormField>
-            )}
-
-            {annuity && outcome === 'ACCEPT' && (
-              <FormField required label="Proof of age" error={errors.ageEvidenceConfirmed?.message}>
-                <CheckboxField
-                  label="Age evidence confirmed — I have seen the annuitant's proof of age"
-                  {...register('ageEvidenceConfirmed')}
-                />
-              </FormField>
-            )}
-
-            <FormField required label="Reason" error={errors.reason?.message}>
-              <Textarea
-                className="min-h-20"
-                placeholder="Standard risk, in line with the recommendation"
-                {...register('reason')}
+          {annuity && outcome === 'ACCEPT' && (
+            <FormField required label="Proof of age" error={errors.ageEvidenceConfirmed?.message}>
+              <CheckboxField
+                label="Age evidence confirmed — I have seen the annuitant's proof of age"
+                {...register('ageEvidenceConfirmed')}
               />
             </FormField>
+          )}
 
-            {blockedByRank && (
-              <p
-                id={BLOCKED_BY_RANK_ID}
-                role="status"
-                className="rounded-md bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg"
-              >
-                This departs from the recommendation of <strong>{recommendation}</strong>, so a
-                senior underwriter has to record it. Refer the case, or ask one to decide it.
-              </p>
-            )}
+          <FormField required label="Reason" error={errors.reason?.message}>
+            <Textarea
+              className="min-h-20"
+              placeholder="Standard risk, in line with the recommendation"
+              {...register('reason')}
+            />
+          </FormField>
 
-            {override && isSenior && (
-              <p className="text-xs text-muted-foreground">
-                This departs from the recommendation of {recommendation}. It will be recorded as
-                an override, against your name.
-              </p>
-            )}
+          {blockedByRank && (
+            <p
+              id={BLOCKED_BY_RANK_ID}
+              role="status"
+              className="rounded-md bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg"
+            >
+              This departs from the recommendation of <strong>{recommendation}</strong>, so a
+              senior underwriter has to record it. Refer the case, or ask one to decide it.
+            </p>
+          )}
 
-            {deciding.status === 'error' && deciding.error && (
-              <InlineError error={deciding.error} />
-            )}
+          {override && isSenior && (
+            <p className="text-xs text-muted-foreground">
+              This departs from the recommendation of {recommendation}. It will be recorded as
+              an override, against your name.
+            </p>
+          )}
 
-            {pending ? (
-              <ConfirmAct
-                heading={
-                  pending.outcome === 'DECLINED'
-                    ? 'Decline this risk?'
-                    : pending.outcome === 'POSTPONED'
-                      ? 'Postpone this case?'
-                      : 'Record this acceptance?'
-                }
-                tone={pending.outcome === 'DECLINED' ? 'danger' : 'primary'}
-                consequence={consequenceOf(pending)}
-                /*
-                  Facts about the backend, not caution. `UnderwritingApiImpl` refuses a second
-                  decision on any decided case that is not POSTPONED, and
-                  `UnderwritingDecisionEventListener` issues the policy on ACCEPT and LOADED
-                  only -- DECLINED and POSTPONED never issue.
-                */
-                reversal={
-                  pending.outcome === 'POSTPONED' ? (
-                    <>
-                      A postponed case can be decided again once new evidence arrives, so this
-                      one is recoverable.
-                    </>
-                  ) : (
-                    <>
-                      Nothing here can undo it: the case closes to further evidence, and only a
-                      postponement can be decided a second time.
-                    </>
-                  )
-                }
-                /*
-                  Deliberately not "Record decision" again. Two buttons with the same
-                  accessible name, one replacing the other, is a confirmation a person can
-                  click through on muscle memory -- and the naming pattern here is the one
-                  `ClaimSettlementPanel` already sets, where "Approve claim" is confirmed by
-                  "Approve and pay".
-                */
-                confirmLabel={
-                  pending.outcome === 'DECLINED'
-                    ? 'Decline the risk'
-                    : pending.outcome === 'POSTPONED'
-                      ? 'Postpone the case'
-                      : 'Record the acceptance'
-                }
-                busy={deciding.status === 'loading'}
-                onConfirm={() => onDecide(toApiRequest(pending))}
-                onCancel={() => setPending(null)}
-              />
-            ) : (
-              <Button
-                type="submit"
-                variant="primary"
-                // Kept apart on purpose: `blockedByRank` is a separation-of-duties refusal, which
-                // no amount of waiting resolves, while `pending` is the request in flight. One
-                // `disabled` carrying both told a blocked underwriter the platform was working.
-                pending={deciding.status === 'loading'}
-                disabled={blockedByRank}
-                // The refusal above explains this button, so it is named as the button's
-                // description rather than left to sit near it. `title` was the pattern here and
-                // reaches nobody: a disabled button is not focusable, so neither a keyboard user
-                // nor a screen reader ever got the reason.
-                aria-describedby={blockedByRank ? BLOCKED_BY_RANK_ID : undefined}
-              >
-                Record decision
-              </Button>
-            )}
-          </form>
+          {deciding.status === 'error' && deciding.error && (
+            <InlineError error={deciding.error} />
+          )}
+
+          {pending ? (
+            <ConfirmAct
+              heading={
+                pending.outcome === 'DECLINED'
+                  ? 'Decline this risk?'
+                  : pending.outcome === 'POSTPONED'
+                    ? 'Postpone this case?'
+                    : 'Record this acceptance?'
+              }
+              tone={pending.outcome === 'DECLINED' ? 'danger' : 'primary'}
+              consequence={consequenceOf(pending)}
+              /*
+                Facts about the backend, not caution. `UnderwritingApiImpl` refuses a second
+                decision on any decided case that is not POSTPONED, and
+                `UnderwritingDecisionEventListener` issues the policy on ACCEPT and LOADED
+                only -- DECLINED and POSTPONED never issue.
+              */
+              reversal={
+                pending.outcome === 'POSTPONED' ? (
+                  <>
+                    A postponed case can be decided again once new evidence arrives, so this
+                    one is recoverable.
+                  </>
+                ) : (
+                  <>
+                    Nothing here can undo it: the case closes to further evidence, and only a
+                    postponement can be decided a second time.
+                  </>
+                )
+              }
+              /*
+                Deliberately not "Record decision" again. Two buttons with the same
+                accessible name, one replacing the other, is a confirmation a person can
+                click through on muscle memory -- and the naming pattern here is the one
+                `ClaimSettlementPanel` already sets, where "Approve claim" is confirmed by
+                "Approve and pay".
+              */
+              confirmLabel={
+                pending.outcome === 'DECLINED'
+                  ? 'Decline the risk'
+                  : pending.outcome === 'POSTPONED'
+                    ? 'Postpone the case'
+                    : 'Record the acceptance'
+              }
+              busy={deciding.status === 'loading'}
+              onConfirm={() => onDecide(toApiRequest(pending))}
+              onCancel={() => setPending(null)}
+            />
+          ) : (
+            <Button
+              type="submit"
+              variant="primary"
+              // Kept apart on purpose: `blockedByRank` is a separation-of-duties refusal, which
+              // no amount of waiting resolves, while `pending` is the request in flight. One
+              // `disabled` carrying both told a blocked underwriter the platform was working.
+              pending={deciding.status === 'loading'}
+              disabled={blockedByRank}
+              // The refusal above explains this button, so it is named as the button's
+              // description rather than left to sit near it. `title` was the pattern here and
+              // reaches nobody: a disabled button is not focusable, so neither a keyboard user
+              // nor a screen reader ever got the reason.
+              aria-describedby={blockedByRank ? BLOCKED_BY_RANK_ID : undefined}
+            >
+              Record decision
+            </Button>
+          )}
+        </form>
       </div>
     </Panel>
   );

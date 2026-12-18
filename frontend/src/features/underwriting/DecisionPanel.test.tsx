@@ -32,6 +32,7 @@ function renderPanel(over: {
   view?: Partial<UnderwritingCaseView>;
   isSenior?: boolean;
   canDecide?: boolean;
+  canAssess?: boolean;
   deciding?: Resource<UnderwritingCaseView>;
   onDecide?: (r: unknown) => void;
   callerSubject?: string | null;
@@ -42,6 +43,7 @@ function renderPanel(over: {
       view={decidedCase(over.view)}
       deciding={over.deciding ?? idle<UnderwritingCaseView>()}
       canDecide={over.canDecide ?? true}
+      canAssess={over.canAssess ?? true}
       isSenior={over.isSenior ?? false}
       callerSubject={over.callerSubject ?? 'decider-sub'}
       onDecide={onDecide}
@@ -70,6 +72,17 @@ describe('the engine recommendation', () => {
     renderPanel({ view: { openedBy: 'me-sub', assessedBy: ['other-sub'] }, callerSubject: 'me-sub' });
     expect(screen.queryByText('Decide this case')).not.toBeInTheDocument();
     expect(screen.getByText(/opened this case, so another underwriter must decide it/)).toBeInTheDocument();
+  });
+
+  it('tells a decider who cannot assess that the case waits, rather than to do what they may not', () => {
+    renderPanel({ view: { recommendationOutcome: null, assessedBy: [] }, canAssess: false });
+    expect(screen.getByText('Waiting for an assessment. The case can be decided once one is recorded.')).toBeInTheDocument();
+    expect(screen.queryByText(/Record an assessment first/)).not.toBeInTheDocument();
+  });
+
+  it('shows the assessor the engine’s reason with its advice', () => {
+    renderPanel({ view: { openedBy: 'agent-sub', assessedBy: ['me-sub'] }, callerSubject: 'me-sub' });
+    expect(screen.getByText('Standard risk profile')).toBeInTheDocument();
   });
 });
 
