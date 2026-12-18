@@ -21,4 +21,7 @@ public record PolicyEducationTermsView(String policyNumber, String mode, BigDeci
                                        java.time.LocalDate eventDate, java.util.UUID eventClaimId,
                                        // The instalment years after maturity (Step 4, policy V48): null before maturity.
                                        Integer payoutsRemaining, java.time.LocalDate payoutsEndedOn,
-                                       java.time.LocalDate parentDiedOn) {}
+                                       java.time.LocalDate parentDiedOn,
+                                       // The agent's commission on each payment, as priced (policy V49): in the first
+                                       // 12 months, and after. Nil on a direct sale; null on a plan issued before V49.
+                                       BigDecimal commissionFirstYear, BigDecimal commissionRenewal) {}

@@ -2026,6 +2026,12 @@ components:
           type: [string, "null"]
           format: date
           description: The parent died during the instalment years; every unpaid instalment goes to the beneficiary
+        commissionFirstYear:
+          type: [number, "null"]
+          description: >-
+            The agent's commission on each payment in the first 12 months, as priced (2026-12-18); 0 on a direct
+            sale, null on a plan issued before it
+        commissionRenewal: { type: [number, "null"], description: The agent's commission on each later payment }
     CoveredLifeView:
       type: object
       additionalProperties: false

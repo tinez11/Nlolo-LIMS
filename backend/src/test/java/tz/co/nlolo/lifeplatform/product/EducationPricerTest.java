@@ -70,6 +70,21 @@ class EducationPricerTest {
         // The sheet multiplies the unrounded premium (945,831.21 and 4,729,156.06); what is billed is the rounded one.
         assertThat(q.annualPremium()).isEqualByComparingTo("945831.24");
         assertThat(q.totalContributions()).isEqualByComparingTo("4729156.20");
+        // The agent's pay on each payment, at the rates the premium was priced with (2026-12-18): 2% of 78,819.27 plus
+        // (15% - 2%) of 5,000,000 x 0.89% / 12 in year one; 0.5% plus (5% - 0.5%) of the same after.
+        assertThat(q.commissionFirstYear()).isEqualByComparingTo("2058.47");
+        assertThat(q.commissionRenewal()).isEqualByComparingTo("560.97");
+    }
+
+    @Test
+    void aDirectSaleCarriesNoAgentCommission() {
+        EducationQuote q =EducationPricer.quote(BASIS, BOUNDS, new EducationQuoteInput(Mode.TARGET,
+            new BigDecimal("5000000"), 5, PremiumFrequency.MONTHLY, Channel.DIRECT, false, false, BigDecimal.ZERO,
+            Payout.INSTALMENTS, 4, PayoutFrequency.ANNUAL), 30);
+
+        assertThat(q.premium()).isEqualByComparingTo("77840.58");
+        assertThat(q.commissionFirstYear()).isZero();
+        assertThat(q.commissionRenewal()).isZero();
     }
 
     @Test

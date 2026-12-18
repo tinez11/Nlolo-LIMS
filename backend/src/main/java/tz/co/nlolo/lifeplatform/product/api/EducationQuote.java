@@ -12,10 +12,13 @@ import java.math.BigDecimal;
  * @param instalmentAmount   null on a lump sum
  * @param totalMaturityPayments the lump sum, or instalment x count
  * @param pvProfitMarginPercent PV profit / PV premium, 4 dp
+ * @param commissionFirstYear the agent's commission on each payment in the first 12 months; nil on a direct sale
+ * @param commissionRenewal   the agent's commission on each later payment; nil on a direct sale
  */
 public record EducationQuote(BigDecimal premium, BigDecimal annualPremium, BigDecimal totalContributions,
                              BigDecimal savingsComponent, BigDecimal deathComponent, BigDecimal ptdComponent,
                              BigDecimal ciComponent, BigDecimal otherCosts,
                              BigDecimal originalSumAssured, BigDecimal maturityFund, BigDecimal immediateBenefit,
                              BigDecimal instalmentAmount, int instalmentCount, BigDecimal totalMaturityPayments,
-                             BigDecimal additionalInterest, BigDecimal pvProfit, BigDecimal pvProfitMarginPercent) {}
+                             BigDecimal additionalInterest, BigDecimal pvProfit, BigDecimal pvProfitMarginPercent,
+                             BigDecimal commissionFirstYear, BigDecimal commissionRenewal) {}

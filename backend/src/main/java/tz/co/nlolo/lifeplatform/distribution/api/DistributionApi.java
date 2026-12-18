@@ -171,6 +171,18 @@ public interface DistributionApi {
     /** The plans and agent rates waiting for a second person, oldest first. */
     List<CommissionPlanView> proposedCommissionPlans();
 
+    /**
+     * An education-formula product's commission rates (2026-12-18): its agents are paid what the premium priced, from
+     * the version's own rates, so no commission plan applies to it. Percent, as the product states them.
+     */
+    record FormulaCommissionView(java.math.BigDecimal savingsFirstYearPercent,
+                                 java.math.BigDecimal savingsRenewalPercent,
+                                 java.math.BigDecimal protectionFirstYearPercent,
+                                 java.math.BigDecimal protectionRenewalPercent) {}
+
+    /** The rates of the product's active version when it is priced by the education formula; empty for any other. */
+    java.util.Optional<FormulaCommissionView> formulaCommission(UUID productId);
+
     /** Every accrual and clawback booked on one policy, oldest first -- what it has earned whom. */
     List<CommissionAccrualView> listAccrualsForPolicy(String policyNumber);
 

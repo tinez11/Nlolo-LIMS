@@ -5,6 +5,7 @@ import type {
   AgentView,
   CommissionAccrualView,
   CommissionPlanView,
+  FormulaCommissionView,
   CommissionStatementView,
   CreateCommissionPlanRequest,
   LicenseStatus,
@@ -155,6 +156,19 @@ export function getApplicablePlan(agentId: string, productId: string): Promise<C
   return get<CommissionPlanView>(`/agents/${encodeURIComponent(agentId)}/commission-plan`, {
     params: { productId },
   });
+}
+
+/**
+ * `GET /commission-plans/education-formula` (2026-12-18): an education-formula product's commission rates. Its agents
+ * are paid what the premium priced, so no plan applies to it. Null for any other product (a 404).
+ */
+export async function getFormulaCommission(productId: string): Promise<FormulaCommissionView | null> {
+  try {
+    return await get<FormulaCommissionView>('/commission-plans/education-formula', { params: { productId } });
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && (error as { kind?: string }).kind === 'notFound') return null;
+    throw error;
+  }
 }
 
 /** `POST /commission-plans` -- staff FINANCE_OFFICER/ADMIN only. Hangs off a

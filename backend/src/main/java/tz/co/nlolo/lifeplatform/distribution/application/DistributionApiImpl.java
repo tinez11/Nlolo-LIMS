@@ -85,6 +85,8 @@ import java.util.stream.Collectors;
 @Service
 public class DistributionApiImpl implements DistributionApi {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DistributionApiImpl.class);
+
     /** Mirrors {@code agent_profile.license_number VARCHAR(50)} (distribution/V1) and
      * openapi-distribution.yaml's declared maxLength. Checked in Java so an over-long value is a
      * clear 422 rather than an integrity violation the layer below has to guess at. */
@@ -405,6 +407,11 @@ public class DistributionApiImpl implements DistributionApi {
 
         // The product must exist. ProductNotFoundException propagates as-is (404 at the boundary).
         productApi.getActiveSnapshot(productId, LocalDate.now());
+        // An education-formula product pays what its premium priced (2026-12-18): a plan would pay something else.
+        if (formulaCommission(productId).isPresent()) {
+            throw new DistributionValidationException("This product is priced by the education formula: its agents are "
+                + "paid the commission its premium was priced with, so no commission plan or agent rate applies to it");
+        }
 
         if (rules == null || rules.isEmpty()) {
             throw new DistributionValidationException("A commission plan must have at least one rule");
@@ -426,6 +433,18 @@ public class DistributionApiImpl implements DistributionApi {
         }
 
         return toCommissionPlanView(plan, savedRules);
+    }
+
+    @Override
+    public Optional<FormulaCommissionView> formulaCommission(UUID productId) {
+        UUID versionId = productApi.getActiveSnapshot(productId, LocalDate.now()).productVersionId();
+        var basis = productApi.resolveEducationBasis(versionId);
+        if (!basis.education()) {
+            return Optional.empty();
+        }
+        return Optional.of(new FormulaCommissionView(basis.savingsCommissionFirstYearPercent(),
+            basis.savingsCommissionRenewalPercent(), basis.protectionCommissionFirstYearPercent(),
+            basis.protectionCommissionRenewalPercent()));
     }
 
     @Override
@@ -687,11 +706,36 @@ public class DistributionApiImpl implements DistributionApi {
      *
      * @return the persisted accrual, or empty if this exact accrual (or reversal) already exists
      */
-    /** The RENEWAL accruals booked on one collection (money movement step 3b) -- what a reversal of it claws back. */
-    List<CommissionAccrual> renewalAccrualsFor(UUID tenantId, String policyNumber, String collectionKey) {
-        return commissionAccrualRepository
-            .findByTenantIdAndPolicyNumberAndTierTypeAndReversesAccrualIdIsNull(tenantId, policyNumber, TierType.RENEWAL)
-            .stream().filter(a -> collectionKey.equals(a.getSourceRef()) && a.getAmount().signum() > 0).toList();
+    /**
+     * The accruals booked on one collection (money movement step 3b) -- what a reversal of it claws back. RENEWAL on
+     * every policy; on an education-formula plan a collection due in its first year earns FIRST_YEAR (2026-12-18).
+     */
+    List<CommissionAccrual> collectionAccrualsFor(UUID tenantId, String policyNumber, String collectionKey) {
+        return java.util.stream.Stream.of(TierType.RENEWAL, TierType.FIRST_YEAR)
+            .flatMap(tier -> commissionAccrualRepository
+                .findByTenantIdAndPolicyNumberAndTierTypeAndReversesAccrualIdIsNull(tenantId, policyNumber, tier).stream())
+            .filter(a -> collectionKey.equals(a.getSourceRef()) && a.getAmount().signum() > 0).toList();
+    }
+
+    /**
+     * An education-formula plan's commission on one payment (2026-12-18): the amount the premium priced, to the seller
+     * alone, with no commission plan read and no override. Nothing when the agent is gone or may not earn (not ACTIVE),
+     * as for any commission, or when the amount is nil.
+     */
+    Optional<CommissionAccrual> accrueFormulaCommission(UUID tenantId, UUID agentId, String policyNumber,
+                                                        TierType tier, BigDecimal amount, String currency,
+                                                        String period, String sourceRef, String createdBy) {
+        if (amount == null || amount.signum() <= 0) {
+            return Optional.empty();
+        }
+        boolean mayEarn = agentProfileRepository.findByAgentIdAndTenantId(agentId, tenantId)
+            .map(AgentProfile::canAccrueCommission).orElse(false);
+        if (!mayEarn) {
+            log.info("Policy {}'s agent {} may not earn commission now -- the formula's {} {} is not accrued",
+                policyNumber, agentId, amount, currency);
+            return Optional.empty();
+        }
+        return persistAccrual(tenantId, agentId, policyNumber, tier, amount, currency, period, sourceRef, null, createdBy);
     }
 
     Optional<CommissionAccrual> persistAccrual(UUID tenantId, UUID agentId, String policyNumber, TierType tierType,

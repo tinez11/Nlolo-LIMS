@@ -39,6 +39,9 @@ public class PolicyEducationTerms {
     @Column(name = "payouts_remaining") private Integer payoutsRemaining;
     @Column(name = "payouts_ended_on") private java.time.LocalDate payoutsEndedOn;
     @Column(name = "parent_died_on") private java.time.LocalDate parentDiedOn;
+    // The agent's commission per payment, as priced (policy V49): null on a plan issued before it.
+    @Column(name = "commission_first_year") private BigDecimal commissionFirstYear;
+    @Column(name = "commission_renewal") private BigDecimal commissionRenewal;
 
     protected PolicyEducationTerms() {}
 
@@ -60,6 +63,8 @@ public class PolicyEducationTerms {
         this.instalmentAmount = terms.instalmentAmount();
         this.instalmentCount = terms.instalmentCount();
         this.formulaPremium = terms.formulaPremium();
+        this.commissionFirstYear = terms.commissionFirstYear();
+        this.commissionRenewal = terms.commissionRenewal();
         this.recordedBy = recordedBy;
     }
 
@@ -67,7 +72,7 @@ public class PolicyEducationTerms {
         return new PolicyEducationTermsView(policyNumber, mode, amount, ptd, ci, inflationPercent, payout,
             instalmentYears, instalmentFrequency, channel, originalSumAssured, maturityFund, immediateBenefit,
             instalmentAmount, instalmentCount, formulaPremium, eventDate, eventClaimId, payoutsRemaining, payoutsEndedOn,
-            parentDiedOn);
+            parentDiedOn, commissionFirstYear, commissionRenewal);
     }
 
     /** Whether this plan pays its education money in instalments. */

@@ -106,7 +106,7 @@ public class PremiumEventListener {
         String policyNumber = (String) payload.get("policyNumber");
         String key = collectionKey(invoiceId, payload.get("collection"));
         List<tz.co.nlolo.lifeplatform.distribution.domain.CommissionAccrual> booked = distributionApiImpl
-            .renewalAccrualsFor(tenantId, policyNumber, key);
+            .collectionAccrualsFor(tenantId, policyNumber, key);
         if (booked.isEmpty()) {
             log.warn("Premium on invoice {} (policy {}) was reversed but carried no RENEWAL commission to claw back -- a "
                 + "first premium or a credit-life file; finance reviews its commission by hand", invoiceId, policyNumber);
@@ -114,8 +114,13 @@ public class PremiumEventListener {
         }
         String period = YearMonth.now().toString();
         for (var original : booked) {
-            distributionApiImpl.persistAccrual(tenantId, original.getAgentId(), policyNumber, TierType.RENEWAL,
-                original.getAmount().negate(), original.getCurrency(), period, "reversal:" + key,
+            // In the tier it was earned in: an education-formula plan's first-year collection earned FIRST_YEAR. That one
+            // is keyed as a lapse keys its clawback -- by the accrual's own id -- so a later lapse finds it already taken
+            // back rather than reversing it twice.
+            boolean firstYear = original.getTierType() == TierType.FIRST_YEAR;
+            distributionApiImpl.persistAccrual(tenantId, original.getAgentId(), policyNumber, original.getTierType(),
+                original.getAmount().negate(), original.getCurrency(), period,
+                firstYear ? original.getAccrualId().toString() : "reversal:" + key,
                 original.getAccrualId(), "system:billing.PremiumCollectionReversed");
         }
     }
@@ -202,6 +207,20 @@ public class PremiumEventListener {
         UUID agentId = projection.getAgentId();
         if (agentId == null) {
             log.info("Policy {} was sold direct (no agent of record) -- no renewal commission to accrue", policyNumber);
+            return;
+        }
+
+        // An education-formula plan (2026-12-18): the amount the premium priced, first-year while the premium fell due
+        // in the first 12 months from commencement, renewal after. No commission plan is read. A collection event from
+        // before billing carried its due date is dated today.
+        if (projection.commissionByFormula()) {
+            Object due = payload.get("dueDate");
+            boolean firstYear = projection.dueInFirstYear(due == null ? java.time.LocalDate.now() : java.time.LocalDate.parse((String) due));
+            distributionApiImpl.accrueFormulaCommission(tenantId, agentId, policyNumber,
+                firstYear ? TierType.FIRST_YEAR : TierType.RENEWAL,
+                firstYear ? projection.getFormulaCommissionFirstYear() : projection.getFormulaCommissionRenewal(),
+                currency, YearMonth.now().toString(), collectionKey(invoiceId, payload.get("collection")),
+                "system:billing.PremiumCollected");
             return;
         }
 

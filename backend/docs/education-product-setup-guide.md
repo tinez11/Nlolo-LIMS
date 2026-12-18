@@ -404,6 +404,15 @@ A plan sold **direct** (no agent) costs slightly less, because no commission is 
 - **If the parent dies after maturity** while instalments are still being paid, no claim is possible. Press **Record the parent's death** on the card instead. Every unpaid instalment then goes to the beneficiary.
 - **Paying an instalment to the beneficiary.** The payout page says *"The parent has died: pay this to the beneficiary named on the policy"* and links to the beneficiaries. Type the beneficiary's own mobile money number; the parent's number is not offered. The beneficiary is sent the "we have paid" text.
 
+### The agent's commission
+
+The agent is paid the commission the premium was priced with, from the four commission rates above. No commission plan is used, and none can be set for this product: the agent's **Commission plan** panel shows **Set by the education formula** and the four rates instead.
+
+- **Each payment earns a fixed amount**, worked out when the policy is issued: the savings rate on the whole premium, plus the protection rate's extra over it on the cover part. For the 5,000,000 example (5 years, monthly, an agent) that is **2,058.47** on each payment in the first 12 months and **560.97** on each payment after.
+- **A direct sale earns nothing**, because its premium was priced with no commission.
+- **Nobody above the agent earns an override** on this plan: the premium does not pay for one.
+- **If the policy lapses** inside the clawback window, all the first-year commission is taken back, as on every product. A reversed payment takes back what that payment earned.
+
 ### For finance and the actuary
 
 - Each instalment is booked as a maturity payment. The interest built into the instalments is not a separate line.

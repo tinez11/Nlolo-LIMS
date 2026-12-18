@@ -454,7 +454,8 @@ public class UnderwritingDecisionEventListener {
                         choice.instalmentFrequency() == null ? null : choice.instalmentFrequency().name(),
                         underwritingApi.educationChannel(caseId).orElseThrow().name(), quote.originalSumAssured(),
                         quote.maturityFund(), quote.immediateBenefit(), quote.instalmentAmount(), quote.instalmentCount(),
-                        quote.premium(), null, null, null, null, null), "system:underwriting-decision-listener");
+                        quote.premium(), null, null, null, null, null, quote.commissionFirstYear(),
+                        quote.commissionRenewal()), "system:underwriting-decision-listener");
                     return;
                 }
                 // A deferred annuity saves first (product step 5 D2): an account policy whose

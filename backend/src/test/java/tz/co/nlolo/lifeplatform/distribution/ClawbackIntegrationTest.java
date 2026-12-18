@@ -126,6 +126,8 @@ class ClawbackIntegrationTest {
             "db-migrations/product/V33__term_account_rate_band.sql",
             "db-migrations/product/V34__version_account_charges.sql",
             "db-migrations/product/V35__product_description.sql",
+            // An education-formula product, for its commission (2026-12-18).
+            "db-migrations/product/V36__education_terms.sql",
             "db-migrations/benefitpayout/V1__create_benefitpayout_schema.sql",
             "db-migrations/benefitpayout/V2__annuity_streams.sql",
             "db-migrations/benefitpayout/V3__withholding.sql",
@@ -176,13 +178,121 @@ class ClawbackIntegrationTest {
             "db-migrations/distribution/V7__projection_policyholder.sql",
             "db-migrations/distribution/V8__agent_login.sql", "db-migrations/distribution/V9__credit_life_pending_commission.sql", "db-migrations/distribution/V10__scheme_premium_may_be_nil.sql",
             "db-migrations/distribution/V11__commission_payout_approval.sql", "db-migrations/distribution/V12__plan_needs_approval.sql",
-            "db-migrations/distribution/V13__login_user_id.sql");
+            "db-migrations/distribution/V13__login_user_id.sql", "db-migrations/distribution/V14__education_commission.sql");
         try (Connection connection = DriverManager.getConnection(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
              Statement statement = connection.createStatement()) {
             statement.execute("ALTER ROLE app_role LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD '"
                 + APP_ROLE_PASSWORD + "'");
         }
+    }
+
+    @Autowired private tz.co.nlolo.lifeplatform.distribution.application.PolicyEventListener distributionPolicyEvents;
+    @Autowired private tz.co.nlolo.lifeplatform.distribution.application.PremiumEventListener distributionPremiumEvents;
+
+    private List<CommissionAccrual> accrualsOn(UUID tenantId, String policyNumber) {
+        return commissionAccrualRepository.findAll().stream()
+            .filter(a -> tenantId.equals(a.getTenantId()) && policyNumber.equals(a.getPolicyNumber()))
+            .sorted(java.util.Comparator.comparing(CommissionAccrual::getCreatedAt)).toList();
+    }
+
+    private void collected(UUID tenantId, String policyNumber, UUID invoiceId, LocalDate due) {
+        java.util.Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("invoiceId", invoiceId);
+        payload.put("policyNumber", policyNumber);
+        payload.put("amount", java.util.Map.of("amount", "78819.27", "currencyCode", CURRENCY));
+        payload.put("collectedAt", Instant.now().toString());
+        payload.put("dueDate", due.toString());
+        payload.put("collection", 1);
+        distributionPremiumEvents.onDomainEvent(
+            tz.co.nlolo.lifeplatform.DomainEventEnvelope.of("billing.PremiumCollected", tenantId, payload));
+    }
+
+    /**
+     * The user's 5,000,000 Elimu Cover, sold by an agent (2026-12-18): the agent earns what the premium priced on every
+     * payment -- 2,058.47 each in the first 12 months, 560.97 after -- not the product's 10% plan, and nobody above
+     * them earns anything. A reversed payment and a lapse take back first-year commission once each (decision 2a).
+     */
+    @Test
+    void anEducationFormulaPlanPaysItsAgentWhatThePremiumPriced() {
+        UUID tenantId = UUID.randomUUID();
+        Fixture fixture = buildFixture(tenantId, "EDUFORM");
+        String policyNumber = "EDU-" + UUID.randomUUID().toString().substring(0, 8);
+        LocalDate commencement = LocalDate.now();
+
+        java.util.Map<String, Object> activated = new java.util.LinkedHashMap<>();
+        activated.put("policyNumber", policyNumber);
+        activated.put("productId", fixture.productId());
+        activated.put("issueDate", commencement.toString());
+        activated.put("premium", java.util.Map.of("amount", "78819.27", "currencyCode", CURRENCY));
+        activated.put("premiumFrequency", "MONTHLY");
+        activated.put("agentOfRecordId", fixture.sellerId());
+        activated.put("commencementDate", commencement.toString());
+        activated.put("educationCommission", java.util.Map.of("firstYear", "2058.47", "renewal", "560.97"));
+        distributionPolicyEvents.onDomainEvent(
+            tz.co.nlolo.lifeplatform.DomainEventEnvelope.of("policy.PolicyActivated", tenantId, activated));
+
+        TenantContext.set(tenantId);
+        assertThat(accrualsOn(tenantId, policyNumber)).singleElement().satisfies(a -> {
+            assertThat(a.getTierType()).isEqualTo(TierType.FIRST_YEAR);
+            assertThat(a.getAmount()).as("the formula's amount, not 10% of the premium").isEqualByComparingTo("2058.47");
+            assertThat(a.getAgentId()).isEqualTo(fixture.sellerId());
+        });
+
+        // The first premium earned at activation; a later one in year one earns the first-year amount, one due on the
+        // first anniversary the renewal amount.
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID thirteenth = UUID.randomUUID();
+        collected(tenantId, policyNumber, first, commencement);
+        collected(tenantId, policyNumber, second, commencement.plusMonths(1));
+        collected(tenantId, policyNumber, thirteenth, commencement.plusMonths(12));
+        TenantContext.set(tenantId);
+        List<CommissionAccrual> earned = accrualsOn(tenantId, policyNumber);
+        assertThat(earned).extracting(a -> a.getTierType() + " " + a.getAmount().toPlainString())
+            .containsExactlyInAnyOrder("FIRST_YEAR 2058.47", "FIRST_YEAR 2058.47", "RENEWAL 560.97");
+
+        // The second payment is reversed: its first-year commission comes back, in its own tier.
+        distributionPremiumEvents.onDomainEvent(tz.co.nlolo.lifeplatform.DomainEventEnvelope.of(
+            "billing.PremiumCollectionReversed", tenantId,
+            java.util.Map.of("invoiceId", second, "policyNumber", policyNumber, "collection", 1)));
+        // A lapse inside the window takes back the rest of the first-year commission -- the reversed one not twice.
+        distributionPolicyEvents.onDomainEvent(tz.co.nlolo.lifeplatform.DomainEventEnvelope.of("policy.PolicyLapsed",
+            tenantId, java.util.Map.of("policyNumber", policyNumber, "lapsedAt", Instant.now().toString())));
+
+        TenantContext.set(tenantId);
+        java.util.Map<TierType, BigDecimal> net = accrualsOn(tenantId, policyNumber).stream().collect(
+            java.util.stream.Collectors.groupingBy(CommissionAccrual::getTierType,
+                java.util.stream.Collectors.reducing(BigDecimal.ZERO, CommissionAccrual::getAmount, BigDecimal::add)));
+        assertThat(net.get(TierType.FIRST_YEAR)).isEqualByComparingTo("0");
+        assertThat(net.get(TierType.RENEWAL)).isEqualByComparingTo("560.97");
+        assertThat(accrualsOn(tenantId, policyNumber)).hasSize(5);
+    }
+
+    /** No commission plan or agent rate can be set on an education-formula product; its own rates are shown instead. */
+    @Test
+    void anEducationFormulaProductTakesNoCommissionPlan() {
+        UUID tenantId = UUID.randomUUID();
+        Fixture fixture = buildFixture(tenantId, "EDUPLAN");
+        TenantContext.set(tenantId);
+        UUID[] product = tz.co.nlolo.lifeplatform.underwriting.EducationTestFixtures.publish(productApi,
+            tz.co.nlolo.lifeplatform.product.api.EducationBasis.bumacoSample());
+
+        assertThat(distributionApi.formulaCommission(product[0])).hasValueSatisfying(r -> {
+            assertThat(r.savingsFirstYearPercent()).isEqualByComparingTo("2");
+            assertThat(r.savingsRenewalPercent()).isEqualByComparingTo("0.5");
+            assertThat(r.protectionFirstYearPercent()).isEqualByComparingTo("15");
+            assertThat(r.protectionRenewalPercent()).isEqualByComparingTo("5");
+        });
+        assertThat(distributionApi.formulaCommission(fixture.productId())).isEmpty();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> distributionApi.createCommissionPlan(product[0],
+                List.of(new DistributionApi.CommissionRuleInput(TierType.FIRST_YEAR, new BigDecimal("0.10"), null, null)),
+                "actuary"))
+            .isInstanceOf(tz.co.nlolo.lifeplatform.distribution.api.DistributionValidationException.class)
+            .hasMessageContaining("education formula");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> distributionApi.setAgentCommissionRate(
+                fixture.sellerId(), product[0], new BigDecimal("12.5"), "actuary"))
+            .isInstanceOf(tz.co.nlolo.lifeplatform.distribution.api.DistributionValidationException.class);
     }
 
     @Autowired private DistributionApi distributionApi;
@@ -550,7 +660,7 @@ class ClawbackIntegrationTest {
             "db-migrations/distribution/V7__projection_policyholder.sql",
             "db-migrations/distribution/V8__agent_login.sql", "db-migrations/distribution/V9__credit_life_pending_commission.sql", "db-migrations/distribution/V10__scheme_premium_may_be_nil.sql",
             "db-migrations/distribution/V11__commission_payout_approval.sql", "db-migrations/distribution/V12__plan_needs_approval.sql",
-            "db-migrations/distribution/V13__login_user_id.sql");
+            "db-migrations/distribution/V13__login_user_id.sql", "db-migrations/distribution/V14__education_commission.sql");
 
         assertThat(policyProjectionRepository.findByTenantIdAndPolicyNumber(tenantId, policyNumber).orElseThrow()
             .getPolicyholderPartyId()).isEqualTo(holder);

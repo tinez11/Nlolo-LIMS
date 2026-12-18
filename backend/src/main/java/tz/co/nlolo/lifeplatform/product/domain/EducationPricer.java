@@ -150,13 +150,34 @@ public final class EducationPricer {
         BigDecimal fundMoney = money(fund);
         BigDecimal instalmentMoney = instalments ? money(instalment) : null;
         BigDecimal totalPaidOut = instalments ? instalmentMoney.multiply(BigDecimal.valueOf(count)) : fundMoney;
+        // The agent's commission on one payment (2026-12-18): column X for a payment actually made, without the
+        // survival and discount the cash flow weighs it by. Nil on a direct sale, which the premium priced without it.
+        BigDecimal commissionFirstYear = direct ? BigDecimal.ZERO.setScale(2) : commissionPerPayment(premiumMoney,
+            sumAssured, basis.savingsCommissionFirstYearPercent(), basis.protectionCommissionFirstYearPercent(),
+            protectionQ, perYear);
+        BigDecimal commissionRenewal = direct ? BigDecimal.ZERO.setScale(2) : commissionPerPayment(premiumMoney,
+            sumAssured, basis.savingsCommissionRenewalPercent(), basis.protectionCommissionRenewalPercent(),
+            protectionQ, perYear);
         return new EducationQuote(premiumMoney,
             premiumMoney.multiply(BigDecimal.valueOf(perYear)),
             premiumMoney.multiply(BigDecimal.valueOf((long) perYear * term)),
             savings, death, ptd, ci, other,
             money(sumAssured), fundMoney, money(sumAssured * fraction),
             instalmentMoney, count, totalPaidOut, totalPaidOut.subtract(fundMoney),
-            money(profit), BigDecimal.valueOf(profit / pvPremium * 100).setScale(4, RoundingMode.HALF_UP));
+            money(profit), BigDecimal.valueOf(profit / pvPremium * 100).setScale(4, RoundingMode.HALF_UP),
+            commissionFirstYear, commissionRenewal);
+    }
+
+    /**
+     * The savings rate on the whole premium, plus the protection rate's excess over it on the risk part: target x the
+     * chosen events' yearly probability, spread over the year's payments (the workbook's columns I, J and S).
+     */
+    private static BigDecimal commissionPerPayment(BigDecimal premium, double sumAssured, BigDecimal savingsPercent,
+                                                   BigDecimal protectionPercent, double protectionQ, int perYear) {
+        double savings = pct(savingsPercent);
+        double onPremium = premium.doubleValue() * savings;
+        double onRisk = sumAssured * (pct(protectionPercent) - savings) * protectionQ / perYear;
+        return money(onPremium + onRisk);
     }
 
     private static void check(EducationBasis basis, EligibilityBounds bounds, EducationQuoteInput in, int ageAtEntry) {

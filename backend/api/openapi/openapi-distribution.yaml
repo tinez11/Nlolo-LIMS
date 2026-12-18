@@ -635,6 +635,22 @@ paths:
                 items: { $ref: '#/components/schemas/CommissionPlanView' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /commission-plans/education-formula:
+    get:
+      summary: An education-formula product's commission rates (2026-12-18); no commission plan applies to it
+      security:
+        - staffAuth: []
+      parameters:
+        - { name: productId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The rates its premium was priced with
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FormulaCommissionView' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: 'openapi-common.yaml#/components/responses/NotFound' }
   /commission-plans/{planId}/approval:
     post:
       summary: Approve a proposed plan or agent rate (commission.approve; its proposer only with commission.approve-own)
@@ -883,6 +899,17 @@ components:
           allOf:
             - $ref: 'openapi-common.yaml#/components/schemas/Money'
           nullable: true
+    FormulaCommissionView:
+      type: object
+      description: >-
+        An education-formula product's commission, in percent: the savings rate on the whole premium, and the
+        protection rate on its risk part, in the first 12 months and after.
+      required: [savingsFirstYearPercent, savingsRenewalPercent, protectionFirstYearPercent, protectionRenewalPercent]
+      properties:
+        savingsFirstYearPercent: { type: number }
+        savingsRenewalPercent: { type: number }
+        protectionFirstYearPercent: { type: number }
+        protectionRenewalPercent: { type: number }
     CommissionPlanView:
       type: object
       required: [planId, productId, status, rules]

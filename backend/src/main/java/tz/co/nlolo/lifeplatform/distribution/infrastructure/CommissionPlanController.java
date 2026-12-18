@@ -54,6 +54,17 @@ public class CommissionPlanController {
         return distributionApi.proposedCommissionPlans().stream().map(CommissionPlanResponseDto::from).toList();
     }
 
+    /**
+     * An education-formula product's commission rates (2026-12-18), shown where a plan would be: no plan applies to
+     * it. 404 COMMISSION_PLAN_NOT_FOUND for any other product.
+     */
+    @GetMapping("/commission-plans/education-formula")
+    @PreAuthorize("@access.can('agents.view')")
+    public DistributionApi.FormulaCommissionView formulaCommission(@org.springframework.web.bind.annotation.RequestParam UUID productId) {
+        return distributionApi.formulaCommission(productId).orElseThrow(() -> new tz.co.nlolo.lifeplatform.distribution
+            .api.CommissionPlanNotFoundException("Product " + productId + " is not priced by the education formula"));
+    }
+
     @PostMapping("/commission-plans/{planId}/approval")
     @PreAuthorize("@access.can('commission.approve')")
     public CommissionPlanResponseDto approve(@PathVariable UUID planId, @AuthenticationPrincipal Jwt jwt) {

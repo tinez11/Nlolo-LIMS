@@ -258,6 +258,7 @@ export type TestSendResult = CommunicationComponents['schemas']['TestResult'];
 export type OnboardAgentRequest = DistributionComponents['schemas']['OnboardAgentRequest'];
 
 export type CommissionPlanView = DistributionComponents['schemas']['CommissionPlanView'];
+export type FormulaCommissionView = DistributionComponents['schemas']['FormulaCommissionView'];
 export type PlanStatus = NonNullable<CommissionPlanView['status']>;
 export type CreateCommissionPlanRequest = DistributionComponents['schemas']['CreateCommissionPlanRequest'];
 export type CommissionRuleInput = DistributionComponents['schemas']['CommissionRuleInput'];

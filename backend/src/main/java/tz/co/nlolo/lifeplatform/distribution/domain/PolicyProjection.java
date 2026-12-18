@@ -68,6 +68,17 @@ public class PolicyProjection {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    /** The day cover began (V14), which dates an education-formula plan's first 12 months. */
+    @Column(name = "commencement_date")
+    private LocalDate commencementDate;
+
+    /** An education-formula plan's commission on each payment, as priced (V14): null on every other policy. */
+    @Column(name = "formula_commission_first_year")
+    private BigDecimal formulaCommissionFirstYear;
+
+    @Column(name = "formula_commission_renewal")
+    private BigDecimal formulaCommissionRenewal;
+
     protected PolicyProjection() {}
 
     public PolicyProjection(UUID tenantId, String policyNumber, UUID agentId, UUID productId,
@@ -82,6 +93,29 @@ public class PolicyProjection {
         this.premiumCurrency = premiumCurrency;
         this.issueDate = issueDate;
     }
+
+    /** An education-formula plan (V14): the commission on each payment, as priced, and the day its first year began. */
+    public void priceCommissionByFormula(LocalDate commencementDate, BigDecimal firstYear, BigDecimal renewal) {
+        this.commencementDate = commencementDate;
+        this.formulaCommissionFirstYear = firstYear;
+        this.formulaCommissionRenewal = renewal;
+    }
+
+    /** Whether this policy's commission is the education formula's rather than a commission plan's. */
+    public boolean commissionByFormula() { return formulaCommissionFirstYear != null; }
+
+    /**
+     * The formula's commission on a premium due on {@code dueDate}: the first-year amount inside the first 12 months
+     * from commencement (the issue date on a row without one), the renewal amount after.
+     */
+    public boolean dueInFirstYear(LocalDate dueDate) {
+        LocalDate start = commencementDate != null ? commencementDate : issueDate;
+        return dueDate.isBefore(start.plusMonths(12));
+    }
+
+    public LocalDate getCommencementDate() { return commencementDate; }
+    public BigDecimal getFormulaCommissionFirstYear() { return formulaCommissionFirstYear; }
+    public BigDecimal getFormulaCommissionRenewal() { return formulaCommissionRenewal; }
 
     public void markFirstInvoiceCollected(UUID invoiceId) { this.firstInvoiceId = invoiceId; }
     public void markLapsed(Instant lapsedAt) { this.lapsedAt = lapsedAt; }
