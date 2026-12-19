@@ -38,6 +38,7 @@ import { startMutation } from '@/lib/idempotency';
 import { formatMoney } from '@/lib/money';
 import { isInitialLoad } from '@/store/createResourceSlice';
 import { useAccumulationStore } from '@/store/accumulationStore';
+import { usePolicyStore } from '@/store/policyStore';
 import {
   adjustmentSchema,
   withdrawalSchema,
@@ -53,6 +54,9 @@ import { MoneyInput } from '@/components/ui/money-input';
 
 /** How often the tab rereads the account while money is on its way in or out (2026-10-28). */
 const REFRESH_MS = 5000;
+
+/** Where a plan never paid into may be closed -- the server's own list (closeNeverFunded). */
+const IN_FORCE: readonly string[] = ['ACTIVE', 'REINSTATED', 'PAID_UP', 'SUSPENDED'];
 
 /** Stable empties, so a missing list is the same value on every render. */
 const NONE_WITHDRAWN: WithdrawalView[] = [];
@@ -304,9 +308,14 @@ function Movements({ account, deposit, termAccount }: { account: AccountView; de
   // in place with one grey line, and a recorded top-up read as if nothing had happened.
   const [done, setDone] = useState<{ kind: 'withdraw'; withdrawal: WithdrawalView } | null>(null);
   const open = account.status === 'OPEN';
+  // Nothing has ever been in it, so nothing can come out: no Withdraw (2026-12-19).
+  const empty = account.entries.length === 0;
   // Never paid into, nothing on its way, and not a fixed deposit (one unpaid is still an offer, which ends as not taken
   // up): the plan may be closed (2026-12-19). The server checks all of it again.
-  const neverFunded = open && !deposit && account.entries.length === 0 && waiting.topUps.length === 0
+  // The policy's status, as a primitive: a selector answering a fresh object would re-render for ever.
+  const policyStatus = usePolicyStore((s) => s.detail[policyNumber]?.data?.status);
+  const neverFunded = open && !deposit && empty && waiting.topUps.length === 0
+    && IN_FORCE.includes(policyStatus ?? '')
     && can('policies.status');
   const close = () => setAction(null);
   const choose = (next: Action) => {
@@ -328,7 +337,7 @@ function Movements({ account, deposit, termAccount }: { account: AccountView; de
         <div className="flex flex-wrap gap-2">
           {/* No Deposit here (2026-12-19 savings review): the page header's Deposit opens the same page, and two
               buttons for one act read as two different acts. */}
-          {canTransact && moneyOut && actionButton('withdraw', 'Withdraw', <ArrowUpRight aria-hidden className="size-4" />)}
+          {canTransact && moneyOut && !empty && actionButton('withdraw', 'Withdraw', <ArrowUpRight aria-hidden className="size-4" />)}
           {/* Finance's: an adjustment is a correction a second finance user signs. Not offered at all to anyone else,
               rather than a button that would 403. */}
           {isFinance && actionButton('adjust', 'Propose adjustment', <PencilLine aria-hidden className="size-4" />)}

@@ -55,7 +55,7 @@ public class PolicyRegisterController {
 
     /** IFRS 17 I2: how a contract is classified, oldest first (a vesting pension has two). */
     @GetMapping("/finance/policy-classifications/{policyNumber}")
-    @PreAuthorize("@access.can('ledger.view')")
+    @PreAuthorize("@access.canAny('ledger.view', 'ifrs17.view')")
     public List<tz.co.nlolo.lifeplatform.finaccounting.api.PolicyClassificationView> classifications(
             @PathVariable String policyNumber) {
         return api.policyClassifications(policyNumber);

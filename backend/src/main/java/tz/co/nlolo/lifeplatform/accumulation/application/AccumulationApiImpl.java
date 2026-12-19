@@ -1612,7 +1612,10 @@ public class AccumulationApiImpl implements AccumulationApi {
         LocalDate today = LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam"));
         account.close(NEVER_FUNDED, today);
         accounts.save(account);
-        policyApi.lapseExhaustedAccount(policyNumber, today, NEVER_FUNDED);
+        // Read above without a lock: if the policy moved meanwhile, nothing closes (the transaction rolls back).
+        if (!policyApi.lapseExhaustedAccount(policyNumber, today, NEVER_FUNDED)) {
+            throw new AccumulationStateException("The policy is no longer in force; nothing was closed");
+        }
         log.info("Closed never-funded account {} and lapsed its policy (by {})", policyNumber, closedBy);
         return Views.of(account);
     }

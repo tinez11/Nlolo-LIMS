@@ -63,7 +63,9 @@ class CustomerNoticeListener {
             // Telling them.
             case "policy.PolicyLapsed" -> handle(envelope, (t, p) -> {
                 // A unit-linked fund that ran out has its own message (UNIT_LINKED_LAPSED_EXHAUSTED).
-                if (p.get("exhaustedOn") == null) toHolder(envelope, t, str(p.get("policyNumber")), "POLICY_LAPSED", null);
+                // A plan closed as never paid into is a plain lapse to its holder, and is told (2026-12-19).
+                if (p.get("exhaustedOn") == null || "NEVER_FUNDED".equals(p.get("reason")))
+                    toHolder(envelope, t, str(p.get("policyNumber")), "POLICY_LAPSED", null);
             });
             case "policy.PolicyReinstated" -> handle(envelope, (t, p) ->
                 toHolder(envelope, t, str(p.get("policyNumber")), "POLICY_REINSTATED", null));

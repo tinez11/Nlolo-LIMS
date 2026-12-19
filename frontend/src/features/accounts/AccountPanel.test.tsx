@@ -5,6 +5,8 @@ import { grantAccess, grantRoles } from '@/test/access';
 import type { AccountView, WithdrawalView } from '@/api/types';
 import { success } from '@/store/createResourceSlice';
 import { useAccumulationStore } from '@/store/accumulationStore';
+import { usePolicyStore } from '@/store/policyStore';
+import type { PolicyView } from '@/api/types';
 import { AccountPanel } from './AccountPanel';
 import { renderScreen as render } from '@/test/renderScreen';
 
@@ -336,6 +338,9 @@ describe('AccountPanel', () => {
 /** 2026-12-19 savings review, the user: a plan never paid into lapses, "but the policy also can be closed". */
 describe('AccountPanel on a plan never paid into', () => {
   const empty = { ...account, balance: money('0.00'), totals: { ...account.totals, paidIn: money('0.00') }, entries: [] };
+  const policyIn = (status: string) =>
+    usePolicyStore.setState({ detail: { 'POL-1': success({ policyNumber: 'POL-1', status } as unknown as PolicyView) } });
+  beforeEach(() => policyIn('ACTIVE'));
 
   it('offers whoever changes a policy\'s status to close it, confirmed before anything happens', async () => {
     grantAccess('accounts.view', 'policies.status');
@@ -360,5 +365,17 @@ describe('AccountPanel on a plan never paid into', () => {
     useAccumulationStore.setState({ account: { 'POL-1': success(empty) } });
     render(<AccountPanel policyNumber="POL-1" />);
     expect(screen.queryByRole('button', { name: 'Close as never paid into' })).not.toBeInTheDocument();
+  });
+});
+
+describe('AccountPanel on a lapsed plan never paid into', () => {
+  it('offers no close: only a plan in force closes this way', () => {
+    grantAccess('accounts.view', 'policies.status');
+    usePolicyStore.setState({ detail: { 'POL-1': success({ policyNumber: 'POL-1', status: 'LAPSED' } as unknown as PolicyView) } });
+    useAccumulationStore.setState({ account: { 'POL-1': success({ ...account, balance: money('0.00'), entries: [] }) } });
+    render(<AccountPanel policyNumber="POL-1" />);
+    expect(screen.queryByRole('button', { name: 'Close as never paid into' })).not.toBeInTheDocument();
+    // Nothing was ever in it, so nothing is offered to come out either.
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument();
   });
 });
