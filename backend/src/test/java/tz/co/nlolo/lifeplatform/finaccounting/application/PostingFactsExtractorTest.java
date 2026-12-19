@@ -57,6 +57,21 @@ class PostingFactsExtractorTest {
         assertThat(PostingFactsExtractor.businessDate("accumulation.PostingRecorded", contribution, TODAY)).isEqualTo(TODAY);
     }
 
+    /** 2026-12-19: the posting that vests a pension marks its entries, so only its return posts under a GMM model. */
+    @Test
+    void theEntriesOfAVestingPostingAreMarkedAndNoOthers() {
+        Map<String, Object> vesting = Map.of("postingId", "P-1", "sourceType", "vesting", "entries", List.of(
+            Map.of("seq", 1, "type", "INTEREST", "amount", "29.24"),
+            Map.of("seq", 2, "type", "VESTING", "amount", "-272129.24")));
+        List<PostingFacts> facts = PostingFactsExtractor.extract("accumulation.PostingRecorded", vesting, TODAY);
+        assertThat(facts).extracting(f -> f.attributes().get("atVesting")).containsExactly("true", "true");
+
+        Map<String, Object> monthEnd = Map.of("postingId", "P-2", "sourceType", "month-end", "entries", List.of(
+            Map.of("seq", 1, "type", "INTEREST", "amount", "31.00")));
+        assertThat(PostingFactsExtractor.extract("accumulation.PostingRecorded", monthEnd, TODAY).get(0).attributes())
+            .doesNotContainKey("atVesting");
+    }
+
     @Test
     void anInvoiceIsKeyedOnTheInvoiceAndCarriesItsCover() {
         UUID invoice = UUID.randomUUID();

@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # The watcher's texting rules (2026-11-23, backend/docs/superpowers/specs/2026-11-23-server-watch-design.md). Sourced by
-# watch.sh, which supplies the six real checks and the NextSMS sender, and by deploy/test/watch-test.sh, which supplies
+# watch.sh, which supplies the seven real checks and the NextSMS sender, and by deploy/test/watch-test.sh, which supplies
 # stand-ins. Each check_<key> prints nothing when fine and one line naming the problem otherwise; watch_send <text>
 # returns 0 when the text went.
 #
@@ -9,14 +9,14 @@
 # again every 6 hours, and once when it clears if it was ever texted. One text per run. A change a text reports is
 # written only once the text went, so a failed send is simply made again by the next run.
 
-WATCH_KEYS="${WATCH_KEYS:-services backend site disk backup certificates}"
+WATCH_KEYS="${WATCH_KEYS:-services backend jobs site disk backup certificates}"
 WATCH_REMIND=21600
 WATCH_PAUSE_MAX=7200
 WATCH_TZ=Africa/Dar_es_Salaam
 
 watch_label() {
   case "$1" in
-    services) echo "services" ;; backend) echo "backend health" ;; site) echo "the site" ;;
+    services) echo "services" ;; backend) echo "backend health" ;; jobs) echo "scheduled jobs" ;; site) echo "the site" ;;
     disk) echo "disk space" ;; backup) echo "backups" ;; certificates) echo "certificates" ;; *) echo "$1" ;;
   esac
 }

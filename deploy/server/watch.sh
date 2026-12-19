@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The server watches itself and texts (2026-11-23, backend/docs/superpowers/specs/2026-11-23-server-watch-design.md).
-# Run every 5 minutes by platform-watch.timer as the deploy user. Six checks here; the texting rules are watch-rules.sh.
+# Run every 5 minutes by platform-watch.timer as the deploy user. Seven checks here; the texting rules are watch-rules.sh.
 #
 #   ./watch.sh               one run: check, then text ALERT_PHONES about what started, lasts or cleared
-#   ./watch.sh --check       run the six checks once and print each; no text, no state. Exit 1 if any fails
+#   ./watch.sh --check       run the seven checks once and print each; no text, no state. Exit 1 if any fails
 #   ./watch.sh --test-text   text ALERT_PHONES a test message
 #
 # If the whole server or its network is down, nothing here can text -- the accepted cost of texting from the server
@@ -33,6 +33,16 @@ check_backend() {
   missing="$(sudo -n -u postgres psql -d lifeplatform -tAc \
     "SELECT string_agg(item, ', ') FROM ops.platform_readiness() WHERE NOT present" 2>/dev/null)"
   echo "backend health ${status:-not answering}${missing:+ (missing: $missing)}"
+}
+
+# The scheduled jobs run, not only exist (2026-12-19): a last run that failed, or no success in an hour (the billing
+# sweep) or 26 hours (the nightly ones). ops.job_problems() in db-migrations/_post-migration/configure-ops-checks.sql.
+# A database that cannot be asked is the services and backend checks' problem, not this one's.
+check_jobs() {
+  local problems
+  problems="$(sudo -n -u postgres psql -d lifeplatform -tAc \
+    "SELECT string_agg(job || ' ' || problem, '; ') FROM ops.job_problems()" 2>/dev/null)" || return 0
+  [ -z "$problems" ] || echo "scheduled jobs: $problems"
 }
 
 check_site() {

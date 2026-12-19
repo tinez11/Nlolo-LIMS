@@ -92,7 +92,7 @@ final class Solvency {
         // ---- available capital
         List<Node> sources = new ArrayList<>();
         sources.add(new Node("equity", "3000 Equity", balance(balances, "3000"), List.of()));
-        sources.add(new Node("result", "Result for the year, not yet closed into equity", result(byCode), List.of()));
+        sources.add(new Node("result", "Result not yet closed into equity", result(byCode), List.of()));
         if (shock != null && Shock.ASSETS.equals(shock.kind())) {
             sources.add(new Node("shock-assets", "Shock: " + shock.label(), shockMove, List.of()));
         }

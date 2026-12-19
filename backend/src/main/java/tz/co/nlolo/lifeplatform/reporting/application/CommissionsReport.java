@@ -85,9 +85,20 @@ public class CommissionsReport implements Report {
         BigDecimal overrides = BigDecimal.ZERO;
         BigDecimal bonuses = BigDecimal.ZERO;
         BigDecimal clawbacks = BigDecimal.ZERO;
+        /** What staff corrections took off, net: the wrong amount reversed less the right one restated. Not money taken
+         *  back, so never shown as a clawback; and the restated amount is not new commission earned. */
+        BigDecimal corrections = BigDecimal.ZERO;
         BigDecimal paid = BigDecimal.ZERO;
 
         void add(CommissionAccrualView a) {
+            if (restated(a)) {
+                corrections = corrections.subtract(a.amount());
+                return;
+            }
+            if (correction(a)) {
+                corrections = corrections.add(a.amount().abs());
+                return;
+            }
             if (clawback(a)) {
                 clawbacks = clawbacks.add(a.amount().abs());
                 return;
@@ -101,12 +112,22 @@ public class CommissionsReport implements Report {
         }
 
         BigDecimal booked() {
-            return firstYear.add(renewal).add(overrides).add(bonuses).subtract(clawbacks);
+            return firstYear.add(renewal).add(overrides).add(bonuses).subtract(clawbacks).subtract(corrections);
         }
 
         BigDecimal unpaid() {
             return booked().subtract(paid);
         }
+    }
+
+    /** A reversal staff booked through "correct a commission" (DistributionApiImpl: sourceRef "correction:<id>"). */
+    static boolean correction(CommissionAccrualView a) {
+        return a.reversesAccrualId() != null && a.sourceRef() != null && a.sourceRef().startsWith("correction:");
+    }
+
+    /** The right amount a correction books in place of the wrong one (sourceRef "restated:<id>"). */
+    static boolean restated(CommissionAccrualView a) {
+        return a.sourceRef() != null && a.sourceRef().startsWith("restated:");
     }
 
     static boolean clawback(CommissionAccrualView a) {
@@ -196,6 +217,7 @@ public class CommissionsReport implements Report {
         rows.add(line("Overrides (supervisors and managers)", t.overrides, "LINE"));
         rows.add(line("Bonuses", t.bonuses, "LINE"));
         rows.add(line("Clawed back (lapses and free-look cancellations)", t.clawbacks.negate(), "LINE"));
+        rows.add(line("Corrected (wrong amounts reversed by staff)", t.corrections.negate(), "LINE"));
         rows.add(line("Commission booked", t.booked(), "SUBTOTAL"));
         rows.add(line("Paid on these months' statements", t.paid.negate(), "LINE"));
         rows.add(line("Booked, not yet paid", t.unpaid(), "TOTAL"));
@@ -213,6 +235,7 @@ public class CommissionsReport implements Report {
     private static ReportSection agents(Map<UUID, Tally> byAgent, Labels labels) {
         List<ReportColumn> columns = List.of(Sections.link("agent", "Agent", "AGENT"), col("firstYear", "First year", MONEY),
             col("renewal", "Renewal", MONEY), col("overrides", "Overrides", MONEY), col("clawbacks", "Clawed back", MONEY),
+            col("corrections", "Corrected", MONEY),
             col("booked", "Booked", MONEY), col("paid", "Paid", MONEY), col("unpaid", "Not yet paid", MONEY));
         List<Map<String, String>> rows = new ArrayList<>();
         byAgent.forEach((agentId, t) -> {
@@ -223,6 +246,7 @@ public class CommissionsReport implements Report {
             row.put("renewal", Figures.money(t.renewal));
             row.put("overrides", Figures.money(t.overrides.add(t.bonuses)));
             row.put("clawbacks", Figures.money(t.clawbacks.negate()));
+            row.put("corrections", Figures.money(t.corrections.negate()));
             row.put("booked", Figures.money(t.booked()));
             row.put("paid", Figures.money(t.paid));
             row.put("unpaid", Figures.money(t.unpaid()));
@@ -286,6 +310,7 @@ public class CommissionsReport implements Report {
         bars.add(new ReportChart.Bar("Renewal", Figures.money(t.renewal), "UP"));
         bars.add(new ReportChart.Bar("Overrides and bonuses", Figures.money(t.overrides.add(t.bonuses)), "UP"));
         bars.add(new ReportChart.Bar("Clawed back", Figures.money(t.clawbacks), "DOWN"));
+        if (t.corrections.signum() != 0) bars.add(new ReportChart.Bar("Corrected", Figures.money(t.corrections), "DOWN"));
         bars.add(new ReportChart.Bar("Paid", Figures.money(t.paid), "DOWN"));
         bars.add(new ReportChart.Bar("Not yet paid", Figures.money(t.unpaid()), "END"));
         return new ReportChart("BRIDGE", "Commission from earned to paid", bars);

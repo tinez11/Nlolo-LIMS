@@ -78,7 +78,7 @@ final class PostingFactsExtractor {
         Map.entry("policyloan.LoanOverpaid", amount()),
         Map.entry("policyloan.LoanInterestAccrued", amount()),
         Map.entry("policyloan.LoanForcedLapseTriggered", new EventShape(Set.of("total", "principal", "interest"), Set.of())),
-        Map.entry("accumulation.PostingRecorded", amount("flow", "receiptMethod")),
+        Map.entry("accumulation.PostingRecorded", amount("flow", "receiptMethod", "atVesting")),
         Map.entry("accumulation.PayoutRequested", new EventShape(Set.of("charge"), Set.of())),
         Map.entry("accumulation.PayoutPaid", amount()),
         // IFRS 17 I3c: reinsurance held from the monthly bordereau (K-01/K-02) and a recovery at claim approval (B-05).
@@ -430,6 +430,9 @@ final class PostingFactsExtractor {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> entries = (List<Map<String, Object>>) p.get("entries");
         List<PostingFacts> out = new ArrayList<>();
+        // The posting that vests a pension (2026-12-19): its last return is credited the same day, when the contract
+        // is already classified GMM -- G-07-VESTING posts that one return, and no other non-IFRS 9 account's.
+        boolean vesting = entries != null && entries.stream().anyMatch(e -> "VESTING".equals(string(e.get("type"))));
         for (Map<String, Object> e : entries == null ? List.<Map<String, Object>>of() : entries) {
             BigDecimal amount = decimal(e.get("amount"));
             if (amount.signum() == 0) {
@@ -447,6 +450,7 @@ final class PostingFactsExtractor {
             Map<String, String> attrs = new HashMap<>(Map.of("flow", flow, "refType", "ACCOUNT"));
             // How a top-up came in (2026-10-28), for the RECEIPT account; absent is mobile money, as before.
             putIfPresent(attrs, "receiptMethod", p.get("receiptMethod"));
+            if (vesting) attrs.put("atVesting", "true");
             out.add(new PostingFacts(type, p.get("postingId") + ":" + e.get("seq"), policy, "TZS", today,
                 Map.of(AMOUNT, amount.abs()), attrs));
         }

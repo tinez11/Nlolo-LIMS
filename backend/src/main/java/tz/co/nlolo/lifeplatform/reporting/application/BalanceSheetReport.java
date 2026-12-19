@@ -52,6 +52,18 @@ public class BalanceSheetReport implements Report {
 
     private static final Map<String, String> GOOD_WHEN = Map.of("1000", "UP", "2000", "DOWN", "3000", "UP");
 
+    /**
+     * The year's income less its expenses, not yet closed into retained earnings (2026-12-19). Until the year-end
+     * close moves it to 3300, the result sits in classes 4000-8000, so equity without it leaves the sheet out by
+     * exactly the year's profit or loss. Signed as the income statement signs its profit, and the same figure the
+     * capital adequacy report counts as available capital ({@code Solvency.result}).
+     */
+    static final Statement.Line RESULT_NOT_CLOSED = new Statement.Line("result",
+        "Result not yet closed into equity", Statement.Kind.LINE, List.of(
+            new Statement.Part("acct:4000", 1), new Statement.Part("acct:5000", -1),
+            new Statement.Part("acct:6000", -1), new Statement.Part("acct:7000", 1),
+            new Statement.Part("acct:8000", -1)), "UP");
+
     private final FinaccountingApi finaccounting;
 
     public BalanceSheetReport(FinaccountingApi finaccounting) {
@@ -77,10 +89,14 @@ public class BalanceSheetReport implements Report {
         List<ReportSection> sections = new ArrayList<>();
         Map<String, Statement.Figures> classFigures = new LinkedHashMap<>();
         for (String classRoot : LedgerAccounts.BALANCE_SHEET_CLASSES) {
-            List<Statement.Line> lines = groups(classRoot, ledgers);
+            List<Statement.Line> lines = classLines(classRoot, ledgers);
             Map<String, Statement.Figures> figures = Statement.evaluate(lines, ledgers.current(), ledgers.prior());
-            Statement.Figures total = new Statement.Figures(Statement.account(ledgers.current(), classRoot),
-                compares ? Statement.account(ledgers.prior(), classRoot) : null);
+            Statement.Figures result = figures.get(RESULT_NOT_CLOSED.id());
+            BigDecimal resultNow = result == null ? BigDecimal.ZERO : result.current();
+            BigDecimal resultBefore = result == null || result.prior() == null ? BigDecimal.ZERO : result.prior();
+            Statement.Figures total = new Statement.Figures(
+                Statement.account(ledgers.current(), classRoot).add(resultNow),
+                compares ? Statement.account(ledgers.prior(), classRoot).add(resultBefore) : null);
             classFigures.put(classRoot, total);
 
             Map<String, String> totals = StatementReports.row("Total " + LedgerAccounts.CLASS_NAMES.get(classRoot)
@@ -118,9 +134,22 @@ public class BalanceSheetReport implements Report {
         StatementReports.Ledgers ledgers = ledgers(f);
         List<Statement.Line> lines = new ArrayList<>();
         for (String classRoot : LedgerAccounts.BALANCE_SHEET_CLASSES) {
-            lines.addAll(groups(classRoot, ledgers));
+            lines.addAll(classLines(classRoot, ledgers));
         }
         return StatementReports.parts(lineId, lines, ledgers, finaccounting, INCEPTION, f.monthFrom().toString(), page);
+    }
+
+    /** A class's lines; equity adds the year's result not yet closed into it, when there is one in either period. */
+    private static List<Statement.Line> classLines(String classRoot, StatementReports.Ledgers ledgers) {
+        List<Statement.Line> lines = groups(classRoot, ledgers);
+        if ("3000".equals(classRoot)) {
+            Statement.Figures result = Statement.evaluate(List.of(RESULT_NOT_CLOSED), ledgers.current(),
+                ledgers.prior()).get(RESULT_NOT_CLOSED.id());
+            if (result.current().signum() != 0 || (result.prior() != null && result.prior().signum() != 0)) {
+                lines.add(RESULT_NOT_CLOSED);
+            }
+        }
+        return lines;
     }
 
     /** A class's lines: the chart's own groups beneath its root that hold anything, in either period. */

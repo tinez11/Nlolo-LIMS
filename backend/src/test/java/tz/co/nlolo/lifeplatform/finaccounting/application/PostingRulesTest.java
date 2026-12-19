@@ -9,6 +9,7 @@ import tz.co.nlolo.lifeplatform.finaccounting.domain.PostingRuleValidator;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -179,6 +180,33 @@ class PostingRulesTest {
         PostingRuleSet.Rule rule = set.select("billing.PremiumInvoiceGenerated", "IFRS9", Map.of(), TODAY).orElseThrow();
         assertThat(rule.post()).isFalse();
         assertThat(rule.lines()).isEmpty();
+    }
+
+    /**
+     * 2026-12-19, the report review: a deferred pension's last return is credited the day it vests, when the contract
+     * is already classified GMM. It queued as unmapped, and the vesting moved the balance including it out of 2320.
+     */
+    @Test
+    void aReturnCreditedOnTheDayAPensionVestsPostsThoughTheContractIsNowGmm() {
+        PostingRuleSet set = PostingRules.load();
+        Map<String, String> atVesting = Map.of("flow", "INTEREST", "atVesting", "true");
+        for (String model : List.of("IFRS9", "GMM")) {
+            assertThat(set.select("accumulation.PostingRecorded", model, atVesting, TODAY)).get()
+                .extracting(PostingRuleSet.Rule::id).isEqualTo("G-07-VESTING");
+        }
+        assertThat(set.select("accumulation.PostingRecorded", "IFRS9", Map.of("flow", "INTEREST"), TODAY)).get()
+            .extracting(PostingRuleSet.Rule::id).isEqualTo("G-07");
+    }
+
+    /**
+     * The reviewer's catch (2026-12-19): a savings portfolio may be overridden to GMM, and its contributions have no GMM
+     * rule. Its returns must stay unposted with them, not build up in 2320 on their own.
+     */
+    @Test
+    void aGmmSavingsAccountsOrdinaryReturnStillQueuesWithItsContributions() {
+        PostingRuleSet set = PostingRules.load();
+        assertThat(set.select("accumulation.PostingRecorded", "GMM", Map.of("flow", "INTEREST"), TODAY)).isEmpty();
+        assertThat(set.select("accumulation.PostingRecorded", "GMM", Map.of("flow", "IN"), TODAY)).isEmpty();
     }
 
     @Test

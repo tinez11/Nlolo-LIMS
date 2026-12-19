@@ -88,7 +88,8 @@ export function CommissionPanel({ facts, agreedCommissionPercent }: {
             {accruals.map((a) => (
               <li key={a.accrualId} className="flex justify-between gap-2">
                 <span className="text-muted-foreground">
-                  {a.period} · {a.reversesAccrualId ? 'clawback' : 'earned'}
+                  {a.period} ·{' '}
+                  {a.reversesAccrualId ? (a.sourceRef?.startsWith('correction:') ? 'correction' : 'clawback') : 'earned'}
                 </span>
                 <span>{formatMoney(a.amount)}</span>
               </li>

@@ -213,11 +213,39 @@ class SolvencyTest {
 
     @Test
     void aTrendThroughAStraightLineProjectsItWithNoSpread() {
-        Trend t = Trend.fit(List.of(new BigDecimal("100"), new BigDecimal("110"), new BigDecimal("120"),
-            new BigDecimal("130")));
-        assertEquals(new BigDecimal("140.00"), t.ahead(1));
-        assertEquals(new BigDecimal("250.00"), t.ahead(12));
+        List<BigDecimal> year = new java.util.ArrayList<>();
+        for (int i = 0; i < 12; i++) year.add(BigDecimal.valueOf(100 + 10L * i));
+        Trend t = Trend.fit(year);
+        assertEquals(new BigDecimal("220.00"), t.ahead(1));
+        assertEquals(new BigDecimal("330.00"), t.ahead(12));
         assertEquals(new BigDecimal("0.00"), t.spreadCents());
+        assertTrue(t.sloped());
         assertEquals(new BigDecimal("7.00"), Trend.fit(List.of(new BigDecimal("7"))).ahead(3), "one month: flat");
+    }
+
+    /**
+     * 2026-12-19, the report review: eight months of no claims, then 17.8m and 197.8m. A straight line through them
+     * climbed 17.5m a month forever and forecast the company bust. Under a year of history there is no trend to read:
+     * each month ahead is the months' average.
+     */
+    @Test
+    void underAYearOfHistoryIsHeldAtItsAverageNotDrawnAsALine() {
+        Trend t = Trend.fit(List.of(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+            BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("17839111.20"), new BigDecimal("197820043.60")));
+        assertFalse(t.sloped());
+        assertEquals(new BigDecimal("26957394.35"), t.ahead(1));
+        assertEquals(new BigDecimal("26957394.35"), t.ahead(12));
+    }
+
+    /** A year or more is sloped, but by the middle of the months' slopes: one extreme month cannot tilt the line. */
+    @Test
+    void oneExtremeMonthDoesNotTiltAYearsTrend() {
+        List<BigDecimal> months = new java.util.ArrayList<>();
+        for (int i = 0; i < 11; i++) months.add(new BigDecimal("100"));
+        months.add(new BigDecimal("10000"));
+        Trend t = Trend.fit(months);
+        assertEquals(new BigDecimal("100.00"), t.ahead(1));
+        assertEquals(new BigDecimal("100.00"), t.ahead(12));
+        assertEquals(new BigDecimal("0.00"), t.spreadCents(), "nor widen the range: eleven months sat on the line");
     }
 }
