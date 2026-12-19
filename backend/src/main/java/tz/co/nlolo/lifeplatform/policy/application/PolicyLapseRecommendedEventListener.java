@@ -83,7 +83,11 @@ public class PolicyLapseRecommendedEventListener {
                         + " premium and runs on to its maturity", policyNumber);
                     return;
                 }
-                if (productApi.resolveAccumulationPlan(versionId).isAccount()) {
+                // ...but only while there is money in the account to pay that fee (2026-12-19 savings review, the
+                // user: "lapse"). A plan never paid into posts no fee, so it never exhausted either, and stayed in force
+                // for ever on unpaid invoices -- counted in force and in annualised premium. With nothing in it, the
+                // reason it is spared is gone, and it lapses on arrears like any policy.
+                if (productApi.resolveAccumulationPlan(versionId).isAccount() && hasMoneyInAccount(policyNumber)) {
                     log.info("Not lapsing policy {} on billing's recommendation: it is valued by its account", policyNumber);
                     return;
                 }
@@ -115,6 +119,15 @@ public class PolicyLapseRecommendedEventListener {
             } else {
                 TenantContext.clear();
             }
+        }
+    }
+
+    /** Whether the account behind an account-valued policy holds anything to pay its own fee. No account row: nothing. */
+    private boolean hasMoneyInAccount(String policyNumber) {
+        try {
+            return policyApi.getCashValue(policyNumber).cashValueAmount().signum() > 0;
+        } catch (tz.co.nlolo.lifeplatform.policy.api.PolicyNotFoundException e) {
+            return false;
         }
     }
 }

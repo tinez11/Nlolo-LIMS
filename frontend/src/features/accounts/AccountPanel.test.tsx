@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { grantRoles } from '@/test/access';
+import { grantAccess, grantRoles } from '@/test/access';
 import type { AccountView, WithdrawalView } from '@/api/types';
 import { success } from '@/store/createResourceSlice';
 import { useAccumulationStore } from '@/store/accumulationStore';
@@ -84,7 +84,8 @@ describe('AccountPanel on a term account', () => {
     expect(screen.getByText('5.25% a year')).toBeInTheDocument();
     expect(screen.getByText(/Nothing can be withdrawn or surrendered until it matures/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Deposit' })).toBeInTheDocument();
+    // Money in is taken from the page header's Deposit (2026-12-19), not a second button here.
+    expect(screen.queryByRole('link', { name: 'Deposit' })).not.toBeInTheDocument();
   });
 
   it('once matured and waiting, offers finance the payee form and takes nothing in', () => {
@@ -104,9 +105,11 @@ describe('AccountPanel', () => {
     expect(band).toHaveTextContent('Paid outTZS 0.00');
     const ledger = screen.getByRole('table', { name: 'Ledger' });
     const rows = within(ledger).getAllByRole('row');
-    // The header, then #3, #2, #1: the reversal first, naming what it reverses.
+    // The header, then the reversal first, naming what it reverses.
     expect(rows[1]).toHaveTextContent('Reversal');
-    expect(rows[1]).toHaveTextContent('reverses #2');
+    expect(rows[1]).toHaveTextContent(/reverses the savings withdrawal of /);
+    // No ledger line numbers (2026-12-19): they meant nothing to a reader.
+    expect(ledger).not.toHaveTextContent('#');
     expect(rows[2]).toHaveTextContent('Savings withdrawal');
     // Money out in its own column, unsigned.
     expect(rows[2]).toHaveTextContent('TZS 6,000.00');
@@ -153,12 +156,11 @@ describe('AccountPanel', () => {
     expect(past).toHaveTextContent('Mobile money · +255700000009');
   });
 
-  // 2026-11-07, the user: one Deposit page, every method -- the Account tab only leads there, For: Savings.
-  it('leads Deposit to the one Deposit page, for this account’s savings', () => {
+  // One Deposit (2026-12-19 savings review): the page header's. Two buttons for one act read as two acts.
+  it('leaves Deposit to the page header', () => {
     grantRoles('CUSTOMER_SERVICE_REP', 'FINANCE_OFFICER');
     render(<AccountPanel policyNumber="POL-1" />);
-    expect(screen.getByRole('link', { name: 'Deposit' }))
-      .toHaveAttribute('href', '/staff/receipts/new?for=SAVINGS&policy=POL-1&from=policy');
+    expect(screen.queryByRole('link', { name: 'Deposit' })).not.toBeInTheDocument();
   });
 
   it('says a savings deposit recorded by hand waits for a second finance person', () => {
@@ -195,9 +197,8 @@ describe('AccountPanel', () => {
     expect(screen.getByText('Give the bank account number')).toBeInTheDocument();
   });
 
-  it('offers finance the deposit and the adjustment, but not the withdrawal or a transfer in', () => {
+  it('offers finance the adjustment, but not the withdrawal or a transfer in', () => {
     render(<AccountPanel policyNumber="POL-1" />);
-    expect(screen.getByRole('link', { name: 'Deposit' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Propose adjustment' })).toBeInTheDocument();
     // Requesting a withdrawal is customer service's (accounts.transact, 2026-10-26); the server would refuse it.
     expect(screen.queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument();
@@ -222,10 +223,9 @@ describe('AccountPanel', () => {
     expect(reject).toHaveBeenCalledWith('POL-1', 'w-9', 'The customer cancelled it');
   });
 
-  it('offers customer service the deposit and the withdrawal, but not the adjustment', () => {
+  it('offers customer service the withdrawal, but not the adjustment', () => {
     grantRoles('CUSTOMER_SERVICE_REP');
     render(<AccountPanel policyNumber="POL-1" />);
-    expect(screen.getByRole('link', { name: 'Deposit' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Withdraw' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Propose adjustment' })).not.toBeInTheDocument();
   });
@@ -269,6 +269,9 @@ describe('AccountPanel', () => {
     expect(early).toHaveTextContent('(maturity)');
     expect(screen.getByRole('button', { name: 'Download the deposit schedule as PDF' })).toBeInTheDocument();
     expect(screen.getByText('No instruction: it will be paid out to +255700000777.')).toBeInTheDocument();
+    // One payment in, nothing out until maturity: no band repeating the deposit, no "interest credited 0.00" (2026-12-19).
+    expect(screen.queryByText('Paid in')).not.toBeInTheDocument();
+    expect(screen.queryByText('Interest credited')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Deposit' })).not.toBeInTheDocument();
     for (const name of ['Withdraw']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
@@ -327,5 +330,35 @@ describe('AccountPanel', () => {
     });
     render(<AccountPanel policyNumber="POL-1" />);
     expect(screen.queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument();
+  });
+});
+
+/** 2026-12-19 savings review, the user: a plan never paid into lapses, "but the policy also can be closed". */
+describe('AccountPanel on a plan never paid into', () => {
+  const empty = { ...account, balance: money('0.00'), totals: { ...account.totals, paidIn: money('0.00') }, entries: [] };
+
+  it('offers whoever changes a policy\'s status to close it, confirmed before anything happens', async () => {
+    grantAccess('accounts.view', 'policies.status');
+    const closeNeverFunded = vi.fn(async () => {});
+    useAccumulationStore.setState({ account: { 'POL-1': success(empty) }, closeNeverFunded });
+    const user = userEvent.setup();
+    render(<AccountPanel policyNumber="POL-1" />);
+    await user.click(screen.getByRole('button', { name: 'Close as never paid into' }));
+    expect(closeNeverFunded).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Close account and lapse policy' }));
+    expect(closeNeverFunded).toHaveBeenCalledWith('POL-1');
+  });
+
+  it('is not offered once money has been in, nor without the permission', () => {
+    grantAccess('accounts.view', 'policies.status');
+    render(<AccountPanel policyNumber="POL-1" />);
+    expect(screen.queryByRole('button', { name: 'Close as never paid into' })).not.toBeInTheDocument();
+  });
+
+  it('is not offered to someone who cannot change a policy\'s status', () => {
+    grantAccess('accounts.view');
+    useAccumulationStore.setState({ account: { 'POL-1': success(empty) } });
+    render(<AccountPanel policyNumber="POL-1" />);
+    expect(screen.queryByRole('button', { name: 'Close as never paid into' })).not.toBeInTheDocument();
   });
 });

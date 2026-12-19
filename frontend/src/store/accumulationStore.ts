@@ -5,6 +5,7 @@ import {
   approveRate,
   approveWithdrawal,
   rejectWithdrawal,
+  closeNeverFunded,
   generateStatement,
   getAccount,
   getClosingQuote,
@@ -92,6 +93,8 @@ interface AccumulationState {
   withdraw: (policyNumber: string, body: WithdrawalBody, attempt: MutationAttempt) => Promise<WithdrawalView | undefined>;
   approveWithdrawal: (policyNumber: string, withdrawalId: string, attempt: MutationAttempt) => Promise<void>;
   rejectWithdrawal: (policyNumber: string, withdrawalId: string, reason: string) => Promise<void>;
+  /** Closes a plan never paid into, lapsing its policy; the error, if any, is on acting[`close.${policyNumber}`]. */
+  closeNeverFunded: (policyNumber: string) => Promise<void>;
   /** Resolves with the top-up as it stands once reread, or undefined when it failed. */
   proposeAdjustment: (policyNumber: string, body: AdjustmentBody, attempt: MutationAttempt) => Promise<void>;
   decideAdjustment: (policyNumber: string, adjustmentId: string, approve: boolean, attempt: MutationAttempt) => Promise<void>;
@@ -203,6 +206,12 @@ export const useAccumulationStore = create<AccumulationState>((set, getState) =>
         await approveWithdrawal(withdrawalId, attempt);
         await rereadAccount(policyNumber);
       }),
+
+    closeNeverFunded: (policyNumber) =>
+      act(`close.${policyNumber}`, async () => {
+        await closeNeverFunded(policyNumber);
+        await rereadAccount(policyNumber);
+      }).then(() => undefined),
 
     rejectWithdrawal: (policyNumber, withdrawalId, reason) =>
       act(withdrawalId, async () => {

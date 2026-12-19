@@ -64,8 +64,13 @@ export function policyActions(policy: {
   policyholderPartyId?: string | null | undefined;
   status?: string | null | undefined;
   productCategory?: string | null | undefined;
+  portfolioCode?: string | null | undefined;
+  premiumFrequency?: string | null | undefined;
 }, tabs: readonly string[], valuePanel: boolean): QuickAction[] {
   const n = enc(policy.policyNumber);
+  // A fixed deposit takes its one payment while proposed, then nothing more: no top-ups, no withdrawals, only the
+  // surrender that closes it early (2026-12-19 savings review -- both buttons led nowhere on a running deposit).
+  const runningDeposit = policy.portfolioCode === 'DEP' && policy.status !== 'PROPOSED';
   const here = `/staff/policies/${n}`;
   const actions: QuickAction[] = [];
   // Only where the server would take it (claimableStatus): never on an offer not yet on cover.
@@ -80,13 +85,20 @@ export function policyActions(policy: {
   const open = !CLOSED_FOR_GOOD.has(policy.status ?? '');
   // One Deposit (2026-11-07, the user): every method on one page -- finance records money received, servicing asks a
   // phone for it. "Request payment" went with it.
-  if (open && canAny(...DEPOSIT_PERMISSIONS)) {
-    actions.push({ label: 'Deposit', to: `/staff/receipts/new?policy=${n}&from=policy`, icon: HandCoins });
+  if (open && !runningDeposit && canAny(...DEPOSIT_PERMISSIONS)) {
+    // A paid single-premium account owes no premium, so what comes in is savings: the page opens on that, as the
+    // Account tab's own Deposit did before it went (2026-12-19 savings review).
+    const savings = tabs.includes('account') && policy.premiumFrequency === 'SINGLE' && policy.status !== 'PROPOSED';
+    actions.push({
+      label: 'Deposit',
+      to: `/staff/receipts/new?${savings ? 'for=SAVINGS&' : ''}policy=${n}&from=policy`,
+      icon: HandCoins,
+    });
   }
   if (open && can('policies.service') && tabs.includes('beneficiaries')) {
     actions.push({ label: 'Change beneficiaries', to: `${here}?tab=beneficiaries`, icon: Users });
   }
-  if (open && can('accounts.transact') && tabs.includes('account')) {
+  if (open && !runningDeposit && can('accounts.transact') && tabs.includes('account')) {
     actions.push({ label: 'Withdraw', to: `${here}?tab=account`, icon: ArrowDownToLine });
   }
   if (open && can('loans.manage') && tabs.includes('loans')) {

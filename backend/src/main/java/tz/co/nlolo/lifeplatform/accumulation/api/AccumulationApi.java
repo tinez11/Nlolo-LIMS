@@ -15,6 +15,13 @@ public interface AccumulationApi {
 
     boolean isAccount(String policyNumber);
 
+    /**
+     * Closes the account of a plan that was never paid into -- nothing ever credited, nothing on its way -- and lapses
+     * its policy with the reason NEVER_FUNDED (2026-12-19 savings review, the user: "lapse, but the policy also can be
+     * closed"). Moves no money. Reinstating the policy reopens the account, as an exhausted one does.
+     */
+    AccountView closeNeverFunded(String policyNumber, String closedBy);
+
     /** Every entry, in sequence order. Immutable history: corrections appear as REVERSAL entries. */
     List<LedgerEntryView> entries(String policyNumber);
 

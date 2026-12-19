@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ReceiptMethod, RecordReceipt } from '@/api/receipts';
 import { todayIso } from '@/lib/dates';
+import { normalisePhone, PHONE_MESSAGE } from '@/lib/patterns';
 
 /**
  * Each way a premium can come in by hand (2026-10-27), with the reference its own paperwork carries. The reference is
@@ -62,6 +63,8 @@ export const receiptFormSchema = z.object({
   if (v.paysFor === 'LOAN' && !v.loanId) issue('loanId', 'Choose the loan this repays');
   const mobile = v.method === 'MOBILE_MONEY';
   if (mobile && !v.payerRef) issue('payerRef', 'Enter the phone number to ask');
+  // A request goes to this number's wallet, so it must be one (2026-12-19: "200" was taken and sat waiting).
+  else if (mobile && normalisePhone(v.payerRef) === null) issue('payerRef', PHONE_MESSAGE);
   // A premium request asks for what the premium owes; every other deposit says its amount.
   if (!(mobile && v.paysFor === 'PREMIUM')) {
     if (!/^\d+(\.\d{1,2})?$/.test(v.amount)) issue('amount', 'An amount like 120000 or 120000.50');

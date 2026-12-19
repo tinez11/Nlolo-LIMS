@@ -49,6 +49,11 @@ export async function getAccount(policyNumber: string): Promise<AccountView | nu
   }
 }
 
+/** Closes a plan never paid into and lapses its policy (2026-12-19). Moves no money. */
+export function closeNeverFunded(policyNumber: string): Promise<AccountView> {
+  return post<AccountView>(`${account(policyNumber)}/close-never-funded`);
+}
+
 /** What closing today would pay, before any surrender charge. */
 export function getClosingQuote(policyNumber: string): Promise<ClosingQuoteView> {
   return get<ClosingQuoteView>(`${account(policyNumber)}/quote`);

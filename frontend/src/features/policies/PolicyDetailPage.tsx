@@ -19,7 +19,7 @@ import { AgentName } from '@/components/AgentName';
 import { PartyName } from '@/components/PartyName';
 import { PREMIUM_FREQUENCY_SUFFIXES, type CashValueTermsView } from '@/api/types';
 import { getCashValueTerms } from '@/api/products';
-import { DEPOSIT_DEATH_NOTE, isDepositAccount, needsCashValueTerms, policyValueLine } from './policyValue';
+import { isDepositAccount, needsCashValueTerms, policyValueLine } from './policyValue';
 import { ProductName } from '@/components/ProductName';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ErrorPanel, LoadingBlock } from '@/components/states';
@@ -66,6 +66,7 @@ import { ValueActions } from './ValueActions';
  * term or group policy has none, so neither surrender nor paid-up is offered on one.
  */
 const VALUE_CATEGORIES: readonly string[] = ['ENDOWMENT', 'WHOLE_LIFE', 'EDUCATION_SAVINGS'];
+const INVESTMENT_PORTFOLIOS: readonly string[] = ['SAV', 'DEP', 'PEN', 'DANN'];
 
 /** `BenefitPayoutApiImpl.INDIVIDUAL_CATEGORIES` — who gets a free-look window at all. */
 const INDIVIDUAL_CATEGORIES: readonly string[] = [
@@ -275,7 +276,8 @@ export function PolicyDetailPage({ realm = 'staff' }: { realm?: Realm } = {}) {
                 there. */}
             {isStaff && policy && (
               <QuickActions actions={policyActions({ policyNumber, policyholderPartyId: policy.policyholderPartyId,
-                status: policy.status, productCategory: policy.productCategory },
+                status: policy.status, productCategory: policy.productCategory, portfolioCode: policy.portfolioCode,
+                premiumFrequency: policy.premiumFrequency },
                 sections.map((t) => t.value), hasValuePanel)} />
             )}
           </>
@@ -330,8 +332,8 @@ export function PolicyDetailPage({ realm = 'staff' }: { realm?: Realm } = {}) {
     }
     if (policy && isStaff) {
       overview.push(
-        <Panel key="sale-ifrs17" title="Sale & IFRS 17">
-          <Ifrs17Classification policy={policy} showAccounting={can('ledger.view')} />
+        <Panel key="sale-ifrs17" title={can('ifrs17.view') ? 'Sale & IFRS 17' : 'Sale'}>
+          <Ifrs17Classification policy={policy} showAccounting={can('ifrs17.view')} />
         </Panel>,
       );
     }
@@ -688,7 +690,9 @@ export function PolicyDetailPage({ realm = 'staff' }: { realm?: Realm } = {}) {
         : []),
     );
 
-    if (canSeeReinsurance && policy) {
+    // A savings account, deposit or pension is the customer's own money, never ceded (PolicyProjection
+    // .isInvestmentContract), so its tab could only ever be empty (2026-12-19 savings review).
+    if (canSeeReinsurance && policy && !INVESTMENT_PORTFOLIOS.includes(policy.portfolioCode ?? '')) {
       tabs.push({
         value: 'reinsurance',
         label: 'Reinsurance',
@@ -769,7 +773,6 @@ export function PolicyDetailPage({ realm = 'staff' }: { realm?: Realm } = {}) {
                     )}
                   </>
                 }
-                note={DEPOSIT_DEATH_NOTE}
               />
             ) : policy.productCategory === 'CREDIT_LIFE' ? (
               /*

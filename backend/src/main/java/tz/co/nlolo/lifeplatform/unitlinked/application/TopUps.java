@@ -113,7 +113,9 @@ class TopUps {
         }
         List<PremiumSplit.Share> split = input.split() == null || input.split().isEmpty()
             ? List.of() : SplitRules.resolve(input.split(), plan, funds);
-        String payer = input.payerRef() == null || input.payerRef().isBlank() ? "—" : input.payerRef().trim();
+        // Asked of a phone, it must be one (2026-12-19 savings review: "200" was accepted and sat waiting).
+        String payer = input.payerRef() == null || input.payerRef().isBlank() ? "—"
+            : input.received() ? input.payerRef().trim() : tz.co.nlolo.lifeplatform.party.api.PhoneNumbers.normalise(input.payerRef());
         TopUp saved = topUps.save(new TopUp(tenantId, policyNumber, input.amount(), policy.premiumCurrency(),
             payer, split, by, clock.instant()));
         Map<String, Object> payload = new HashMap<>();

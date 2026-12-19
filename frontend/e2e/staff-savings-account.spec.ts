@@ -59,8 +59,10 @@ test.describe('a savings account', () => {
     await expect(page.getByText('Nothing on the ledger yet')).toBeVisible({ timeout: 20_000 });
 
     // Money in: a top-up, collected by the mock rail and credited on confirmation.
-    // On the one Deposit page (2026-11-07), For: Savings, by mobile money.
-    await page.locator('section').filter({ has: page.getByRole('heading', { name: 'Account', exact: true }) }).getByRole('link', { name: 'Deposit', exact: true }).click();
+    // On the one Deposit page (2026-11-07), from the page header's Deposit (the Account tab's own went 2026-12-19),
+    // For: Savings, by mobile money. A monthly account opens on Premium, so Savings is chosen.
+    await page.getByRole('link', { name: 'Deposit', exact: true }).click();
+    await page.getByLabel('For', { exact: true }).selectOption('SAVINGS');
     await expect(page.getByLabel('For', { exact: true })).toHaveValue('SAVINGS');
     await page.getByLabel('How is it being paid?').selectOption('MOBILE_MONEY');
     await page.getByLabel('Phone number').fill('+255700000002');

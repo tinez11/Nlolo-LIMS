@@ -156,8 +156,36 @@ class AccountPolicyLifecycleIntegrationTest {
     @Test
     void billingsLapseRecommendationDoesNotLapseAnAccountPolicy() {
         var issued = fixtures.issueSavingsPlan(TENANT, AccumulationTestFixtures.SAVINGS, LocalDate.now().minusMonths(4));
+        fixtures.collectPremium(TENANT, issued.policyNumber(), UUID.randomUUID(), new BigDecimal("50000.00"), LocalDate.now());
         fixtures.publish(TENANT, "billing.PolicyLapseRecommended", Map.of("policyNumber", issued.policyNumber()));
         // The account pays its own fee; the policy lapses only when it cannot (Task 4's exhaustion).
+        assertThat(asTenant(() -> policyApi.getPolicy(issued.policyNumber())).status()).isEqualTo(PolicyStatus.ACTIVE);
+    }
+
+    /** 2026-12-19 savings review: a plan never paid into posted no fee, never exhausted, and stayed in force for ever. */
+    @Test
+    void billingsLapseRecommendationLapsesAnAccountPolicyWithNothingInIt() {
+        var issued = fixtures.issueSavingsPlan(TENANT, AccumulationTestFixtures.SAVINGS, LocalDate.now().minusMonths(4));
+        fixtures.publish(TENANT, "billing.PolicyLapseRecommended", Map.of("policyNumber", issued.policyNumber()));
+        assertThat(asTenant(() -> policyApi.getPolicy(issued.policyNumber())).status()).isEqualTo(PolicyStatus.LAPSED);
+    }
+
+    @Test
+    void aPlanNeverPaidIntoCanBeClosedWhichLapsesIt() {
+        var issued = fixtures.issueSavingsPlan(TENANT, AccumulationTestFixtures.SAVINGS, LocalDate.now().minusMonths(4));
+        var closed = asTenant(() -> api.closeNeverFunded(issued.policyNumber(), "staff-one"));
+        assertThat(closed.status()).isEqualTo(AccountStatus.CLOSED);
+        assertThat(closed.closedReason()).isEqualTo("NEVER_FUNDED");
+        assertThat(asTenant(() -> policyApi.getPolicy(issued.policyNumber())).status()).isEqualTo(PolicyStatus.LAPSED);
+    }
+
+    @Test
+    void aPlanThatHadMoneyInItIsNotClosedAsNeverPaidInto() {
+        var issued = fixtures.issueSavingsPlan(TENANT, AccumulationTestFixtures.SAVINGS, LocalDate.now().minusMonths(4));
+        fixtures.collectPremium(TENANT, issued.policyNumber(), UUID.randomUUID(), new BigDecimal("50000.00"), LocalDate.now());
+        assertThatThrownBy(() -> asTenant(() -> api.closeNeverFunded(issued.policyNumber(), "staff-one")))
+            .isInstanceOf(tz.co.nlolo.lifeplatform.accumulation.api.AccumulationStateException.class)
+            .hasMessageContaining("closes by surrender");
         assertThat(asTenant(() -> policyApi.getPolicy(issued.policyNumber())).status()).isEqualTo(PolicyStatus.ACTIVE);
     }
 

@@ -1366,11 +1366,12 @@ public class AccumulationApiImpl implements AccumulationApi {
         accounts.save(account);
     }
 
-    /** {@code policy.PolicyReinstated}: an EXHAUSTED account comes back, at the zero it closed on. */
+    /** {@code policy.PolicyReinstated}: an EXHAUSTED or NEVER_FUNDED account comes back, at the zero it closed on. */
     @Transactional
     public void reopenOnReinstatement(String policyNumber) {
         accounts.findById(policyNumber)
-            .filter(a -> a.status() == AccountStatus.CLOSED && "EXHAUSTED".equals(a.getClosedReason()))
+            .filter(a -> a.status() == AccountStatus.CLOSED
+                && ("EXHAUSTED".equals(a.getClosedReason()) || NEVER_FUNDED.equals(a.getClosedReason())))
             .ifPresent(a -> { a.reopen(); accounts.save(a); });
     }
 
@@ -1582,6 +1583,42 @@ public class AccumulationApiImpl implements AccumulationApi {
             termAccounts.save(new TermAccount(TenantContext.get(), policyNumber, rate, policy.maturityDate()));
         }
     }
+
+    @Override
+    @Transactional
+    public AccountView closeNeverFunded(String policyNumber, String closedBy) {
+        Account account = accounts.lockForPosting(policyNumber)
+            .orElseThrow(() -> new AccumulationStateException("Policy " + policyNumber + " has no savings account"));
+        account.requireOpen();
+        // Never paid into: not one ledger entry. A balance of zero alone is not enough -- an account paid in and
+        // withdrawn from has a history, and closing it is a surrender, not this.
+        if (account.getLastSeq() != 0 || account.getBalance().signum() != 0) {
+            throw new AccumulationStateException("This account has had money in it; it closes by surrender, not as never"
+                + " paid into");
+        }
+        if (topUps.findByPolicyNumberOrderByRequestedAtDesc(policyNumber).stream()
+                .anyMatch(t -> "REQUESTED".equals(t.getStatus()))) {
+            throw new AccumulationStateException("A savings deposit is on its way into this account; it cannot be closed as"
+                + " never paid into until that is settled");
+        }
+        String status = policyApi.getPolicy(policyNumber).status().name();
+        if ("PROPOSED".equals(status)) {
+            throw new AccumulationStateException("This plan is still an offer; one never paid for ends as not taken up");
+        }
+        if (!Set.of("ACTIVE", "REINSTATED", "PAID_UP", "SUSPENDED").contains(status)) {
+            throw new AccumulationStateException("Only a plan in force can be closed this way; this one is "
+                + status.toLowerCase().replace('_', ' '));
+        }
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam"));
+        account.close(NEVER_FUNDED, today);
+        accounts.save(account);
+        policyApi.lapseExhaustedAccount(policyNumber, today, NEVER_FUNDED);
+        log.info("Closed never-funded account {} and lapsed its policy (by {})", policyNumber, closedBy);
+        return Views.of(account);
+    }
+
+    /** The reason an account closed, and its policy lapsed, when nothing was ever paid into it. */
+    static final String NEVER_FUNDED = "NEVER_FUNDED";
 
     @Override
     @Transactional(readOnly = true)
