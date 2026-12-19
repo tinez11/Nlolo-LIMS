@@ -35,8 +35,12 @@
 #
 # v7 (agent cash, 2026-11-11): cash an agent records is a deposit debited to 1320 Due from agents (method AGENT_CASH);
 # PLAT-AGENT-CASH-BANKED moves it to the account it reached when the money comes in.
+#
+# v8 (report review, 2026-12-19): G-07 posts for ANY model. A deferred pension's last return is credited on the day it
+# vests, and that day the contract is already classified GMM (the annuity) -- so the credit queued as unmapped while
+# G-08 moved the balance including it out of 2320, leaving 2320 short by the return.
 
-version: 7
+version: 8
 rules:
 
   # ---- Premium: billed, collected, credited, restated, waived ------------------------------------------------------
@@ -754,9 +758,9 @@ rules:
 
   - id: G-07
     event: accumulation.PostingRecorded
-    models: [IFRS9]
+    models: [ANY]
     when: {flow: INTEREST}
-    description: Return credited to the account
+    description: Return credited to the account -- also on the day a pension vests, when the contract is already GMM
     lines:
       - {dr: "7320", amount: amount}
       - {cr: "2320", amount: amount}

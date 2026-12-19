@@ -32,7 +32,7 @@ import static tz.co.nlolo.lifeplatform.reporting.api.ColumnType.TEXT;
 
 /**
  * Premium, claims, the result and the capital adequacy ratio for the twelve months after the chosen one (2026-11-09,
- * the reports redesign batch 3). A TREND forecast, and labelled so: a straight line through the last 24 months of the
+ * the reports redesign batch 3). A TREND forecast, and labelled so: a line through the last 24 months of the
  * ledger, with a low-to-high range of one standard deviation of the months around it. It knows nothing the ledger does
  * not -- no planned launch, no price change.
  *
@@ -44,7 +44,7 @@ import static tz.co.nlolo.lifeplatform.reporting.api.ColumnType.TEXT;
 public class SolvencyForecastReport implements Report {
 
     static final ReportDefinitionView DEFINITION = new ReportDefinitionView("solvency-forecast", "Forecast",
-        "Premium, claims, the result and the capital adequacy ratio for the next 12 months: a trend from the last 24"
+        "Insurance revenue, claims, the result and the capital adequacy ratio for the next 12 months: a trend from the last 24"
             + " months of the ledger, with a low-to-high range.",
         ReportCategory.SOLVENCY, DateFilterKind.MONTH, List.of(), false).from("LEDGER").aboutTheWholeCompany();
 
@@ -142,11 +142,11 @@ public class SolvencyForecastReport implements Report {
         }
 
         List<ReportColumn> ahead = List.of(new ReportColumn("month", "Month", TEXT),
-            new ReportColumn("premium", "Premium", MONEY), new ReportColumn("claims", "Claims and service costs", MONEY),
+            new ReportColumn("premium", "Insurance revenue", MONEY), new ReportColumn("claims", "Claims and service costs", MONEY),
             new ReportColumn("result", "Result", MONEY), new ReportColumn("ratioLow", "Ratio, low", PERCENT),
             new ReportColumn("ratio", "Ratio, central", PERCENT), new ReportColumn("ratioHigh", "Ratio, high", PERCENT));
         List<ReportColumn> past = List.of(new ReportColumn("month", "Month", TEXT),
-            new ReportColumn("premium", "Premium", MONEY), new ReportColumn("claims", "Claims and service costs", MONEY),
+            new ReportColumn("premium", "Insurance revenue", MONEY), new ReportColumn("claims", "Claims and service costs", MONEY),
             new ReportColumn("result", "Result", MONEY));
         List<Map<String, String>> pastRows = new ArrayList<>();
         for (Month m : history) {
@@ -164,19 +164,24 @@ public class SolvencyForecastReport implements Report {
             SolvencyReports.factorSection(set));
 
         List<ReportFigure> figures = List.of(
-            ClaimsReporting.money("premium", "Premium, next 12 months", premiumTotal, null, "UP", true),
+            ClaimsReporting.money("premium", "Insurance revenue, next 12 months", premiumTotal, null, "UP", true),
             ClaimsReporting.money("result", "Result, next 12 months", resultTotal, null, "UP", true),
             ClaimsReporting.ratio("ratio", "Capital adequacy ratio in 12 months", ratioMid, null, "UP", "PERCENT", true),
             ClaimsReporting.ratio("ratioNow", "Ratio now", now.ratio(), null, "UP", "PERCENT", false),
             ClaimsReporting.ratio("ratioLow", "Ratio in 12 months, low", ratioLow, null, "UP", "PERCENT", false),
             ClaimsReporting.ratio("ratioHigh", "Ratio in 12 months, high", ratioHigh, null, "UP", "PERCENT", false));
 
-        String method = "Trend forecast: a straight line through the last " + history.size() + " months of the ledger,"
-            + " with a range of one standard deviation of the months around it. It knows nothing the ledger does not.";
-        List<String> notices = history.size() < 6
-            ? SolvencyReports.notices(set, method, "Only " + history.size() + " months of history: read the trend as a"
-                + " rough guide.")
-            : SolvencyReports.notices(set, method);
+        // 2026-12-19, the report review: under a year there is no trend to read, so each month ahead is the average.
+        String method = premium.sloped()
+            ? "Trend forecast: a line through the last " + history.size() + " months of the ledger, sloped by the middle"
+                + " of the months' slopes so one unusual month cannot tilt it, with a range of one standard deviation of"
+                + " the months around it. It knows nothing the ledger does not."
+            : "Only " + history.size() + " month" + (history.size() == 1 ? "" : "s") + " of history, and a trend needs"
+                + " a year: each month ahead is held at the monthly average of the months behind, with a range of one"
+                + " standard deviation. It knows nothing the ledger does not.";
+        List<String> notices = SolvencyReports.notices(set, method,
+            "Insurance revenue is what the IFRS 17 month-end run has recognised, not the premium billed or collected:"
+                + " a month the run has not covered shows little or none.");
         return new ReportBody(sections, figures, chart(history, rows, last), null, notices);
     }
 
@@ -202,9 +207,9 @@ public class SolvencyForecastReport implements Report {
             premiumAhead.add(new ReportChart.Point(period, ahead.get(k).get("premium")));
             claimsAhead.add(new ReportChart.Point(period, ahead.get(k).get("claims")));
         }
-        return new ReportChart("TREND", "Premium and claims, month by month: the months behind, then the trend ahead",
-            List.of(), List.of(new ReportChart.Series("Premium", false, premium),
-                new ReportChart.Series("Premium, trend", true, premiumAhead),
+        return new ReportChart("TREND", "Insurance revenue and claims, month by month: the months behind, then the trend ahead",
+            List.of(), List.of(new ReportChart.Series("Insurance revenue", false, premium),
+                new ReportChart.Series("Insurance revenue, trend", true, premiumAhead),
                 new ReportChart.Series("Claims and service costs", false, claims),
                 new ReportChart.Series("Claims, trend", true, claimsAhead)));
     }

@@ -9,6 +9,7 @@ import tz.co.nlolo.lifeplatform.finaccounting.domain.PostingRuleValidator;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -179,6 +180,20 @@ class PostingRulesTest {
         PostingRuleSet.Rule rule = set.select("billing.PremiumInvoiceGenerated", "IFRS9", Map.of(), TODAY).orElseThrow();
         assertThat(rule.post()).isFalse();
         assertThat(rule.lines()).isEmpty();
+    }
+
+    /**
+     * 2026-12-19, the report review: a deferred pension's last return is credited the day it vests, when the contract
+     * is already classified GMM. It queued as unmapped, and the vesting moved the balance including it out of 2320.
+     */
+    @Test
+    void aReturnCreditedOnTheDayAPensionVestsPostsThoughTheContractIsNowGmm() {
+        PostingRuleSet set = PostingRules.load();
+        for (String model : List.of("IFRS9", "GMM")) {
+            PostingRuleSet.Rule rule = set.select("accumulation.PostingRecorded", model, Map.of("flow", "INTEREST"), TODAY)
+                .orElseThrow(() -> new AssertionError("no interest rule for " + model));
+            assertThat(rule.id()).isEqualTo("G-07");
+        }
     }
 
     @Test

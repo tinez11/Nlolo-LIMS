@@ -275,13 +275,15 @@ class AccountingReportsTest {
 
     // ---- Balance sheet -----------------------------------------------------------------------
 
+    /** A balanced ledger: the 900 of revenue came in as cash (2026-12-19: it was 500 of cash against 1,400 of credits,
+     *  which "balanced" only because the sheet left the year's result out). */
     private void balanceSheetLedger() {
         Mockito.when(finaccounting.trialBalanceThrough("2026-09")).thenReturn(ledger("through 2026-09", List.of(
-            account("1100", "Cash", AccountType.ASSET, PostingDirection.DR, "500.00", "0.00", "500.00"),
+            account("1100", "Cash", AccountType.ASSET, PostingDirection.DR, "1400.00", "0.00", "1400.00"),
             account("2100", "Payables", AccountType.LIABILITY, PostingDirection.CR, "0.00", "300.00", "300.00"),
             account("3100", "Retained earnings", AccountType.EQUITY, PostingDirection.CR, "0.00", "200.00", "200.00"),
             account("4100", "Revenue", AccountType.INCOME, PostingDirection.CR, "0.00", "900.00", "900.00")),
-            "500.00", "1400.00"));
+            "1400.00", "1400.00"));
     }
 
     @Test
@@ -292,12 +294,57 @@ class AccountingReportsTest {
             .run(tenantId, ReportFilter.month(YearMonth.of(2026, 9)), labels);
 
         assertEquals("Assets", sections.get(0).title());
-        assertEquals("500.00", sections.get(0).totals().get("balance"));
+        assertEquals("1400.00", sections.get(0).totals().get("balance"));
         assertEquals("Liabilities", sections.get(1).title());
         assertEquals("Equity", sections.get(2).title());
         assertEquals("Accounting equation", sections.get(3).title());
         assertTrue(sections.get(3).rows().get(0).get("check").contains("the sheet balances"),
-            "500 assets = 300 liabilities + 200 equity");
+            "1,400 assets = 300 liabilities + 200 equity + 900 result not yet closed");
+    }
+
+    /**
+     * 2026-12-19, the report review: on dev the sheet was out by 210.6m -- the year's loss. Until the year-end close
+     * moves it to retained earnings the result sits in the income and expense classes, so equity carries it as a line
+     * of its own: income less expenses, as the income statement reckons the profit.
+     */
+    @Test
+    void balanceSheetCarriesTheYearsResultNotYetClosedIntoEquity() {
+        Mockito.when(finaccounting.trialBalanceThrough("2026-09")).thenReturn(ledger("through 2026-09", List.of(
+            account("1100", "Cash", AccountType.ASSET, PostingDirection.DR, "800.00", "0.00", "800.00"),
+            account("3100", "Share capital", AccountType.EQUITY, PostingDirection.CR, "0.00", "1000.00", "1000.00"),
+            account("4100", "Revenue", AccountType.INCOME, PostingDirection.CR, "0.00", "100.00", "100.00"),
+            account("5100", "Claims", AccountType.EXPENSE, PostingDirection.DR, "300.00", "0.00", "300.00")),
+            "1100.00", "1100.00"));
+
+        ReportBody body = new BalanceSheetReport(finaccounting)
+            .body(tenantId, ReportFilter.month(YearMonth.of(2026, 9)), labels);
+        ReportSection equity = body.sections().get(2);
+
+        Map<String, String> result = equity.rows().stream()
+            .filter(r -> "result".equals(r.get("_lineId"))).findFirst().orElseThrow();
+        assertEquals("Result for the year, not yet closed into equity", result.get("line"));
+        assertEquals("-200.00", result.get("current"), "100 of revenue less 300 of claims");
+        assertEquals("800.00", equity.totals().get("balance"), "1,000 of capital less the year's 200 loss");
+        assertTrue(body.sections().get(3).rows().get(0).get("check").contains("the sheet balances"));
+
+        tz.co.nlolo.lifeplatform.reporting.api.ReportParts parts = new BalanceSheetReport(finaccounting)
+            .parts(tenantId, "result", ReportFilter.month(YearMonth.of(2026, 9)), 0, labels);
+        assertTrue(parts.balanced(), "the line opens to the classes it is made of, and they add up: " + parts.check());
+    }
+
+    /** After the year-end close the classes are empty: no line, and nothing counted twice. */
+    @Test
+    void aClosedYearAddsNoResultLine() {
+        Mockito.when(finaccounting.trialBalanceThrough("2026-09")).thenReturn(ledger("through 2026-09", List.of(
+            account("1100", "Cash", AccountType.ASSET, PostingDirection.DR, "800.00", "0.00", "800.00"),
+            account("3100", "Share capital", AccountType.EQUITY, PostingDirection.CR, "0.00", "800.00", "800.00")),
+            "800.00", "800.00"));
+
+        List<ReportSection> sections = new BalanceSheetReport(finaccounting)
+            .run(tenantId, ReportFilter.month(YearMonth.of(2026, 9)), labels);
+
+        assertTrue(sections.get(2).rows().stream().noneMatch(r -> "result".equals(r.get("_lineId"))));
+        assertTrue(sections.get(3).rows().get(0).get("check").contains("the sheet balances"));
     }
 
     @Test
@@ -523,9 +570,9 @@ class AccountingReportsTest {
             ReportFilter.month(YearMonth.of(2026, 9)).withCompareAsOf(LocalDate.of(2026, 6, 30)), labels);
 
         Map<String, String> cash = sections.get(0).rows().get(0);
-        assertEquals("500.00", cash.get("current"));
+        assertEquals("1400.00", cash.get("current"));
         assertEquals("450.00", cash.get("prior"));
-        assertEquals("50.00", cash.get("change"));
+        assertEquals("950.00", cash.get("change"));
     }
 
     /** 2026-11-09: against the prior month, with total assets, liabilities and equity leading. */
@@ -540,10 +587,10 @@ class AccountingReportsTest {
             .withCompareWith(tz.co.nlolo.lifeplatform.reporting.api.CompareWith.PRIOR_PERIOD), labels);
 
         assertEquals("420.00", body.sections().get(0).rows().get(0).get("prior"));
-        assertEquals("500.00", body.sections().get(0).totals().get("balance"), "the dashboard reads it");
+        assertEquals("1400.00", body.sections().get(0).totals().get("balance"), "the dashboard reads it");
         assertEquals("compared with the end of August 2026", body.comparisonLabel());
         assertEquals(3, body.figures().size());
-        assertEquals("80.00", body.figures().get(0).change());
+        assertEquals("980.00", body.figures().get(0).change());
     }
 
     // ---- Income statement --------------------------------------------------------------------

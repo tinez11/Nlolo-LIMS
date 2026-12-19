@@ -38,6 +38,43 @@ class ReinsuranceAndCommissionsTest {
             "TZS", "2026-10", "ref", reverses, null, null, PRODUCT, "Term", LocalDate.of(2026, 10, 5));
     }
 
+    /**
+     * 2026-12-19, the report review: two 10m commissions booked in error and reversed by "correct a commission" read as
+     * 20m "clawed back (lapses and free-look cancellations)". A correction is its own line; booked is unchanged.
+     */
+    @Test
+    void aStaffCorrectionIsNotAClawback() {
+        DistributionApi distribution = Mockito.mock(DistributionApi.class);
+        UUID wrong = UUID.randomUUID();
+        Mockito.when(distribution.listAccrualsBetween("2026-10", "2026-10")).thenReturn(List.of(
+            accrual(TierType.FIRST_YEAR, "10000000.00", null),
+            new CommissionAccrualView(UUID.randomUUID(), AGENT, UUID.randomUUID(), "P-1", TierType.FIRST_YEAR,
+                new BigDecimal("-10000000.00"), "TZS", "2026-10", "correction:" + wrong, wrong, null, null, PRODUCT,
+                "Term", LocalDate.of(2026, 10, 6)),
+            accrual(TierType.FIRST_YEAR, "200000.00", null),
+            accrual(TierType.FIRST_YEAR, "-500.00", UUID.randomUUID())));
+        Mockito.when(distribution.listStatementsBetween("2026-10", "2026-10")).thenReturn(List.of());
+        ReportQueries queries = Mockito.mock(ReportQueries.class);
+        Mockito.when(queries.collectedByProduct(any(), any(), any(), any())).thenReturn(Map.of());
+        ReportingClock clock = Mockito.mock(ReportingClock.class);
+        Mockito.when(clock.clock()).thenReturn(Clock.fixed(Instant.parse("2026-11-09T09:00:00Z"), ZoneId.of("UTC")));
+
+        ReportBody body = new CommissionsReport(distribution, queries, clock)
+            .body(UUID.randomUUID(), ReportFilter.months(YearMonth.of(2026, 10), YearMonth.of(2026, 10)),
+                Mockito.mock(Labels.class));
+
+        Map<String, String> byLine = new java.util.HashMap<>();
+        body.sections().get(0).rows().forEach(r -> byLine.put(r.get("line"), r.get("amount")));
+        assertEquals("-500.00", byLine.get("Clawed back (lapses and free-look cancellations)"));
+        assertEquals("-10000000.00", byLine.get("Corrected (wrong amounts reversed by staff)"));
+        assertEquals("199500.00", byLine.get("Commission booked"));
+        Map<String, String> agent = body.sections().get(1).rows().get(0);
+        assertEquals("-500.00", agent.get("clawbacks"));
+        assertEquals("-10000000.00", agent.get("corrections"));
+        assertEquals("500.00", body.figures().stream().filter(f -> f.key().equals("clawbacks")).findFirst()
+            .map(ReportFigure::value).orElseThrow());
+    }
+
     private static CommissionStatementView statement(String period, String total, StatementStatus status) {
         return new CommissionStatementView(UUID.randomUUID(), AGENT, period, new BigDecimal(total), "TZS", status, null, null);
     }
@@ -66,7 +103,7 @@ class ReinsuranceAndCommissionsTest {
                 Mockito.mock(Labels.class));
 
         ReportSection movement = body.sections().get(0);
-        assertEquals(List.of("1000.00", "200.00", "50.00", "0.00", "-300.00", "950.00", "-600.00", "350.00"),
+        assertEquals(List.of("1000.00", "200.00", "50.00", "0.00", "-300.00", "0.00", "950.00", "-600.00", "350.00"),
             movement.rows().stream().map(r -> r.get("amount")).toList());
         assertEquals("950.00", body.sections().get(2).rows().get(0).get("commission"));
         assertEquals("9.50", body.sections().get(2).rows().get(0).get("ratio"));

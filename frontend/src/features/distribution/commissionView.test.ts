@@ -124,4 +124,10 @@ describe('accrualTypeLabel', () => {
     expect(accrualTypeLabel({ tierType: 'FIRST_YEAR', reversesAccrualId: 'x' })).toBe('Clawback (first year)');
     expect(accrualTypeLabel({ tierType: 'RENEWAL', reversesAccrualId: null })).toBe('Renewal');
   });
+
+  it('calls a reversal staff booked to undo a wrong amount a correction, not a clawback', () => {
+    expect(accrualTypeLabel({ tierType: 'FIRST_YEAR', reversesAccrualId: 'x', sourceRef: 'correction:x' })).toBe(
+      'Correction (first year)',
+    );
+  });
 });

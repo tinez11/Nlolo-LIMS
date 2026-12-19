@@ -121,8 +121,12 @@ const TIER_LABELS: Record<CommissionAccrualView['tierType'], string> = {
   THRESHOLD_BONUS: 'Threshold bonus',
 };
 
-/** What a line is, in words. A reversal is a clawback of its tier. */
-export function accrualTypeLabel(line: Pick<CommissionAccrualView, 'tierType' | 'reversesAccrualId'>): string {
+/** What a line is, in words. A reversal is a clawback of its tier -- unless staff booked it to undo a wrong
+ *  amount (sourceRef "correction:<id>"), which is a correction, not money taken back for a lapse (2026-12-19). */
+export function accrualTypeLabel(
+  line: Pick<CommissionAccrualView, 'tierType' | 'reversesAccrualId'> & { sourceRef?: string | null },
+): string {
   const tier = TIER_LABELS[line.tierType];
-  return line.reversesAccrualId ? `Clawback (${tier.toLowerCase()})` : tier;
+  if (!line.reversesAccrualId) return tier;
+  return line.sourceRef?.startsWith('correction:') ? `Correction (${tier.toLowerCase()})` : `Clawback (${tier.toLowerCase()})`;
 }
