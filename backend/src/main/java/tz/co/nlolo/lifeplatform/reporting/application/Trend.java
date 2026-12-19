@@ -49,13 +49,21 @@ record Trend(double intercept, double slope, double spread, int months) {
             intercept = median(rest);
         }
 
-        double squares = 0;
-        for (int i = 0; i < n; i++) {
-            double residual = y[i] - (intercept + slope * i);
-            squares += residual * residual;
+        double spread;
+        if (n < MIN_MONTHS_FOR_A_SLOPE) {
+            double squares = 0;
+            for (int i = 0; i < n; i++) {
+                double residual = y[i] - intercept;
+                squares += residual * residual;
+            }
+            spread = Math.sqrt(squares / (n - 1));
+        } else {
+            // Robust like the line (the review, 2026-12-19): the median distance from it, scaled to a standard deviation
+            // (1.4826 x MAD). A root-mean-square would let the one month the line ignores set the range all the same.
+            double[] distance = new double[n];
+            for (int i = 0; i < n; i++) distance[i] = Math.abs(y[i] - (intercept + slope * i));
+            spread = 1.4826 * median(distance);
         }
-        int freedom = n < MIN_MONTHS_FOR_A_SLOPE ? n - 1 : n - 2;
-        double spread = freedom > 0 ? Math.sqrt(squares / freedom) : 0;
         return new Trend(intercept, slope, spread, n);
     }
 

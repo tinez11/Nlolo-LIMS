@@ -101,7 +101,7 @@ the stored keys as above. No data is lost either way.
 ./status.sh                                # version, services, disk, last backup, backend health
 sudo journalctl -u platform-backend -f     # or caddy, seaweedfs, postgresql@16-main
 ./smoke.sh                                 # the release's last gate, any time
-./watch.sh --check                         # the watcher's six checks, once
+./watch.sh --check                         # the watcher's seven checks, once
 ./watch.sh --test-text                     # text ALERT_PHONES a test message
 ```
 

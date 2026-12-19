@@ -322,7 +322,7 @@ class AccountingReportsTest {
 
         Map<String, String> result = equity.rows().stream()
             .filter(r -> "result".equals(r.get("_lineId"))).findFirst().orElseThrow();
-        assertEquals("Result for the year, not yet closed into equity", result.get("line"));
+        assertEquals("Result not yet closed into equity", result.get("line"));
         assertEquals("-200.00", result.get("current"), "100 of revenue less 300 of claims");
         assertEquals("800.00", equity.totals().get("balance"), "1,000 of capital less the year's 200 loss");
         assertTrue(body.sections().get(3).rows().get(0).get("check").contains("the sheet balances"));

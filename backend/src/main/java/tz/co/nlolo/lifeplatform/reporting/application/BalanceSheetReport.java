@@ -59,7 +59,7 @@ public class BalanceSheetReport implements Report {
      * capital adequacy report counts as available capital ({@code Solvency.result}).
      */
     static final Statement.Line RESULT_NOT_CLOSED = new Statement.Line("result",
-        "Result for the year, not yet closed into equity", Statement.Kind.LINE, List.of(
+        "Result not yet closed into equity", Statement.Kind.LINE, List.of(
             new Statement.Part("acct:4000", 1), new Statement.Part("acct:5000", -1),
             new Statement.Part("acct:6000", -1), new Statement.Part("acct:7000", 1),
             new Statement.Part("acct:8000", -1)), "UP");

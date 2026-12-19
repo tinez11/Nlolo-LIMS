@@ -85,11 +85,16 @@ public class CommissionsReport implements Report {
         BigDecimal overrides = BigDecimal.ZERO;
         BigDecimal bonuses = BigDecimal.ZERO;
         BigDecimal clawbacks = BigDecimal.ZERO;
-        /** Reversals staff booked to undo a wrong amount: not money taken back, so never shown as a clawback. */
+        /** What staff corrections took off, net: the wrong amount reversed less the right one restated. Not money taken
+         *  back, so never shown as a clawback; and the restated amount is not new commission earned. */
         BigDecimal corrections = BigDecimal.ZERO;
         BigDecimal paid = BigDecimal.ZERO;
 
         void add(CommissionAccrualView a) {
+            if (restated(a)) {
+                corrections = corrections.subtract(a.amount());
+                return;
+            }
             if (correction(a)) {
                 corrections = corrections.add(a.amount().abs());
                 return;
@@ -118,6 +123,11 @@ public class CommissionsReport implements Report {
     /** A reversal staff booked through "correct a commission" (DistributionApiImpl: sourceRef "correction:<id>"). */
     static boolean correction(CommissionAccrualView a) {
         return a.reversesAccrualId() != null && a.sourceRef() != null && a.sourceRef().startsWith("correction:");
+    }
+
+    /** The right amount a correction books in place of the wrong one (sourceRef "restated:<id>"). */
+    static boolean restated(CommissionAccrualView a) {
+        return a.sourceRef() != null && a.sourceRef().startsWith("restated:");
     }
 
     static boolean clawback(CommissionAccrualView a) {
@@ -149,7 +159,7 @@ public class CommissionsReport implements Report {
             all.add(a);
             byAgent.computeIfAbsent(a.agentId(), k -> new Tally()).add(a);
             byProduct.merge(a.productId() == null ? "" : a.productId().toString(),
-                clawback(a) || correction(a) ? a.amount().abs().negate() : a.amount(), BigDecimal::add);
+                clawback(a) ? a.amount().abs().negate() : a.amount(), BigDecimal::add);
         }
         for (CommissionStatementView s : statements) {
             if (s.status() == StatementStatus.PAID) {

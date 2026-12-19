@@ -246,5 +246,6 @@ class SolvencyTest {
         Trend t = Trend.fit(months);
         assertEquals(new BigDecimal("100.00"), t.ahead(1));
         assertEquals(new BigDecimal("100.00"), t.ahead(12));
+        assertEquals(new BigDecimal("0.00"), t.spreadCents(), "nor widen the range: eleven months sat on the line");
     }
 }

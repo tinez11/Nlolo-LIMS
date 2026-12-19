@@ -40,7 +40,8 @@ class ReinsuranceAndCommissionsTest {
 
     /**
      * 2026-12-19, the report review: two 10m commissions booked in error and reversed by "correct a commission" read as
-     * 20m "clawed back (lapses and free-look cancellations)". A correction is its own line; booked is unchanged.
+     * 20m "clawed back (lapses and free-look cancellations)". A correction is its own line, net of the right amount it
+     * restates (10m to 200,000 is -9.8m); booked is unchanged.
      */
     @Test
     void aStaffCorrectionIsNotAClawback() {
@@ -51,7 +52,9 @@ class ReinsuranceAndCommissionsTest {
             new CommissionAccrualView(UUID.randomUUID(), AGENT, UUID.randomUUID(), "P-1", TierType.FIRST_YEAR,
                 new BigDecimal("-10000000.00"), "TZS", "2026-10", "correction:" + wrong, wrong, null, null, PRODUCT,
                 "Term", LocalDate.of(2026, 10, 6)),
-            accrual(TierType.FIRST_YEAR, "200000.00", null),
+            new CommissionAccrualView(UUID.randomUUID(), AGENT, UUID.randomUUID(), "P-1", TierType.FIRST_YEAR,
+                new BigDecimal("200000.00"), "TZS", "2026-10", "restated:" + wrong, null, null, null, PRODUCT,
+                "Term", LocalDate.of(2026, 10, 6)),
             accrual(TierType.FIRST_YEAR, "-500.00", UUID.randomUUID())));
         Mockito.when(distribution.listStatementsBetween("2026-10", "2026-10")).thenReturn(List.of());
         ReportQueries queries = Mockito.mock(ReportQueries.class);
@@ -66,11 +69,12 @@ class ReinsuranceAndCommissionsTest {
         Map<String, String> byLine = new java.util.HashMap<>();
         body.sections().get(0).rows().forEach(r -> byLine.put(r.get("line"), r.get("amount")));
         assertEquals("-500.00", byLine.get("Clawed back (lapses and free-look cancellations)"));
-        assertEquals("-10000000.00", byLine.get("Corrected (wrong amounts reversed by staff)"));
+        assertEquals("10000000.00", byLine.get("First-year commission"), "the restated 200,000 is not new commission");
+        assertEquals("-9800000.00", byLine.get("Corrected (wrong amounts reversed by staff)"));
         assertEquals("199500.00", byLine.get("Commission booked"));
         Map<String, String> agent = body.sections().get(1).rows().get(0);
         assertEquals("-500.00", agent.get("clawbacks"));
-        assertEquals("-10000000.00", agent.get("corrections"));
+        assertEquals("-9800000.00", agent.get("corrections"));
         assertEquals("500.00", body.figures().stream().filter(f -> f.key().equals("clawbacks")).findFirst()
             .map(ReportFigure::value).orElseThrow());
     }
