@@ -74,3 +74,17 @@ _Avoid_: matured (when instalments remain)
 **Commission basis**:
 Whether an education plan is priced as an agent's sale or a direct sale. It is the agent issuance would pay: the agent of record, else the agent who registered the client. Quotation, case and policy always use the same one.
 _Avoid_: sales channel (the IFRS 17 reporting field), channel
+
+### Policy dates
+
+**Issue date**:
+The day the policy is written in the system: the date on the document. Not when cover or premiums start.
+_Avoid_: start date
+
+**Commencement date**:
+The day cover starts. Usually the issue date, but a case may name an earlier or later one. Cover, maturity, payouts and the premium-paying term all count from it.
+_Avoid_: issue date, inception (for this date)
+
+**Premiums run from**:
+The day a policy's premium cycle starts: the commencement date. A policy started in the past owes the premiums since then, billed at issue with their grace counted from the issue date; one starting in the future pays its first premium at issue for cover from its start. The exception is a migrated, converted or reinstated policy, whose earlier premiums were paid elsewhere: it is billed from the issue date.
+_Avoid_: billing from the issue date

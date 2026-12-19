@@ -39,7 +39,7 @@ fields, and rendering on the issue form, the policy page and the drawer.
 
 **Out:** anything that *acts* on the dates. No maturity sweep, no scheduled job,
 no change to `claimGates` (it should move to `commencementDate`, but that is a
-gate change and belongs with Build 4). No change to billing schedules.
+gate change and belongs with Build 4). No change to billing schedules. (Changed 2026-12-18: billing and the payout tally now cycle premiums from the commencement date -- see CONTEXT.md, "Premiums run from".)
 
 ## 3. Schema — `policy/V6__policy_term.sql`
 

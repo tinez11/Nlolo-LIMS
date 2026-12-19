@@ -136,6 +136,10 @@ public class BenefitPayoutApiImpl implements BenefitPayoutApi {
      * <p>Idempotent on the tally's presence, because an event may be redelivered and a doubled
      * schedule would pay a customer twice. The unique index on (policy, row, date) is the second
      * line of that defence.
+     *
+     * <p>{@code issueDate} is the day premiums run from, as {@code policy.PolicyIssued} states it ({@code premiumsFrom}):
+     * the day cover starts, or the issue date for a policy whose cover was already running (2026-12-18). The tally
+     * counts premium due dates from it, so it must be the same day billing cycles from.
      */
     @Transactional
     public void expandForIssuedPolicy(String policyNumber, UUID productVersionId, LocalDate issueDate,

@@ -3058,6 +3058,10 @@ public class PolicyApiImpl implements PolicyApi {
         // When the cover ends, so a single premium's invoice can say what it pays for (IFRS 17 I3a: the ledger earns a
         // PAA premium over it). Null where the contract does not term.
         payload.put("maturityDate", policy.getMaturityDate() != null ? policy.getMaturityDate().toString() : null);
+        // The day premiums run from: the day cover starts, save for a policy whose cover was already running (see
+        // Policy.premiumsFrom). Billing and benefitpayout count premium due dates from it, not from the issue date.
+        LocalDate premiumsFrom = policy.premiumsFrom();
+        payload.put("premiumsFrom", premiumsFrom != null ? premiumsFrom.toString() : null);
     }
 
     /**

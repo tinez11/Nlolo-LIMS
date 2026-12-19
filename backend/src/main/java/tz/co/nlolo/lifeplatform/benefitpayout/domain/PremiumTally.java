@@ -26,6 +26,8 @@ public class PremiumTally {
 
     @Column(name = "tenant_id", nullable = false) private UUID tenantId;
     @Column(name = "premium_frequency", nullable = false) private String premiumFrequency;
+    // The day premiums run from, which billing cycles from too -- the commencement date since 2026-12-18 (the issue
+    // date for a policy whose cover was already running). The column keeps its first name.
     @Column(name = "issue_date", nullable = false) private LocalDate issueDate;
     @Column(name = "premium_paying_until") private LocalDate premiumPayingUntil;
     @Column(name = "premiums_collected", nullable = false) private BigDecimal premiumsCollected = BigDecimal.ZERO;
