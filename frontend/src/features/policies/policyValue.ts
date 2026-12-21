@@ -21,9 +21,6 @@ export function keepsAccountValue(policy: Pick<PolicyView, 'portfolioCode'>): bo
   return ACCOUNT_PORTFOLIOS.includes(policy.portfolioCode ?? '');
 }
 
-/** What a deposit account pays on death, in the words every screen uses. */
-export const DEPOSIT_DEATH_NOTE = 'Pays the account value on death — no cover above it.';
-
 /** Categories that MAY carry a cash-value table -- whether this version does is the server's answer. */
 const TABLE_CATEGORIES: readonly string[] = ['ENDOWMENT', 'WHOLE_LIFE', 'EDUCATION_SAVINGS'];
 

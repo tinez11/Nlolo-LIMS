@@ -76,9 +76,9 @@ public class Account {
 
     public void monthEndPostedThrough(LocalDate monthEnd) { this.lastMonthEnd = monthEnd; }
 
-    /** A reinstated policy brings an EXHAUSTED account back, at the zero it closed on. */
+    /** A reinstated policy brings an EXHAUSTED or NEVER_FUNDED account back, at the zero it closed on. */
     public void reopen() {
-        if (!"EXHAUSTED".equals(closedReason)) {
+        if (!"EXHAUSTED".equals(closedReason) && !"NEVER_FUNDED".equals(closedReason)) {
             throw new AccumulationStateException("Policy " + policyNumber + "'s account closed on "
                 + closedReason + " and cannot reopen");
         }

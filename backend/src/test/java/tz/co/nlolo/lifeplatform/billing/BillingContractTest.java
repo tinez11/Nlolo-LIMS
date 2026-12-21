@@ -937,7 +937,7 @@ class BillingContractTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", "contract-payreq-01-attempt-1")
                 .content("""
-                    {"payerRef":"MPESA-0712345678"}
+                    {"payerRef":"0712345678"}
                     """))
             .andExpect(status().isAccepted())
             .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH));
@@ -959,7 +959,7 @@ class BillingContractTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", "contract-payreq-02-attempt-1")
                 .content("""
-                    {"payerRef":"MPESA-0712345679"}
+                    {"payerRef":"0712345679"}
                     """))
             .andExpect(status().isAccepted())
             .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH));
@@ -983,7 +983,7 @@ class BillingContractTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", "contract-payreq-03-attempt-1")
                 .content("""
-                    {"payerRef":"MPESA-0712345680"}
+                    {"payerRef":"0712345680"}
                     """))
             .andExpect(status().isForbidden())
             .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH))
@@ -997,7 +997,7 @@ class BillingContractTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", "contract-payreq-04-attempt-1")
                 .content("""
-                    {"payerRef":"MPESA-0712345681"}
+                    {"payerRef":"0712345681"}
                     """))
             .andExpect(status().isNotFound())
             .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH))
@@ -1027,6 +1027,24 @@ class BillingContractTest {
             .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
     }
 
+    /** 2026-12-19 savings review: "200" was taken as a phone and the request sat waiting. */
+    @Test
+    void requestPaymentForInvoiceRefusesAPayerThatIsNotAPhoneNumber() throws Exception {
+        Fixture fixture = issuePolicy("BILLING-PAYREQ-PHONE");
+        String listResponse = mockMvc.perform(get("/policies/" + fixture.policyNumber() + "/invoices")
+                .with(staffOf(fixture.tenantId())))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String invoiceId = JsonPath.read(listResponse, "$[0].invoiceId");
+        mockMvc.perform(post("/invoices/" + invoiceId + "/payment-request")
+                .with(staffOf(fixture.tenantId()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Idempotency-Key", "contract-payreq-badphone-1")
+                .content("""
+                    {"payerRef":"200"}
+                    """))
+            .andExpect(status().isBadRequest());
+    }
+
     /**
      * Review fix (I1). The {@code Idempotency-Key} header is REQUIRED on this endpoint and must be
      * rejected with 400 rather than defaulted to anything, because every candidate default
@@ -1053,7 +1071,7 @@ class BillingContractTest {
                 .with(staffOf(fixture.tenantId()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"payerRef":"MPESA-0712345682"}
+                    {"payerRef":"0712345682"}
                     """))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
@@ -1065,7 +1083,7 @@ class BillingContractTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", "   ")
                 .content("""
-                    {"payerRef":"MPESA-0712345682"}
+                    {"payerRef":"0712345682"}
                     """))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
@@ -1097,7 +1115,7 @@ class BillingContractTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", "contract-payreq-07-attempt-1")
                 .content("""
-                    {"payerRef":"MPESA-0712345683"}
+                    {"payerRef":"0712345683"}
                     """))
             .andExpect(status().isAccepted())
             .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH));
@@ -1108,7 +1126,7 @@ class BillingContractTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", "contract-payreq-07-attempt-2")
                 .content("""
-                    {"payerRef":"MPESA-0712345683"}
+                    {"payerRef":"0712345683"}
                     """))
             .andExpect(status().isAccepted())
             .andExpect(OpenApiValidationMatchers.openApi().isValid(SPEC_PATH));

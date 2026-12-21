@@ -441,6 +441,8 @@ final class PostingFactsExtractor {
             String entryType = string(e.get("type"));
             String flow = switch (entryType) {
                 case "CONTRIBUTION", "TOP_UP", "TRANSFER_IN" -> "IN";
+                // Savings the old system held (2026-12-21): booked against 9190, not as cash received (G-05-MIGRATED).
+                case "OPENING_BALANCE" -> "MIGRATED";
                 case "ALLOCATION_CHARGE", "POLICY_FEE" -> "CHARGE";
                 case "INTEREST" -> "INTEREST";
                 case "WITHDRAWAL", "SURRENDER", "MATURITY", "DEATH_CLAIM", "FREE_LOOK_REFUND" -> "OUT";

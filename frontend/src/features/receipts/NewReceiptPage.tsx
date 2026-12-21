@@ -21,6 +21,7 @@ import { UnsavedGuard } from '@/components/UnsavedGuard';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { todayIso } from '@/lib/dates';
+import { normalisePhone } from '@/lib/patterns';
 import { VALIDATE_ON_TOUCH } from '@/lib/formTiming';
 import { startMutation } from '@/lib/idempotency';
 import { compareAmounts, formatMoney } from '@/lib/money';
@@ -282,7 +283,9 @@ export function NewReceiptPage({ realm = 'staff' }: { realm?: Realm } = {}) {
   async function onSubmit(values: ReceiptFormValues) {
     const policy = values.policyNumber.trim().toUpperCase();
     const amount = Number(values.amount || '0').toFixed(2);
-    const payer = values.payerRef.trim();
+    // Mobile money is sent in the one stored form; a slip's "Paid by" is free text, kept as written.
+    const payer = values.method === 'MOBILE_MONEY'
+      ? normalisePhone(values.payerRef) ?? values.payerRef.trim() : values.payerRef.trim();
     // A fund top-up's own split, checked as every split is; nothing typed is the policy's split in force.
     const shares = fundCodes.map((fundCode) => ({ fundCode, percent: split[fundCode] ?? '' }));
     if (values.paysFor === 'FUNDS') {

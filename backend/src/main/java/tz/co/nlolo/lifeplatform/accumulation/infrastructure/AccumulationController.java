@@ -1,5 +1,6 @@
 package tz.co.nlolo.lifeplatform.accumulation.infrastructure;
 
+import tz.co.nlolo.lifeplatform.party.api.PhoneNumbers;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -80,6 +81,35 @@ public class AccumulationController {
     @GetMapping("/policies/{policyNumber}/account")
     @PreAuthorize("@access.can('accounts.view')")
     public AccountResponse account(@PathVariable String policyNumber) {
+        return AccountResponse.from(api.findAccount(policyNumber).orElseThrow(() -> new AccountNotFoundException(policyNumber)),
+            api.entries(policyNumber));
+    }
+
+    /**
+     * Closes a plan never paid into, lapsing its policy (2026-12-19 savings review). A change of the policy's status, so
+     * policies.status, as suspend and reinstate are; it moves no money, so no second person.
+     */
+    @PostMapping("/policies/{policyNumber}/account/close-never-funded")
+    @PreAuthorize("@access.can('policies.status')")
+    public AccountResponse closeNeverFunded(@PathVariable String policyNumber, @AuthenticationPrincipal Jwt jwt) {
+        api.closeNeverFunded(policyNumber, jwt.getSubject());
+        return AccountResponse.from(api.findAccount(policyNumber).orElseThrow(() -> new AccountNotFoundException(policyNumber)),
+            api.entries(policyNumber));
+    }
+
+    /**
+     * Savings brought across from the old system onto a migrated policy's account, once, with no fees (2026-12-21).
+     * policies.issue, as issuing the migrated policy is: it completes the migration, and finance reconciles what it
+     * booked to the migration suspense (9190) against the old system's closing balances.
+     */
+    @PostMapping("/policies/{policyNumber}/account/bring-across")
+    @PreAuthorize("@access.can('policies.issue')")
+    public AccountResponse bringAcross(@PathVariable String policyNumber,
+                                       @Valid @RequestBody AccountRequestBodies.BringAcross body,
+                                       @AuthenticationPrincipal Jwt jwt) {
+        api.bringBalanceAcross(policyNumber, new BigDecimal(body.amount()), body.oldReference(), body.depositStartDate(),
+            body.depositRatePercent() == null || body.depositRatePercent().isBlank() ? null
+                : new BigDecimal(body.depositRatePercent()), jwt.getSubject());
         return AccountResponse.from(api.findAccount(policyNumber).orElseThrow(() -> new AccountNotFoundException(policyNumber)),
             api.entries(policyNumber));
     }
@@ -182,7 +212,9 @@ public class AccumulationController {
         if (body.method() != null && !body.method().isBlank() && !"MOBILE_MONEY".equals(body.method())) {
             throw new AccumulationStateException("Money already received is recorded by finance, who are answerable for it");
         }
-        return TopUpResponse.from(api.requestTopUp(policyNumber, new BigDecimal(body.amount()), body.payerRef(), jwt.getSubject(),
+        // Asked of a phone, it must be one (2026-12-19 savings review: "200" was accepted and sat waiting).
+        String payer = PhoneNumbers.normalise(body.payerRef());
+        return TopUpResponse.from(api.requestTopUp(policyNumber, new BigDecimal(body.amount()), payer, jwt.getSubject(),
             idempotencyKey));
     }
 

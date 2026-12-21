@@ -19,4 +19,5 @@ export const ENTRY_LABEL: Record<EntryType, string> = {
   ADJUSTMENT: 'Adjustment',
   REVERSAL: 'Reversal',
   VESTING: 'Pension vested',
+  OPENING_BALANCE: 'Balance brought across',
 };

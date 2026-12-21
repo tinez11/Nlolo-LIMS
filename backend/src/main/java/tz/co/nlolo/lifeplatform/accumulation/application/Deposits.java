@@ -55,6 +55,14 @@ public class Deposits {
         this.loanNetting = loanNetting;
     }
 
+    /** A migrated deposit is paid at maturity to the policyholder's number (2026-12-21): no payment brought one. */
+    private tz.co.nlolo.lifeplatform.party.api.PartyApi partyApi;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPartyApi(tz.co.nlolo.lifeplatform.party.api.PartyApi partyApi) {
+        this.partyApi = partyApi;
+    }
+
     public Deposits(AccountRepository accounts, DepositPeriodRepository periods, MaturityInstructionRepository instructions,
                     PostingRepository postings, LedgerEntryRepository entries, LedgerService ledger, PolicyApi policyApi,
                     ProductApi productApi, ApplicationEventPublisher events) {
@@ -129,6 +137,51 @@ public class Deposits {
         LocalDate maturity = policyApi.restateDepositTerm(policyNumber, on, term);
         periods.save(new DepositPeriod(TenantContext.get(), policyNumber, 1, amount, term, rate,
             account.getProductVersionId(), on, maturity, blankToNull(payerRef)));
+    }
+
+    /**
+     * A deposit brought across from the old system at migration (2026-12-21, savings review answer 2). Its term runs
+     * from the day it STARTED there, at the rate agreed there, so it matures on the day the customer was promised and
+     * its interest so far counts from then. The money posts today as the account's opening balance -- not as a premium,
+     * and not backdated: what is dated from the start is the term, which is where interest comes from.
+     */
+    void bringAcross(Account account, BigDecimal principal, LocalDate start, BigDecimal ratePercent, LocalDate today,
+                     String reason, String broughtBy) {
+        String policyNumber = account.getPolicyNumber();
+        if (!periods.findByPolicyNumberOrderBySeq(policyNumber).isEmpty()) {
+            throw new AccumulationStateException("This deposit already has its term; there is nothing to bring across");
+        }
+        if (start == null) {
+            throw new AccumulationStateException("A fixed deposit brought across needs the day it started in the old system");
+        }
+        if (start.isAfter(today)) {
+            throw new AccumulationStateException("The day the deposit started cannot be after today");
+        }
+        if (ratePercent == null || ratePercent.signum() <= 0 || ratePercent.compareTo(new BigDecimal("100")) >= 0) {
+            throw new AccumulationStateException("The rate for the term must be more than 0% and less than 100%");
+        }
+        if (ratePercent.stripTrailingZeros().scale() > 4) {
+            throw new AccumulationStateException("The rate for the term has at most four decimal places");
+        }
+        Integer term = policyApi.getPolicy(policyNumber).policyTermMonths();
+        if (term == null) {
+            throw new AccumulationStateException("Fixed deposit " + policyNumber + " has no term; nothing was brought across");
+        }
+        LocalDate maturity = start.plusMonths(term);
+        if (!maturity.isAfter(today)) {
+            throw new AccumulationStateException("A deposit that started on " + start + " for " + term + " months matured on "
+                + maturity + "; pay it out in the old system, or issue it again for a new term");
+        }
+        ledger.post(policyNumber, AccumulationApiImpl.migrationSource(policyNumber), List.of(LedgerService.Line.of(
+            EntryType.OPENING_BALANCE, principal, today, reason + "; deposit for " + term + " months at "
+                + ratePercent.stripTrailingZeros().toPlainString() + "% for the term, started " + start)), broughtBy, null);
+        LocalDate restated = policyApi.restateDepositTerm(policyNumber, start, term);
+        // No payment brought a number to pay back to: the policyholder's own, so maturity pays them rather than waiting
+        // for finance to name a payee (the review's catch).
+        UUID holder = account.getPolicyholderPartyId();
+        String payee = holder == null ? null : partyApi.phoneNumbers(List.of(holder)).get(holder);
+        periods.save(new DepositPeriod(TenantContext.get(), policyNumber, 1, principal, term, ratePercent,
+            account.getProductVersionId(), start, restated, blankToNull(payee)));
     }
 
     /** Unposted interest on the running term up to {@code day}; zero when no term runs (§R6). */

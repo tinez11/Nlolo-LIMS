@@ -12,9 +12,10 @@ const BASIS_NOTE: Record<string, string> = {
 };
 
 /**
- * A policy's IFRS 17 classification (I2): the facts it was sold with, which every staff member may read, and -- for
- * finance and admin -- what finaccounting decided from them: the measurement model, why, and the group of contracts.
- * A vesting pension shows its second classification as a new contract.
+ * A policy's sale and IFRS 17 classification (I2). Every staff member reads how it was sold (channel, branch); only
+ * a holder of ifrs17.view -- finance, actuary, management and admin by default, grantable to any role -- reads the
+ * accounting: portfolio, cohort, profitability, override, and what finaccounting decided from them (2026-12-19, the
+ * user: "finance only, but can be given access"). A vesting pension shows its second classification as a new contract.
  */
 export function Ifrs17Classification({ policy, showAccounting }: { policy: PolicyView; showAccounting: boolean }) {
   const policyNumber = policy.policyNumber;
@@ -38,13 +39,17 @@ export function Ifrs17Classification({ policy, showAccounting }: { policy: Polic
   return (
     <>
       <dl className="px-4 pb-2">
-        <Field label="Portfolio" value={portfolioLabel(policy.portfolioCode)} />
-        <Field label="Cohort" value={policy.cohortYear ?? '—'} />
-        <Field label="Expected profitability" value={bucketLabel(policy.profitabilityBucket)} />
-        <Field
-          label="Model override"
-          value={policy.measurementModelOverride ? modelLabel(policy.measurementModelOverride) : 'None'}
-        />
+        {showAccounting && (
+          <>
+            <Field label="Portfolio" value={portfolioLabel(policy.portfolioCode)} />
+            <Field label="Cohort" value={policy.cohortYear ?? '—'} />
+            <Field label="Expected profitability" value={bucketLabel(policy.profitabilityBucket)} />
+            <Field
+              label="Model override"
+              value={policy.measurementModelOverride ? modelLabel(policy.measurementModelOverride) : 'None'}
+            />
+          </>
+        )}
         <Field label="Sales channel" value={channelLabel(policy.salesChannel)} />
         <Field label="Branch" value={policy.branchCode ?? '—'} />
         {showAccounting && rows?.length === 0 && (

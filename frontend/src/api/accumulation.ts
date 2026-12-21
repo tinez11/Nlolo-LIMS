@@ -49,6 +49,26 @@ export async function getAccount(policyNumber: string): Promise<AccountView | nu
   }
 }
 
+/** Closes a plan never paid into and lapses its policy (2026-12-19). Moves no money. */
+export function closeNeverFunded(policyNumber: string): Promise<AccountView> {
+  return post<AccountView>(`${account(policyNumber)}/close-never-funded`);
+}
+
+/**
+ * Savings brought across from the old system onto a migrated policy's account, once, with no fees (2026-12-21). A fixed
+ * deposit also sends the day it started there and the rate agreed for its term.
+ */
+export interface BringAcrossBody {
+  amount: string;
+  oldReference: string;
+  depositStartDate?: string;
+  depositRatePercent?: string;
+}
+
+export function bringBalanceAcross(policyNumber: string, body: BringAcrossBody): Promise<AccountView> {
+  return post<AccountView>(`${account(policyNumber)}/bring-across`, body);
+}
+
 /** What closing today would pay, before any surrender charge. */
 export function getClosingQuote(policyNumber: string): Promise<ClosingQuoteView> {
   return get<ClosingQuoteView>(`${account(policyNumber)}/quote`);

@@ -15,6 +15,29 @@ public interface AccumulationApi {
 
     boolean isAccount(String policyNumber);
 
+    /**
+     * Closes the account of a plan that was never paid into -- nothing ever credited, nothing on its way -- and lapses
+     * its policy with the reason NEVER_FUNDED (2026-12-19 savings review, the user: "lapse, but the policy also can be
+     * closed"). Moves no money. Reinstating the policy reopens the account, as an exhausted one does.
+     */
+    AccountView closeNeverFunded(String policyNumber, String closedBy);
+
+    /**
+     * Credits the savings a migrated customer already had in the old administration system (2026-12-21, savings
+     * review answer 2). Once per account, only on a policy issued as a MIGRATION and in force, with no fees: the
+     * entry is an OPENING_BALANCE, booked against the migration suspense (9190), not as cash received.
+     *
+     * <p>A fixed-term deposit also takes the day it started in the old system and the rate agreed for its term: its
+     * term runs from that day, so it matures on time and its interest so far counts from then. Any other account
+     * takes the balance alone ({@code depositStart} and {@code depositRatePercent} null).
+     *
+     * <p>Publishes {@code accumulation.BalanceBroughtAcross}; billing waives a single-premium policy's unpaid opening
+     * premium on it, since that premium was paid in the old system.
+     */
+    AccountView bringBalanceAcross(String policyNumber, java.math.BigDecimal amount, String oldReference,
+                                   java.time.LocalDate depositStart, java.math.BigDecimal depositRatePercent,
+                                   String broughtBy);
+
     /** Every entry, in sequence order. Immutable history: corrections appear as REVERSAL entries. */
     List<LedgerEntryView> entries(String policyNumber);
 

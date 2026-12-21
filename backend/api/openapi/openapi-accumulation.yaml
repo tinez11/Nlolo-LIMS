@@ -159,6 +159,62 @@ paths:
               schema: { $ref: '#/components/schemas/Account' }
         '403': { $ref: 'openapi-common.yaml#/components/responses/Forbidden' }
         '404': { $ref: 'openapi-common.yaml#/components/responses/NotFound' }
+  /policies/{policyNumber}/account/close-never-funded:
+    post:
+      summary: Close a plan never paid into, lapsing its policy
+      description: >
+        Only for an open account with nothing ever credited and nothing on its way, on a policy in force. The account
+        closes with reason NEVER_FUNDED and the policy lapses; reinstating the policy reopens the account. Moves no money.
+      security:
+        - staffAuth: []
+      parameters:
+        - { name: policyNumber, in: path, required: true, schema: { $ref: 'openapi-common.yaml#/components/schemas/PolicyNumberRef' } }
+      responses:
+        '200':
+          description: The account, closed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '403': { $ref: 'openapi-common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'openapi-common.yaml#/components/responses/NotFound' }
+        '422':
+          description: Refused -- the account has had money in it, a deposit is on its way, or the policy is not in force
+          content:
+            application/problem+json:
+              schema: { $ref: 'openapi-common.yaml#/components/schemas/ProblemDetails' }
+  /policies/{policyNumber}/account/bring-across:
+    post:
+      summary: Bring a migrated customer's savings across from the old system
+      description: >
+        Once per account, on a policy issued as a MIGRATION and in force. Credits the balance as an OPENING_BALANCE
+        entry with no fees, booked against the migration suspense (9190) rather than as cash received. A fixed deposit
+        also sends the day it started in the old system and the rate agreed for its term, and its term runs from that
+        day. A single-premium policy's unpaid opening premium is waived, since the old system was paid it.
+      security:
+        - staffAuth: []
+      parameters:
+        - { name: policyNumber, in: path, required: true, schema: { $ref: 'openapi-common.yaml#/components/schemas/PolicyNumberRef' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BringAcrossRequest' }
+      responses:
+        '200':
+          description: The account, with the balance brought across
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '400': { $ref: 'openapi-common.yaml#/components/responses/BadRequest' }
+        '403': { $ref: 'openapi-common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'openapi-common.yaml#/components/responses/NotFound' }
+        '422':
+          description: >
+            Refused -- not a migrated policy, not in force, already brought across, or a fixed deposit's start day or
+            rate missing or impossible
+          content:
+            application/problem+json:
+              schema: { $ref: 'openapi-common.yaml#/components/schemas/ProblemDetails' }
   /policies/{policyNumber}/account/quote:
     get:
       summary: What closing the account today would pay, before any surrender charge
@@ -1035,7 +1091,7 @@ components:
         type:
           type: string
           enum: [CONTRIBUTION, TOP_UP, TRANSFER_IN, ALLOCATION_CHARGE, POLICY_FEE, INTEREST, WITHDRAWAL,
-                 SURRENDER, MATURITY, DEATH_CLAIM, FREE_LOOK_REFUND, ADJUSTMENT, REVERSAL, VESTING]
+                 SURRENDER, MATURITY, DEATH_CLAIM, FREE_LOOK_REFUND, ADJUSTMENT, REVERSAL, VESTING, OPENING_BALANCE]
         amount:
           description: Signed -- a charge or a payment out is negative.
           $ref: 'openapi-common.yaml#/components/schemas/Money'
@@ -1115,6 +1171,14 @@ components:
         method: { type: string, enum: [MOBILE_MONEY, CASH, BANK_DEPOSIT, CHEQUE, LIPA_NUMBER, TANQR] }
         reference: { type: [string, "null"] }
         receivedOn: { type: [string, "null"], format: date }
+    BringAcrossRequest:
+      type: object
+      required: [amount, oldReference]
+      properties:
+        amount: { type: string, pattern: '^\d+(\.\d{1,2})?$' }
+        oldReference: { type: string, maxLength: 100, description: "The old system's record, such as its policy number" }
+        depositStartDate: { type: [string, "null"], format: date, description: "A fixed deposit's start day in the old system" }
+        depositRatePercent: { type: [string, "null"], pattern: '^\d{1,2}(\.\d{1,4})?$', description: "A fixed deposit's rate for its term" }
     TransferInRequest:
       type: object
       required: [amount, sourceScheme]

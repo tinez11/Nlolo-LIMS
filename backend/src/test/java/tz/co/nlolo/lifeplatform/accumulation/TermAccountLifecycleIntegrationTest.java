@@ -269,7 +269,10 @@ class TermAccountLifecycleIntegrationTest {
 
     @Test
     void aMissedContributionDoesNotLapseIt() {
-        var issued = fixtures.issueTermAccount(TENANT, FIVE, 24, LocalDate.now().minusMonths(4));
+        LocalDate commenced = LocalDate.now().minusMonths(4);
+        var issued = fixtures.issueTermAccount(TENANT, FIVE, 24, commenced);
+        // Paid into once: an account with nothing in it lapses on arrears like any policy (2026-12-19).
+        fixtures.collectDeposit(TENANT, issued.policyNumber(), UUID.randomUUID(), CONTRIBUTION, commenced, "+255700000777");
         fixtures.publish(TENANT, "billing.PolicyLapseRecommended", Map.of("policyNumber", issued.policyNumber()));
         assertThat(asTenant(() -> policyApi.getPolicy(issued.policyNumber())).status()).isEqualTo(PolicyStatus.ACTIVE);
     }

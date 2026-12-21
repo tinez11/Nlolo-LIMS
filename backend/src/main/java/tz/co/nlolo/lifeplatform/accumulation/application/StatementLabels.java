@@ -11,6 +11,7 @@ final class StatementLabels {
             case CONTRIBUTION -> "Premiums";
             case TOP_UP -> "Savings deposits";
             case TRANSFER_IN -> "Transfers in";
+            case OPENING_BALANCE -> "Balance brought across";
             case ALLOCATION_CHARGE -> "Allocation charges";
             case POLICY_FEE -> "Policy fees";
             case INTEREST -> "Interest";

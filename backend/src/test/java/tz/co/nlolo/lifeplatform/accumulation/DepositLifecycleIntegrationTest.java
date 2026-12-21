@@ -430,4 +430,77 @@ class DepositLifecycleIntegrationTest {
         assertThatThrownBy(() -> asTenant(() -> api.recordMaturityInstruction(policy, MaturityAction.REINVEST, 9, (String) null, "s", key())))
             .hasMessageContaining("offers terms of [3, 6, 12] months");
     }
+
+    // ---- Brought across at migration (2026-12-21, savings review answer 2) --------------------------------------------
+
+    @Test
+    void aMigratedDepositKeepsItsOriginalStartRateAndInterestSoFar() {
+        LocalDate started = LocalDate.now().minusMonths(4);
+        var issued = fixtures.issueDeposit(TENANT, MILLION, 12, LocalDate.now(),
+            tz.co.nlolo.lifeplatform.policy.api.IssuanceBasis.MIGRATION);
+        String policy = issued.policyNumber();
+
+        // 6.5% is not on the grid (5% for this band and term): the old contract's rate is what the customer was promised.
+        asTenant(() -> api.bringBalanceAcross(policy, MILLION, "OLD-FD-9", started, new BigDecimal("6.5"), "migration-clerk"));
+
+        DepositPeriodView term = deposit(policy).periods().get(0);
+        assertThat(term.startDate()).isEqualTo(started);
+        assertThat(term.maturityDate()).isEqualTo(started.plusMonths(12));
+        assertThat(term.ratePercent()).isEqualByComparingTo("6.5");
+        assertThat(term.principal()).isEqualByComparingTo(MILLION);
+        // Paid at maturity to the policyholder's own number, not left waiting for a payee.
+        assertThat(deposit(policy).defaultPayeeRef()).startsWith("+25571600");
+        assertThat(deposit(policy).interestSoFar())
+            .isEqualByComparingTo(DepositInterest.accrued(MILLION, new BigDecimal("6.5"), started, started.plusMonths(12),
+                LocalDate.now()));
+        assertThat(deposit(policy).interestSoFar()).isPositive();
+        var view = asTenant(() -> policyApi.getPolicy(policy));
+        assertThat(view.commencementDate()).isEqualTo(started);
+        assertThat(view.maturityDate()).isEqualTo(started.plusMonths(12));
+        // One opening entry, posted today, no charge.
+        assertThat(entriesOf(policy)).extracting(LedgerEntryView::type).containsExactly(EntryType.OPENING_BALANCE);
+        assertThat(entriesOf(policy).get(0).effectiveDate()).isEqualTo(LocalDate.now());
+    }
+
+    @Test
+    void aMigratedDepositsUnpaidOpeningPremiumIsWaivedWhenItsMoneyComesAcross() {
+        var issued = fixtures.issueDeposit(TENANT, MILLION, 6, LocalDate.now(),
+            tz.co.nlolo.lifeplatform.policy.api.IssuanceBasis.MIGRATION);
+        String policy = issued.policyNumber();
+        assertThat(asTenant(() -> billingApi.listInvoices(policy, null)))
+            .extracting(i -> i.status().name()).doesNotContain("WAIVED").isNotEmpty();
+
+        asTenant(() -> api.bringBalanceAcross(policy, MILLION, "OLD-FD-10", LocalDate.now().minusMonths(1),
+            new BigDecimal("4"), "migration-clerk"));
+
+        assertThat(asTenant(() -> billingApi.listInvoices(policy, null)))
+            .allSatisfy(i -> assertThat(i.status().name()).isEqualTo("WAIVED"));
+    }
+
+    @Test
+    void aMigratedDepositNeedsItsStartAndRateAndMustNotHaveMatured() {
+        var issued = fixtures.issueDeposit(TENANT, MILLION, 3, LocalDate.now(),
+            tz.co.nlolo.lifeplatform.policy.api.IssuanceBasis.MIGRATION);
+        String policy = issued.policyNumber();
+        assertThatThrownBy(() -> asTenant(() -> api.bringBalanceAcross(policy, MILLION, "OLD-FD-11", null,
+            new BigDecimal("3"), "c"))).hasMessageContaining("the day it started");
+        assertThatThrownBy(() -> asTenant(() -> api.bringBalanceAcross(policy, MILLION, "OLD-FD-11",
+            LocalDate.now().minusMonths(1), null, "c"))).hasMessageContaining("rate for the term");
+        assertThatThrownBy(() -> asTenant(() -> api.bringBalanceAcross(policy, MILLION, "OLD-FD-11",
+            LocalDate.now().minusMonths(4), new BigDecimal("3"), "c"))).hasMessageContaining("matured on");
+        assertThatThrownBy(() -> asTenant(() -> api.bringBalanceAcross(policy, MILLION, "OLD-FD-11",
+            LocalDate.now().plusDays(1), new BigDecimal("3"), "c"))).hasMessageContaining("after today");
+        // Nothing posted by any refusal.
+        assertThat(entriesOf(policy)).isEmpty();
+        assertThat(deposit(policy).periods()).isEmpty();
+    }
+
+    @Test
+    void aDepositPaidAsNewMoneyHasNothingToBringAcross() {
+        var issued = fixtures.issueDeposit(TENANT, MILLION, 6, LocalDate.now(),
+            tz.co.nlolo.lifeplatform.policy.api.IssuanceBasis.MIGRATION);
+        fixtures.collectDeposit(TENANT, issued.policyNumber(), UUID.randomUUID(), MILLION, LocalDate.now(), null);
+        assertThatThrownBy(() -> asTenant(() -> api.bringBalanceAcross(issued.policyNumber(), MILLION, "OLD-FD-12",
+            LocalDate.now().minusMonths(1), new BigDecimal("4"), "c"))).hasMessageContaining("already has its term");
+    }
 }

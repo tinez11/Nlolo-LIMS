@@ -53,6 +53,9 @@ describe('receipt form', () => {
     expect(paths(mobile)).toEqual(['payerRef']);
     expect(receiptFormSchema.safeParse({ ...mobile, payerRef: '+255700000002' }).success).toBe(true);
     expect(paths({ ...mobile, paysFor: 'SAVINGS', payerRef: '+255700000002' })).toEqual(['amount']);
+    // The request goes to that wallet, so it must be a phone number (2026-12-19: "200" was taken).
+    expect(paths({ ...mobile, payerRef: '200' })).toEqual(['payerRef']);
+    expect(receiptFormSchema.safeParse({ ...mobile, payerRef: '0712 345 678' }).success).toBe(true);
   });
 
   it('money received still needs its reference and day, savings included', () => {

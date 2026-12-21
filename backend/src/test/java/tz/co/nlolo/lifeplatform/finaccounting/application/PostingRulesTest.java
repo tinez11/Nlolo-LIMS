@@ -1,6 +1,7 @@
 package tz.co.nlolo.lifeplatform.finaccounting.application;
 
 import org.junit.jupiter.api.Test;
+import tz.co.nlolo.lifeplatform.finaccounting.api.PostingDirection;
 import tz.co.nlolo.lifeplatform.finaccounting.domain.ChartOfAccountBlueprint;
 import tz.co.nlolo.lifeplatform.finaccounting.domain.PostingRuleParser;
 import tz.co.nlolo.lifeplatform.finaccounting.domain.PostingRuleSet;
@@ -14,6 +15,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * The posting rules file (IFRS 17 I3a): the real one validates, every way a rule could post wrongly is refused at load
@@ -207,6 +209,22 @@ class PostingRulesTest {
         PostingRuleSet set = PostingRules.load();
         assertThat(set.select("accumulation.PostingRecorded", "GMM", Map.of("flow", "INTEREST"), TODAY)).isEmpty();
         assertThat(set.select("accumulation.PostingRecorded", "GMM", Map.of("flow", "IN"), TODAY)).isEmpty();
+    }
+
+    /**
+     * Savings brought across at migration (2026-12-21): against the migration suspense 9190, never as cash received --
+     * the old system held that money, and finance clears 9190 against its closing balances. A SYSTEM journal, because
+     * 9190 is MAN.
+     */
+    @Test
+    void aBalanceBroughtAcrossPostsAgainstTheMigrationSuspenseNotCash() {
+        PostingRuleSet set = PostingRules.load();
+        PostingRuleSet.Rule rule = set.select("accumulation.PostingRecorded", "IFRS9", Map.of("flow", "MIGRATED"), TODAY)
+            .orElseThrow();
+        assertThat(rule.id()).isEqualTo("G-05-MIGRATED");
+        assertThat(rule.system()).isTrue();
+        assertThat(rule.lines()).extracting(PostingRuleSet.Line::side, PostingRuleSet.Line::account)
+            .containsExactly(tuple(PostingDirection.DR, "9190"), tuple(PostingDirection.CR, "2320"));
     }
 
     @Test

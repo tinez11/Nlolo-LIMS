@@ -1,5 +1,6 @@
 package tz.co.nlolo.lifeplatform.policyloan.infrastructure;
 
+import tz.co.nlolo.lifeplatform.party.api.PhoneNumbers;
 import tz.co.nlolo.lifeplatform.policy.api.AgentBook;
 import tz.co.nlolo.lifeplatform.policy.api.PolicyApi;
 import tz.co.nlolo.lifeplatform.policy.api.PolicyView;
@@ -181,7 +182,8 @@ public class PolicyLoanController {
         LoanView existing = policyLoanApi.getLoan(loanId);
         enforceCustomerOwnPolicyOnly(existing.policyNumber(), jwt, authentication);
         AgentBook.require(policyApi, existing.policyNumber(), jwt, authentication);
-        policyLoanApi.requestRepayment(loanId, request.payerRef().trim(), new BigDecimal(request.amount().amount()),
+        // Asked of a phone, it must be one (2026-12-19 savings review).
+        policyLoanApi.requestRepayment(loanId, PhoneNumbers.normalise(request.payerRef()), new BigDecimal(request.amount().amount()),
             request.amount().currencyCode(), idempotencyKey);
         return ResponseEntity.status(HttpStatus.ACCEPTED).build();
     }

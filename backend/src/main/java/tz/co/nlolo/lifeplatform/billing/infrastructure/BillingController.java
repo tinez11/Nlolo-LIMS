@@ -1,5 +1,6 @@
 package tz.co.nlolo.lifeplatform.billing.infrastructure;
 
+import tz.co.nlolo.lifeplatform.party.api.PhoneNumbers;
 import tz.co.nlolo.lifeplatform.policy.api.AgentBook;
 import tz.co.nlolo.lifeplatform.billing.api.BillingApi;
 import tz.co.nlolo.lifeplatform.billing.api.InvoiceStatus;
@@ -238,7 +239,8 @@ public class BillingController {
         enforceCustomerOwnPolicyOnly(policyApi.getPolicy(invoice.policyNumber()), jwt, authentication);
         // An agent asks only their own customers to pay (2026-10-27).
         AgentBook.require(policyApi, invoice.policyNumber(), jwt, authentication);
-        billingApi.requestPaymentForInvoice(invoiceId, request.payerRef(), idempotencyKey,
+        // Asked of a phone, it must be one (2026-12-19 savings review).
+        billingApi.requestPaymentForInvoice(invoiceId, PhoneNumbers.normalise(request.payerRef()), idempotencyKey,
             CollectionActionController.by(jwt));
         return ResponseEntity.accepted().build();
     }

@@ -77,6 +77,23 @@ describe('policyActions', () => {
       .toEqual(expect.arrayContaining(['Deposit', 'Change beneficiaries', 'Withdraw', 'Loan']));
   });
 
+  /** 2026-12-19 savings review: Deposit and Withdraw led nowhere on a running fixed deposit. */
+  it('takes the one payment of a fixed deposit while proposed, then offers no deposit or withdrawal', () => {
+    grantAccess('collections.manage', 'accounts.transact');
+    const tabs = ['account'];
+    expect(labels(policyActions({ policyNumber: 'D-1', status: 'PROPOSED', portfolioCode: 'DEP' }, tabs, false)))
+      .toContain('Deposit');
+    expect(labels(policyActions({ policyNumber: 'D-1', status: 'ACTIVE', portfolioCode: 'DEP' }, tabs, false)))
+      .toEqual([]);
+    expect(labels(policyActions({ policyNumber: 'S-1', status: 'ACTIVE', portfolioCode: 'SAV' }, tabs, false)))
+      .toEqual(['Deposit', 'Withdraw']);
+    // A paid single-premium account owes no premium: Deposit opens on savings. A monthly one still opens on premium.
+    const to = (premiumFrequency: string) => policyActions(
+      { policyNumber: 'S-1', status: 'ACTIVE', portfolioCode: 'SAV', premiumFrequency }, tabs, false)[0]?.to;
+    expect(to('SINGLE')).toBe('/staff/receipts/new?for=SAVINGS&policy=S-1&from=policy');
+    expect(to('MONTHLY')).toBe('/staff/receipts/new?policy=S-1&from=policy');
+  });
+
   it('offers a tab only where the policy has it', () => {
     grantAccess('accounts.transact', 'loans.manage', 'policies.service');
     expect(labels(policyActions({ policyNumber: 'POL-1' }, ['overview'], false))).toEqual(['Deposit']);
