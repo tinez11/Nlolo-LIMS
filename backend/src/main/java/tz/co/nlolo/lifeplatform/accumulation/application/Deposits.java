@@ -55,6 +55,14 @@ public class Deposits {
         this.loanNetting = loanNetting;
     }
 
+    /** A migrated deposit is paid at maturity to the policyholder's number (2026-12-21): no payment brought one. */
+    private tz.co.nlolo.lifeplatform.party.api.PartyApi partyApi;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setPartyApi(tz.co.nlolo.lifeplatform.party.api.PartyApi partyApi) {
+        this.partyApi = partyApi;
+    }
+
     public Deposits(AccountRepository accounts, DepositPeriodRepository periods, MaturityInstructionRepository instructions,
                     PostingRepository postings, LedgerEntryRepository entries, LedgerService ledger, PolicyApi policyApi,
                     ProductApi productApi, ApplicationEventPublisher events) {
@@ -168,8 +176,12 @@ public class Deposits {
             EntryType.OPENING_BALANCE, principal, today, reason + "; deposit for " + term + " months at "
                 + ratePercent.stripTrailingZeros().toPlainString() + "% for the term, started " + start)), broughtBy, null);
         LocalDate restated = policyApi.restateDepositTerm(policyNumber, start, term);
+        // No payment brought a number to pay back to: the policyholder's own, so maturity pays them rather than waiting
+        // for finance to name a payee (the review's catch).
+        UUID holder = account.getPolicyholderPartyId();
+        String payee = holder == null ? null : partyApi.phoneNumbers(List.of(holder)).get(holder);
         periods.save(new DepositPeriod(TenantContext.get(), policyNumber, 1, principal, term, ratePercent,
-            account.getProductVersionId(), start, restated, null));
+            account.getProductVersionId(), start, restated, blankToNull(payee)));
     }
 
     /** Unposted interest on the running term up to {@code day}; zero when no term runs (§R6). */

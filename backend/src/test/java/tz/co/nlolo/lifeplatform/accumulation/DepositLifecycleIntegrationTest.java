@@ -448,6 +448,8 @@ class DepositLifecycleIntegrationTest {
         assertThat(term.maturityDate()).isEqualTo(started.plusMonths(12));
         assertThat(term.ratePercent()).isEqualByComparingTo("6.5");
         assertThat(term.principal()).isEqualByComparingTo(MILLION);
+        // Paid at maturity to the policyholder's own number, not left waiting for a payee.
+        assertThat(deposit(policy).defaultPayeeRef()).startsWith("+25571600");
         assertThat(deposit(policy).interestSoFar())
             .isEqualByComparingTo(DepositInterest.accrued(MILLION, new BigDecimal("6.5"), started, started.plusMonths(12),
                 LocalDate.now()));

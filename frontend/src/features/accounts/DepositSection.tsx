@@ -81,9 +81,12 @@ export function DepositSection({ deposit, isFinance, migrated = false }: {
     return (
       <EmptyState
         title="Waiting for the deposit"
-        description={migrated
-          ? 'This deposit came from the old system. Bring it across below, with the day it started there and its rate.'
-          : 'Term, rate and interest start the day the deposit is received. Take it with Deposit, at the top of this policy.'}
+        description={!migrated
+          ? 'Term, rate and interest start the day the deposit is received. Take it with Deposit, at the top of this policy.'
+          // Only someone who issues policies is offered the button (the review's catch): anyone else is told who does it.
+          : can('policies.issue')
+            ? 'This deposit came from the old system. Bring it across below, with the day it started there and its rate.'
+            : 'This deposit came from the old system. Whoever issues policies brings it across, with the day it started there and its rate.'}
       />
     );
   }
