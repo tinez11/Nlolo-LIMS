@@ -5,6 +5,7 @@ import {
   approveRate,
   approveWithdrawal,
   rejectWithdrawal,
+  bringBalanceAcross,
   closeNeverFunded,
   generateStatement,
   getAccount,
@@ -28,6 +29,7 @@ import {
   requestWithdrawal,
   withdrawRate,
   type AdjustmentBody,
+  type BringAcrossBody,
   type RateDeclarationBody,
   type WithdrawalBody,
 } from '@/api/accumulation';
@@ -95,6 +97,8 @@ interface AccumulationState {
   rejectWithdrawal: (policyNumber: string, withdrawalId: string, reason: string) => Promise<void>;
   /** Closes a plan never paid into, lapsing its policy; the error, if any, is on acting[`close.${policyNumber}`]. */
   closeNeverFunded: (policyNumber: string) => Promise<void>;
+  /** Savings brought across at migration; the error is on acting[`bring.${policyNumber}`]. */
+  bringBalanceAcross: (policyNumber: string, body: BringAcrossBody) => Promise<void>;
   /** Resolves with the top-up as it stands once reread, or undefined when it failed. */
   proposeAdjustment: (policyNumber: string, body: AdjustmentBody, attempt: MutationAttempt) => Promise<void>;
   decideAdjustment: (policyNumber: string, adjustmentId: string, approve: boolean, attempt: MutationAttempt) => Promise<void>;
@@ -211,6 +215,13 @@ export const useAccumulationStore = create<AccumulationState>((set, getState) =>
       act(`close.${policyNumber}`, async () => {
         await closeNeverFunded(policyNumber);
         await rereadAccount(policyNumber);
+      }).then(() => undefined),
+
+    bringBalanceAcross: (policyNumber, body) =>
+      act(`bring.${policyNumber}`, async () => {
+        await bringBalanceAcross(policyNumber, body);
+        // A deposit opens its term here, so its section is read again with the account.
+        await Promise.all([rereadAccount(policyNumber), getState().loadDeposit(policyNumber)]);
       }).then(() => undefined),
 
     rejectWithdrawal: (policyNumber, withdrawalId, reason) =>

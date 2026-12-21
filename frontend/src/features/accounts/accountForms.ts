@@ -36,3 +36,30 @@ export const adjustmentSchema = z.object({
   reason: z.string().trim().min(1, 'An adjustment needs a reason').max(500),
 });
 export type AdjustmentValues = z.infer<typeof adjustmentSchema>;
+
+const RATE = /^\d{1,2}(\.\d{1,4})?$/;
+
+/**
+ * Savings brought across from the old system at migration (2026-12-21): the balance there on migration day and the old
+ * record it comes from. A fixed deposit also needs the day it started there and the rate agreed for its term; the
+ * server checks the rest (not after today, not already matured).
+ */
+export function bringAcrossSchema(deposit: boolean) {
+  return z
+    .object({
+      amount: positiveAmount,
+      oldReference: z.string().trim().min(1, 'Name the old record, such as the old policy number').max(100),
+      depositStartDate: z.string(),
+      depositRatePercent: z.string().trim(),
+    })
+    .superRefine((v, ctx) => {
+      if (!deposit) return;
+      if (v.depositStartDate === '') {
+        ctx.addIssue({ code: 'custom', path: ['depositStartDate'], message: 'The day the deposit started in the old system' });
+      }
+      if (!RATE.test(v.depositRatePercent) || Number(v.depositRatePercent) <= 0) {
+        ctx.addIssue({ code: 'custom', path: ['depositRatePercent'], message: 'A rate above 0, for example 6.5' });
+      }
+    });
+}
+export type BringAcrossValues = z.infer<ReturnType<typeof bringAcrossSchema>>;

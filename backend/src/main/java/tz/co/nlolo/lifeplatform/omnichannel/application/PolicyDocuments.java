@@ -614,6 +614,7 @@ public class PolicyDocuments {
             case CONTRIBUTION -> "Premium";
             case TOP_UP -> "Top-up";
             case TRANSFER_IN -> "Transfer in";
+            case OPENING_BALANCE -> "Balance brought across";
             case ALLOCATION_CHARGE -> "Allocation charge";
             case POLICY_FEE -> "Policy fee";
             case INTEREST -> "Interest";

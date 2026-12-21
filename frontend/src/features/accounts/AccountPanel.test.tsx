@@ -379,3 +379,52 @@ describe('AccountPanel on a lapsed plan never paid into', () => {
     expect(screen.queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument();
   });
 });
+
+/** 2026-12-21 savings review answer 2: a migrated customer's savings come across once, with no fees. */
+describe('AccountPanel on a policy brought in from the old system', () => {
+  const empty = { ...account, balance: money('0.00'), totals: { ...account.totals, paidIn: money('0.00') }, entries: [] };
+  const policyIn = (issuanceBasis: string | null, status = 'ACTIVE') =>
+    usePolicyStore.setState({
+      detail: { 'POL-1': success({ policyNumber: 'POL-1', status, issuanceBasis } as unknown as PolicyView) },
+    });
+
+  it('brings the balance across, confirmed before anything posts', async () => {
+    grantAccess('accounts.view', 'policies.issue');
+    policyIn('MIGRATION');
+    const bringBalanceAcross = vi.fn(async () => {});
+    useAccumulationStore.setState({ account: { 'POL-1': success(empty) }, bringBalanceAcross });
+    const user = userEvent.setup();
+    render(<AccountPanel policyNumber="POL-1" />);
+    await user.click(screen.getByRole('button', { name: 'Bring savings across' }));
+    // A savings plan takes no start day or rate: those are a fixed deposit's.
+    expect(screen.queryByLabelText(/Started on/)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Balance/), '125000');
+    await user.type(screen.getByLabelText(/Old record/), 'OLD-77');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(bringBalanceAcross).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /^Bring TZS 125,000\.00 across$/ }));
+    expect(bringBalanceAcross).toHaveBeenCalledWith('POL-1', { amount: '125000', oldReference: 'OLD-77' });
+  });
+
+  it('is not offered once the savings have come across', () => {
+    grantAccess('accounts.view', 'policies.issue');
+    policyIn('MIGRATION');
+    const brought = { ...account, entries: [{ ...account.entries[0], type: 'OPENING_BALANCE' }] };
+    useAccumulationStore.setState({ account: { 'POL-1': success(brought as typeof account) } });
+    render(<AccountPanel policyNumber="POL-1" />);
+    expect(screen.queryByRole('button', { name: 'Bring savings across' })).not.toBeInTheDocument();
+  });
+
+  it('is not offered on a policy sold here, nor to someone who cannot issue policies', () => {
+    grantAccess('accounts.view', 'policies.issue');
+    policyIn(null);
+    useAccumulationStore.setState({ account: { 'POL-1': success(empty) } });
+    const { unmount } = render(<AccountPanel policyNumber="POL-1" />);
+    expect(screen.queryByRole('button', { name: 'Bring savings across' })).not.toBeInTheDocument();
+    unmount();
+    grantAccess('accounts.view');
+    policyIn('MIGRATION');
+    render(<AccountPanel policyNumber="POL-1" />);
+    expect(screen.queryByRole('button', { name: 'Bring savings across' })).not.toBeInTheDocument();
+  });
+});

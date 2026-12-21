@@ -93,6 +93,7 @@ class AccountPolicyLifecycleIntegrationTest {
             "db-migrations/accumulation/V6__withdrawal_payout_route.sql",
             "db-migrations/accumulation/V9__withdrawal_rejection.sql", "db-migrations/accumulation/V10__acted_alone.sql",
             "db-migrations/accumulation/V7__top_up_methods.sql",
+            "db-migrations/accumulation/V11__opening_balance_entry.sql",
             "db-migrations/benefitpayout/V1__create_benefitpayout_schema.sql",
             "db-migrations/benefitpayout/V2__annuity_streams.sql",
             "db-migrations/benefitpayout/V3__withholding.sql",
@@ -242,5 +243,64 @@ class AccountPolicyLifecycleIntegrationTest {
             .isInstanceOf(InvalidPolicyStateException.class)
             .hasMessage("Policy " + issued.policyNumber() + " is valued by its account; it can be made paid-up only "
                 + "while ACTIVE or REINSTATED. An exhausted account comes back by reinstatement.");
+    }
+
+    // ---- Savings brought across at migration (2026-12-21, savings review answer 2) ----------------------------------
+
+    @Test
+    void aMigratedPlansSavingsComeAcrossOnceWithNoFees() {
+        // SAVINGS charges 5% on every premium (the 47,500 above): none of it on money the old system already held.
+        var issued = fixtures.issueMigratedSavingsPlan(TENANT, AccumulationTestFixtures.SAVINGS, LocalDate.now().minusYears(2));
+        AccountView account = asTenant(() -> api.bringBalanceAcross(issued.policyNumber(), new BigDecimal("1234567.89"),
+            "OLD-77", null, null, "migration-clerk"));
+
+        assertThat(account.balance()).isEqualByComparingTo("1234567.89");
+        var entries = asTenant(() -> api.entries(issued.policyNumber()));
+        assertThat(entries).extracting(LedgerEntryView::type).containsExactly(EntryType.OPENING_BALANCE);
+        assertThat(entries.get(0).reason()).isEqualTo("Brought across from the old system, OLD-77");
+        assertThat(entries.get(0).effectiveDate()).isEqualTo(LocalDate.now(java.time.ZoneId.of("Africa/Dar_es_Salaam")));
+        assertThat(asTenant(() -> policyApi.getCashValue(issued.policyNumber())).cashValueAmount())
+            .isEqualByComparingTo("1234567.89");
+
+        assertThatThrownBy(() -> asTenant(() -> api.bringBalanceAcross(issued.policyNumber(), new BigDecimal("10.00"),
+            "OLD-77", null, null, "migration-clerk")))
+            .isInstanceOf(AccumulationStateException.class).hasMessageContaining("already been brought across");
+    }
+
+    @Test
+    void savingsComeAcrossEvenAfterTheFirstNewPremium() {
+        var issued = fixtures.issueMigratedSavingsPlan(TENANT, AccumulationTestFixtures.SAVINGS, LocalDate.now().minusYears(2));
+        fixtures.collectPremium(TENANT, issued.policyNumber(), UUID.randomUUID(), new BigDecimal("50000.00"), LocalDate.now());
+        BigDecimal afterPremium = asTenant(() -> api.findAccount(issued.policyNumber())).orElseThrow().balance();
+        AccountView account = asTenant(() -> api.bringBalanceAcross(issued.policyNumber(), new BigDecimal("100000.00"),
+            "OLD-78", null, null, "migration-clerk"));
+        // Every shilling of it: the premium paid its charge, the brought-across balance pays none.
+        assertThat(account.balance()).isEqualByComparingTo(afterPremium.add(new BigDecimal("100000.00")));
+    }
+
+    @Test
+    void onlyAMigratedPolicyHasSavingsToBringAcross() {
+        var issued = fixtures.issueSavingsPlan(TENANT, AccumulationTestFixtures.SAVINGS, LocalDate.now().minusMonths(4));
+        assertThatThrownBy(() -> asTenant(() -> api.bringBalanceAcross(issued.policyNumber(), new BigDecimal("100.00"),
+            "OLD-79", null, null, "migration-clerk")))
+            .isInstanceOf(AccumulationStateException.class).hasMessageContaining("not issued as a migration");
+        assertThat(asTenant(() -> api.entries(issued.policyNumber()))).isEmpty();
+    }
+
+    @Test
+    void aSavingsPlanTakesNoDepositStartOrRate() {
+        var issued = fixtures.issueMigratedSavingsPlan(TENANT, AccumulationTestFixtures.SAVINGS, LocalDate.now().minusYears(1));
+        assertThatThrownBy(() -> asTenant(() -> api.bringBalanceAcross(issued.policyNumber(), new BigDecimal("100.00"),
+            "OLD-80", LocalDate.now().minusMonths(3), new BigDecimal("5"), "migration-clerk")))
+            .isInstanceOf(AccumulationStateException.class).hasMessageContaining("fixed deposit's");
+    }
+
+    @Test
+    void aLapsedMigratedPlansSavingsDoNotComeAcross() {
+        var issued = fixtures.issueMigratedSavingsPlan(TENANT, AccumulationTestFixtures.SAVINGS, LocalDate.now().minusYears(1));
+        asTenant(() -> api.closeNeverFunded(issued.policyNumber(), "staff-one"));
+        assertThatThrownBy(() -> asTenant(() -> api.bringBalanceAcross(issued.policyNumber(), new BigDecimal("100.00"),
+            "OLD-81", null, null, "migration-clerk")))
+            .isInstanceOf(AccumulationStateException.class);
     }
 }

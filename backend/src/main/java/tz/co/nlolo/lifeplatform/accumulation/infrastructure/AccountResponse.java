@@ -23,14 +23,15 @@ public record AccountResponse(String policyNumber, String status, MoneyResponse 
      * failed withdrawal put back is not money in. Adjustments are in none of the four -- they are
      * corrections, and the ledger shows each one.
      *
-     * @param paidIn premiums, top-ups and transfers in
+     * @param paidIn premiums, top-ups, transfers in and a balance brought across at migration
      * @param paidOut withdrawals, surrenders, maturities, death claims, free-look refunds and vesting; positive
      * @param interest interest credited
      * @param charges allocation charges and policy fees; positive
      */
     public record Totals(MoneyResponse paidIn, MoneyResponse paidOut, MoneyResponse interest, MoneyResponse charges) {}
 
-    private static final Set<EntryType> IN = EnumSet.of(EntryType.CONTRIBUTION, EntryType.TOP_UP, EntryType.TRANSFER_IN);
+    private static final Set<EntryType> IN = EnumSet.of(EntryType.CONTRIBUTION, EntryType.TOP_UP, EntryType.TRANSFER_IN,
+        EntryType.OPENING_BALANCE);
     private static final Set<EntryType> OUT = EnumSet.of(EntryType.WITHDRAWAL, EntryType.SURRENDER, EntryType.MATURITY,
         EntryType.DEATH_CLAIM, EntryType.FREE_LOOK_REFUND, EntryType.VESTING);
     private static final Set<EntryType> CHARGES = EnumSet.of(EntryType.ALLOCATION_CHARGE, EntryType.POLICY_FEE);

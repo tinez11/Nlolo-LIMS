@@ -11,6 +11,7 @@ POST	/policies/{policyNumber}/account/top-ups/received	money	Recorded money alre
 POST	/policies/{policyNumber}/account/top-ups	money	Requested a top-up
 POST	/policies/{policyNumber}/account/transfers-in	money	Recorded money received from another scheme
 POST	/policies/{policyNumber}/account/close-never-funded	policies	Closed a plan never paid into (policy lapsed)
+POST	/policies/{policyNumber}/account/bring-across	money	Brought a migrated customer's savings across from the old system
 POST	/policies/{policyNumber}/account/adjustments	money	Proposed a correction
 POST	/account-adjustments/{adjustmentId}/approve	money	Approved an adjustment
 POST	/account-adjustments/{adjustmentId}/reject	money	Rejected an adjustment

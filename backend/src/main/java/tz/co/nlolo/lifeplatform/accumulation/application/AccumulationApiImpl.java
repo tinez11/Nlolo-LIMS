@@ -1605,7 +1605,7 @@ public class AccumulationApiImpl implements AccumulationApi {
         if ("PROPOSED".equals(status)) {
             throw new AccumulationStateException("This plan is still an offer; one never paid for ends as not taken up");
         }
-        if (!Set.of("ACTIVE", "REINSTATED", "PAID_UP", "SUSPENDED").contains(status)) {
+        if (!IN_FORCE.contains(status)) {
             throw new AccumulationStateException("Only a plan in force can be closed this way; this one is "
                 + status.toLowerCase().replace('_', ' '));
         }
@@ -1622,6 +1622,69 @@ public class AccumulationApiImpl implements AccumulationApi {
 
     /** The reason an account closed, and its policy lapsed, when nothing was ever paid into it. */
     static final String NEVER_FUNDED = "NEVER_FUNDED";
+
+    /** A policy in force: what may be closed as never paid into, and what may have its savings brought across. */
+    private static final Set<String> IN_FORCE = Set.of("ACTIVE", "REINSTATED", "PAID_UP", "SUSPENDED");
+
+    /** The one posting a migrated balance is, per account: its source reference makes it post at most once. */
+    static LedgerService.Source migrationSource(String policyNumber) {
+        return new LedgerService.Source("migration", "migration:" + policyNumber);
+    }
+
+    @Override
+    @Transactional
+    public AccountView bringBalanceAcross(String policyNumber, BigDecimal amount, String oldReference,
+                                          LocalDate depositStart, BigDecimal depositRatePercent, String broughtBy) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new AccumulationStateException("The balance brought across must be more than zero");
+        }
+        if (amount.stripTrailingZeros().scale() > 2) {
+            throw new AccumulationStateException("The balance brought across has at most two decimal places");
+        }
+        if (oldReference == null || oldReference.isBlank()) {
+            throw new AccumulationStateException("Name the old system's record the balance comes from, such as the old"
+                + " policy number");
+        }
+        Account account = accounts.lockForPosting(policyNumber)
+            .orElseThrow(() -> new AccountNotFoundException(policyNumber));
+        account.requireOpen();
+        PolicyView policy = policyApi.getPolicy(policyNumber);
+        if (!"MIGRATION".equals(policy.issuanceBasis())) {
+            throw new AccumulationStateException("Only a policy brought in from the old system has savings to bring"
+                + " across; this one was not issued as a migration");
+        }
+        String status = policy.status().name();
+        if (!IN_FORCE.contains(status)) {
+            throw new AccumulationStateException("Only a policy in force can have its savings brought across; this one is "
+                + status.toLowerCase().replace('_', ' '));
+        }
+        LedgerService.Source source = migrationSource(policyNumber);
+        if (postings.existsByTenantIdAndSourceTypeAndSourceRef(TenantContext.get(), source.type(), source.ref())) {
+            throw new AccumulationStateException("This account's savings have already been brought across; it is done"
+                + " once. A wrong figure is corrected by an adjustment");
+        }
+        refuseIfMaturedTermAccount(account);
+        BigDecimal money = amount.setScale(2, RoundingMode.UNNECESSARY);
+        LocalDate today = LocalDate.now(BillingEventListener.CIVIL_ZONE);
+        String reason = "Brought across from the old system, " + oldReference.trim();
+        if (deposits.isDepositVersion(account.getProductVersionId())) {
+            deposits.bringAcross(account, money, depositStart, depositRatePercent, today, reason, broughtBy);
+        } else {
+            if (depositStart != null || depositRatePercent != null) {
+                throw new AccumulationStateException("A start day and a rate are a fixed deposit's; this account takes"
+                    + " the balance alone");
+            }
+            // No charges: the old system took its own, and this money is not a new deposit (the user's answer).
+            ledger.post(policyNumber, source,
+                List.of(LedgerService.Line.of(EntryType.OPENING_BALANCE, money, today, reason)), broughtBy, null);
+        }
+        events.publishEvent(DomainEventEnvelope.of("accumulation.BalanceBroughtAcross", TenantContext.get(), Map.of(
+            "policyNumber", policyNumber,
+            "amount", Map.of("amount", money.toPlainString(), "currencyCode", account.getCurrency()),
+            "broughtBy", broughtBy)));
+        log.info("Brought {} across from the old system onto account {} (by {})", money, policyNumber, broughtBy);
+        return Views.of(accounts.findById(policyNumber).orElseThrow());
+    }
 
     @Override
     @Transactional(readOnly = true)

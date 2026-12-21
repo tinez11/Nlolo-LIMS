@@ -142,6 +142,16 @@ public class AccumulationTestFixtures {
     }
 
     public Issued issue(UUID tenant, AccumulationPlan plan, LocalDate commencement, int termMonths) {
+        return issue(tenant, plan, commencement, termMonths, null);
+    }
+
+    /** A savings plan brought in from the old system (MIGRATION): in force at once, its savings still to come across. */
+    public Issued issueMigratedSavingsPlan(UUID tenant, AccumulationPlan plan, LocalDate commencement) {
+        return issue(tenant, plan, commencement, 240, tz.co.nlolo.lifeplatform.policy.api.IssuanceBasis.MIGRATION);
+    }
+
+    public Issued issue(UUID tenant, AccumulationPlan plan, LocalDate commencement, int termMonths,
+                        tz.co.nlolo.lifeplatform.policy.api.IssuanceBasis basis) {
         UUID previous = TenantContext.getOrNull();
         TenantContext.set(tenant);
         try {
@@ -170,7 +180,7 @@ public class AccumulationTestFixtures {
             UUID versionId = productApi.getActiveSnapshot(product.productId(), LocalDate.now()).productVersionId();
             PolicyApi.IssueRequest request = new PolicyApi.IssueRequest(applicant.partyId(), product.productId(),
                 versionId, new BigDecimal("1000000.00"), "TZS", new BigDecimal("50000.00"), "TZS", "MONTHLY", null,
-                List.of(), "savings test", commencement, termMonths, null, null, null);
+                List.of(), "savings test", commencement, termMonths, null, null, basis);
             String policyNumber = policyApi.issuePolicy(UUID.randomUUID(), request, "test-staff").policyNumber();
             policyApi.activateOnFirstPremium(policyNumber);
             return new Issued(policyNumber, product.productId(), versionId);
@@ -201,6 +211,12 @@ public class AccumulationTestFixtures {
 
     /** A fixed-term deposit product on the user's grid, and an in-force deposit on it (not yet paid). */
     public Issued issueDeposit(UUID tenant, BigDecimal amount, int termMonths, LocalDate commencement) {
+        return issueDeposit(tenant, amount, termMonths, commencement, null);
+    }
+
+    /** basis MIGRATION: a deposit brought in from the old system, in force at once, its money still to come across. */
+    public Issued issueDeposit(UUID tenant, BigDecimal amount, int termMonths, LocalDate commencement,
+                               tz.co.nlolo.lifeplatform.policy.api.IssuanceBasis basis) {
         UUID previous = TenantContext.getOrNull();
         TenantContext.set(tenant);
         try {
@@ -213,7 +229,7 @@ public class AccumulationTestFixtures {
             UUID versionId = publishDepositVersion(tenant, product.productId(), USER_GRID);
             PolicyApi.IssueRequest request = new PolicyApi.IssueRequest(applicant.partyId(), product.productId(),
                 versionId, amount, "TZS", amount, "TZS", "SINGLE", null,
-                List.of(), "deposit test", commencement, termMonths, null, null, null);
+                List.of(), "deposit test", commencement, termMonths, null, null, basis);
             String policyNumber = policyApi.issuePolicy(UUID.randomUUID(), request, "test-staff").policyNumber();
             policyApi.activateOnFirstPremium(policyNumber);
             return new Issued(policyNumber, product.productId(), versionId);

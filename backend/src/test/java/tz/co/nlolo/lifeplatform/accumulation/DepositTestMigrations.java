@@ -50,6 +50,7 @@ public final class DepositTestMigrations {
         "db-migrations/accumulation/V6__withdrawal_payout_route.sql",
         "db-migrations/accumulation/V9__withdrawal_rejection.sql", "db-migrations/accumulation/V10__acted_alone.sql",
         "db-migrations/accumulation/V7__top_up_methods.sql",
+        "db-migrations/accumulation/V11__opening_balance_entry.sql",
         "db-migrations/accumulation/V2__request_keys.sql",
         "db-migrations/accumulation/V3__deposit_periods.sql",
         "db-migrations/accumulation/V8__maturity_payout_route.sql",

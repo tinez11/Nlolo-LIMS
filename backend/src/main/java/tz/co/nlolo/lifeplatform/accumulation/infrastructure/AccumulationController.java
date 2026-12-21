@@ -98,6 +98,23 @@ public class AccumulationController {
     }
 
     /**
+     * Savings brought across from the old system onto a migrated policy's account, once, with no fees (2026-12-21).
+     * policies.issue, as issuing the migrated policy is: it completes the migration, and finance reconciles what it
+     * booked to the migration suspense (9190) against the old system's closing balances.
+     */
+    @PostMapping("/policies/{policyNumber}/account/bring-across")
+    @PreAuthorize("@access.can('policies.issue')")
+    public AccountResponse bringAcross(@PathVariable String policyNumber,
+                                       @Valid @RequestBody AccountRequestBodies.BringAcross body,
+                                       @AuthenticationPrincipal Jwt jwt) {
+        api.bringBalanceAcross(policyNumber, new BigDecimal(body.amount()), body.oldReference(), body.depositStartDate(),
+            body.depositRatePercent() == null || body.depositRatePercent().isBlank() ? null
+                : new BigDecimal(body.depositRatePercent()), jwt.getSubject());
+        return AccountResponse.from(api.findAccount(policyNumber).orElseThrow(() -> new AccountNotFoundException(policyNumber)),
+            api.entries(policyNumber));
+    }
+
+    /**
      * What a closing today would pay, before any surrender charge: the balance plus interest not yet
      * posted. The surrender approval shows this beside the request's own estimate (spec §5.4).
      */

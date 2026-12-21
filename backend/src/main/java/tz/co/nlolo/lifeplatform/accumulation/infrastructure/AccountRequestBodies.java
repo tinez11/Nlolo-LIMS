@@ -43,6 +43,17 @@ final class AccountRequestBodies {
                       @NotBlank @Size(max = 200) String sourceScheme,
                       @Size(max = 200) String documentRef) {}
 
+    /**
+     * Savings brought across at migration (2026-12-21). {@code oldReference}: the old system's record, such as its
+     * policy number. A fixed deposit also sends the day it started there and the rate agreed for its term; any other
+     * account leaves both out.
+     */
+    record BringAcross(@NotBlank @Pattern(regexp = AMOUNT, message = AMOUNT_MESSAGE) String amount,
+                       @NotBlank @Size(max = 100) String oldReference,
+                       java.time.LocalDate depositStartDate,
+                       @Pattern(regexp = "^\\d{1,2}(\\.\\d{1,4})?$", message = "must be a rate with at most four decimals")
+                       String depositRatePercent) {}
+
     /** Signed: a correction may take money out as well as put it in. */
     record Adjustment(@NotBlank @Pattern(regexp = SIGNED_AMOUNT, message = AMOUNT_MESSAGE) String amount,
                       @NotBlank @Size(max = 500) String reason) {}

@@ -40,8 +40,13 @@
 # that day the contract is already classified GMM (the annuity) -- so the credit queued as unmapped while G-08 moved the
 # balance including it out of 2320, leaving 2320 short by the return. Only the vesting posting (atVesting): a savings
 # account a portfolio override classified GMM must not have its returns booked while its contributions are not.
+#
+# v9 (savings brought across, 2026-12-21): G-05-MIGRATED. A migrated customer's savings balance is credited to the
+# account once (entry OPENING_BALANCE) -- money the company already held in the old system, not cash received today.
+# It is debited to 9190 Opening balance / data migration suspense, which finance clears against the old system's
+# closing balances (manual journal O-11). 9190 is MAN, so the rule is the platform's own journal (source: SYSTEM).
 
-version: 8
+version: 9
 rules:
 
   # ---- Premium: billed, collected, credited, restated, waived ------------------------------------------------------
@@ -746,6 +751,16 @@ rules:
     description: Contribution, top-up or transfer in -- into the account the money reached (1140 unless it says otherwise)
     lines:
       - {dr: "RECEIPT", amount: amount}
+      - {cr: "2320", amount: amount}
+
+  - id: G-05-MIGRATED
+    event: accumulation.PostingRecorded
+    models: [IFRS9]
+    when: {flow: MIGRATED}
+    source: SYSTEM
+    description: Savings brought across from the old system at migration -- against the migration suspense, not cash
+    lines:
+      - {dr: "9190", amount: amount}
       - {cr: "2320", amount: amount}
 
   - id: G-06

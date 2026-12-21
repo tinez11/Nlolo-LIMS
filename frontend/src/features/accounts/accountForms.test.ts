@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BLANK_ROUTE } from '@/features/payments/payoutRoute';
-import { adjustmentSchema, withdrawalSchema } from './accountForms';
+import { adjustmentSchema, bringAcrossSchema, withdrawalSchema } from './accountForms';
 
 const issues = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
   result.success ? [] : result.error!.issues.map((i) => i.message);
@@ -52,5 +52,22 @@ describe('adjustmentSchema', () => {
       'An adjustment must move the balance by something',
     );
     expect(issues(adjustmentSchema.safeParse({ amount: '1.00', reason: ' ' }))).toContain('An adjustment needs a reason');
+  });
+});
+
+describe('bringAcrossSchema', () => {
+  const base = { amount: '1000000', oldReference: 'OLD-1', depositStartDate: '', depositRatePercent: '' };
+  it('takes a savings balance alone', () => {
+    expect(bringAcrossSchema(false).safeParse(base).success).toBe(true);
+  });
+  it('needs a fixed deposit\'s start day and rate', () => {
+    const r = bringAcrossSchema(true).safeParse(base);
+    expect(r.success).toBe(false);
+    expect(r.error?.issues.map((i) => i.path[0])).toEqual(['depositStartDate', 'depositRatePercent']);
+    expect(bringAcrossSchema(true).safeParse({ ...base, depositStartDate: '2026-08-01', depositRatePercent: '6.5' }).success)
+      .toBe(true);
+  });
+  it('refuses a blank old record', () => {
+    expect(bringAcrossSchema(false).safeParse({ ...base, oldReference: '  ' }).success).toBe(false);
   });
 });

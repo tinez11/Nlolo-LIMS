@@ -1241,6 +1241,31 @@ public class BillingApiImpl implements BillingApi {
     }
 
     /**
+     * {@code accumulation.BalanceBroughtAcross} (2026-12-21): a migrated single-premium policy's opening premium was
+     * paid in the old system, so the invoice issuance raised for it is waived -- unpaid, it aged into arrears and
+     * dunned the customer for money the company already held (POL-DCB3ECBA).
+     */
+    @Transactional
+    void waiveOpeningPremiumBroughtAcross(UUID tenantId, String policyNumber, String broughtBy) {
+        if (!"SINGLE".equals(policyApi.getPolicy(policyNumber).premiumFrequency())) {
+            return; // a regular plan's premiums are new money from now on; only a single premium was paid in the old system
+        }
+        for (PremiumInvoice invoice : premiumInvoiceRepository.findByPolicyNumberAndTenantIdAndStatusIn(policyNumber,
+                tenantId, List.of("DUE", "IN_GRACE", "OVERDUE", "PARTIALLY_PAID"))) {
+            // Money taken here as well is a refund question for a person, not a waiver to make silently.
+            if (invoice.getAmountPaid().signum() > 0 || creditedAgainst(invoice).signum() > 0) {
+                log.warn("Policy {}: savings brought across, but its opening premium {} has money against it here; left"
+                    + " for finance to settle by hand", policyNumber, invoice.getInvoiceId());
+                continue;
+            }
+            waive(tenantId, invoice, BROUGHT_ACROSS_REASON, broughtBy);
+        }
+    }
+
+    /** Why a migrated single premium is waived: the old system was paid it, and the account now holds the money. */
+    static final String BROUGHT_ACROSS_REASON = "Paid in the old system; the savings were brought across at migration";
+
+    /**
      * No premium is owed after {@code after} (policy.PremiumsEnded -- a funeral plan's main member died and
      * the family is covered free to the next premium date). The schedule ends, and every unsettled
      * instalment due after that date is waived AND its outstanding receivable reversed, on

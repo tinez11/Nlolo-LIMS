@@ -1,7 +1,7 @@
 import { barredAsOwn } from '@/lib/ownWork';
 import { can } from '@/auth/access';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowUpRight, Ban, PencilLine, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, Ban, Import, PencilLine, RefreshCw } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useForm, type FieldValues, type UseFormReturn } from 'react-hook-form';
 import { useAuth } from 'react-oidc-context';
@@ -33,7 +33,7 @@ import {
   decideAdjustmentGates,
   requestWithdrawalGates,
 } from '@/gates/accumulationGates';
-import { formatDate, formatInstantDay } from '@/lib/dates';
+import { formatDate, formatInstantDay, todayIso } from '@/lib/dates';
 import { startMutation } from '@/lib/idempotency';
 import { formatMoney } from '@/lib/money';
 import { isInitialLoad } from '@/store/createResourceSlice';
@@ -41,6 +41,8 @@ import { useAccumulationStore } from '@/store/accumulationStore';
 import { usePolicyStore } from '@/store/policyStore';
 import {
   adjustmentSchema,
+  bringAcrossSchema,
+  type BringAcrossValues,
   withdrawalSchema,
   type AdjustmentValues,
   type WithdrawalValues,
@@ -89,6 +91,8 @@ export function AccountPanel({ policyNumber }: { policyNumber: string }) {
   // Paying a matured deposit or term account to its payee (payouts.manage, 2026-10-26).
   const isFinance = can('payouts.manage');
   const waiting = useWaiting(policyNumber);
+  // Brought in from the old system: an unpaid deposit waits for its money to be brought across, not for a Deposit.
+  const migrated = usePolicyStore((s) => s.detail[policyNumber]?.data?.issuanceBasis) === 'MIGRATION';
 
   useEffect(() => {
     void loadAccount(policyNumber);
@@ -121,7 +125,7 @@ export function AccountPanel({ policyNumber }: { policyNumber: string }) {
   return (
     <div className="space-y-5">
       <Figures account={account.data} deposit={Boolean(deposit?.data)} />
-      {deposit?.data && <DepositSection deposit={deposit.data} isFinance={isFinance} />}
+      {deposit?.data && <DepositSection deposit={deposit.data} isFinance={isFinance} migrated={migrated} />}
       {termAccount?.data && <TermAccountSection termAccount={termAccount.data} isFinance={isFinance} />}
       <Movements account={account.data} deposit={Boolean(deposit?.data)} termAccount={termAccount?.data ?? null} />
       {!unpaidDeposit && <Ledger entries={account.data.entries} />}
@@ -159,7 +163,7 @@ function Figures({ account, deposit }: { account: AccountView; deposit: boolean 
       {!deposit && (
         <dl className="hero-scope grid grid-cols-1 gap-x-8 gap-y-4 rounded-xl bg-hero p-5 sm:grid-cols-3">
           <Field stacked label="Balance" value={formatMoney(account.balance)} />
-          <Field stacked label="Paid in" value={formatMoney(totals.paidIn)} note="Premiums, savings deposits and transfers in" />
+          <Field stacked label="Paid in" value={formatMoney(totals.paidIn)} note="Premiums, deposits, transfers and old-system balances" />
           <Field stacked label="Paid out" value={formatMoney(totals.paidOut)} note="Savings withdrawals and other payments out" />
         </dl>
       )}
@@ -275,7 +279,7 @@ function Ledger({ entries }: { entries: LedgerEntryView[] }) {
   );
 }
 
-type Action = 'withdraw' | 'adjust' | 'close' | null;
+type Action = 'withdraw' | 'adjust' | 'close' | 'bring' | null;
 
 /**
  * What can be done, then what is waiting.
@@ -317,6 +321,13 @@ function Movements({ account, deposit, termAccount }: { account: AccountView; de
   const neverFunded = open && !deposit && empty && waiting.topUps.length === 0
     && IN_FORCE.includes(policyStatus ?? '')
     && can('policies.status');
+  // A policy brought in from the old system, its savings not yet across (2026-12-21): once per account. A fixed deposit
+  // takes it only before any money -- one paid as new money already has its term. The server checks all of it again.
+  const issuanceBasis = usePolicyStore((s) => s.detail[policyNumber]?.data?.issuanceBasis);
+  const bringAcross = open && issuanceBasis === 'MIGRATION'
+    && IN_FORCE.includes(policyStatus ?? '')
+    && (deposit ? empty : !account.entries.some((e) => e.type === 'OPENING_BALANCE'))
+    && can('policies.issue');
   const close = () => setAction(null);
   const choose = (next: Action) => {
     setDone(null);
@@ -337,6 +348,7 @@ function Movements({ account, deposit, termAccount }: { account: AccountView; de
         <div className="flex flex-wrap gap-2">
           {/* No Deposit here (2026-12-19 savings review): the page header's Deposit opens the same page, and two
               buttons for one act read as two different acts. */}
+          {bringAcross && actionButton('bring', 'Bring savings across', <Import aria-hidden className="size-4" />)}
           {canTransact && moneyOut && !empty && actionButton('withdraw', 'Withdraw', <ArrowUpRight aria-hidden className="size-4" />)}
           {/* Finance's: an adjustment is a correction a second finance user signs. Not offered at all to anyone else,
               rather than a button that would 403. */}
@@ -374,6 +386,9 @@ function Movements({ account, deposit, termAccount }: { account: AccountView; de
       )}
       {action === 'adjust' && <AdjustmentForm policyNumber={policyNumber} onDone={close} />}
       {action === 'close' && <CloseNeverFundedForm policyNumber={policyNumber} onDone={close} />}
+      {action === 'bring' && (
+        <BringAcrossForm policyNumber={policyNumber} currency={account.balance.currencyCode} deposit={deposit} onDone={close} />
+      )}
 
       {waiting.count > 0 && (
         <section aria-labelledby="waiting-heading" className="rounded-lg border border-border">
@@ -640,6 +655,104 @@ function CloseNeverFundedForm({ policyNumber, onDone }: { policyNumber: string; 
         </Button>
         <Button size="sm" variant="ghost" onClick={onDone}>Keep it open</Button>
       </div>
+    </ActionBox>
+  );
+}
+
+/**
+ * Savings brought across from the old system onto a migrated policy (2026-12-21, savings review answer 2): the balance
+ * there on migration day, with no fees, booked against the migration suspense rather than as money received today. A
+ * fixed deposit also takes the day it started there and the rate agreed for its term, so it matures when promised.
+ * Confirmed in place before it posts: it is done once.
+ */
+function BringAcrossForm({ policyNumber, currency, deposit, onDone }: {
+  policyNumber: string;
+  currency: string;
+  deposit: boolean;
+  onDone: () => void;
+}) {
+  const bring = useAccumulationStore((s) => s.bringBalanceAcross);
+  const acting = useAccumulationStore((s) => s.acting[`bring.${policyNumber}`]);
+  const [armed, setArmed] = useState<BringAcrossValues | null>(null);
+  const form = useForm<BringAcrossValues>({
+    ...VALIDATE_ON_TOUCH,
+    resolver: zodResolver(bringAcrossSchema(deposit)),
+    defaultValues: { amount: '', oldReference: '', depositStartDate: '', depositRatePercent: '' },
+  });
+  const errors = form.formState.errors;
+
+  if (armed) {
+    const money = formatMoney({ amount: armed.amount, currencyCode: currency });
+    return (
+      <ConfirmAct
+        heading="Bring these savings across?"
+        consequence={
+          <>
+            <strong>{money}</strong> is credited to <strong>{policyNumber}</strong> as brought across from{' '}
+            <strong>{armed.oldReference.trim()}</strong>, with no fees
+            {deposit && (
+              <>
+                : a deposit that started on <strong>{formatDate(armed.depositStartDate)}</strong> at{' '}
+                <strong>{armed.depositRatePercent.trim()}% for the term</strong>
+              </>
+            )}
+            .
+          </>
+        }
+        reversal="It is done once. A wrong figure is put right afterwards by an adjustment, which a second finance person approves."
+        confirmLabel={`Bring ${money} across`}
+        busy={acting?.status === 'loading'}
+        onConfirm={() => {
+          const v = armed;
+          setArmed(null);
+          void bring(policyNumber, {
+            amount: v.amount,
+            oldReference: v.oldReference.trim(),
+            ...(deposit ? { depositStartDate: v.depositStartDate, depositRatePercent: v.depositRatePercent.trim() } : {}),
+          }).then(() => {
+            if (useAccumulationStore.getState().acting[`bring.${policyNumber}`]?.status === 'success') onDone();
+          });
+        }}
+        onCancel={() => setArmed(null)}
+      />
+    );
+  }
+
+  return (
+    <ActionBox title="Bring savings across from the old system" onClose={onDone}>
+      <p className="max-w-prose text-sm">
+        {deposit
+          ? 'The deposit as the old system held it. Its term runs from the day it started there, at the rate agreed there, so it matures on time and its interest so far counts from then.'
+          : 'The balance the old system held on migration day. No fees are taken.'}{' '}
+        Finance books it against the migration suspense account, not as money received today.
+      </p>
+      {acting?.status === 'error' && acting.error && <InlineError error={acting.error} />}
+      <form onSubmit={form.handleSubmit((v) => setArmed(v))} className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <FormField required label={deposit ? `Deposit (${currency})` : `Balance (${currency})`} error={errors.amount?.message}>
+            <MoneyInput {...form.register('amount')} placeholder="1250000.00" inputMode="decimal" />
+          </FormField>
+          <FormField required label="Old record" hint="The old system’s policy number or statement reference."
+            error={errors.oldReference?.message}>
+            <Input {...form.register('oldReference')} placeholder="OLD-104233" />
+          </FormField>
+          {deposit && (
+            <>
+              <FormField required label="Started on" hint="The day the deposit started in the old system."
+                error={errors.depositStartDate?.message}>
+                <Input type="date" max={todayIso()} {...form.register('depositStartDate')} />
+              </FormField>
+              <FormField required label="Rate for the term (%)" hint="As agreed in the old system, for the whole term."
+                error={errors.depositRatePercent?.message}>
+                <Input {...form.register('depositRatePercent')} placeholder="6.5" inputMode="decimal" />
+              </FormField>
+            </>
+          )}
+        </div>
+        <Button type="submit" size="sm" variant="primary">
+          Continue
+        </Button>
+      </form>
     </ActionBox>
   );
 }
